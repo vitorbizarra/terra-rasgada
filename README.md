@@ -90,7 +90,9 @@ As opções e os estilos ficam em `shared/look.ts`. Opções novas entram sempre
 | Tab | Ver quem está na cidade | Ver quem está na cidade |
 | Esc | Pausar | Pausar |
 
-O volume, a velocidade do mouse, as teclas na tela e a conversa se ajustam em **Ajustes**, no menu.
+O volume, a velocidade do mouse, o horário, as teclas na tela e a conversa se ajustam em **Ajustes**, no menu.
+
+O dia passa durante o jogo: manhã, tarde e noite duram dez minutos cada, e o horário aparece no alto da tela. Todos na cidade veem a mesma hora, a não ser quem escolher um horário fixo nos ajustes. À noite, os postes, as janelas e os faróis de quem dirige se acendem. A duração fica em `src/core/dayCycle.ts`, e as cores de cada hora em `src/render/daylight.ts`.
 
 Durante o jogo, a barra de baixo mostra o que cada tecla faz naquele momento, e a tecla que não serve para nada fica apagada. O minimapa gira com a câmera e mostra o seu carro e as pessoas por perto. A pé, uma marca mostra onde o carro ficou e a que distância. O nome da praça aparece quando você chega a ela.
 
@@ -99,6 +101,7 @@ Os sons (motor, buzina, pneus, batidas, passos, portas, pássaros e vento) são 
 Opções na URL:
 
 - `?debug` mostra FPS, draw calls, triângulos e colisores. A tecla C liga e desliga os colisores.
+- `?hora=21.5` para o dia em uma hora, de 0 a 24.
 - `?livre` troca o jogo por uma câmera que voa: WASD para mover, Q e E para descer e subir, Shift para acelerar.
 
 ## Como gerar o mapa
