@@ -1,6 +1,6 @@
 # Terra Rasgada
 
-Jogo 3D de exploração no navegador que se passa no Centro de Sorocaba, SP. Você percorre as ruas reais da cidade, a pé ou de carro. Não há missões, trânsito nem outros personagens.
+Jogo 3D de exploração no navegador que se passa no Centro de Sorocaba, SP. Você percorre as ruas reais da cidade, a pé ou de carro. A cidade tem relevo, comércio, casas, prédios, praças arborizadas e carros estacionados. Não há missões, trânsito nem outros personagens.
 
 "Terra rasgada" é o significado de Sorocaba em tupi.
 
@@ -46,40 +46,46 @@ Opções na URL:
 
 ## Como gerar o mapa
 
-O jogo não consulta o OpenStreetMap. Um pipeline separado baixa e converte os dados:
+O jogo não consulta o OpenStreetMap. Um pipeline separado baixa e converte o mapa e o relevo:
 
 ```bash
-npm run map:fetch   # baixa da Overpass API para .cache/osm/
+npm run map:fetch   # baixa o mapa (Overpass API) e o relevo (OpenTopoData) para .cache/
 npm run map:build   # converte para public/map/ e mostra um relatório
 ```
 
 O `map:fetch` não baixa de novo se o cache existir. Para atualizar, use `npm run map:fetch -- --force`.
 
-O resultado são 16 blocos de 250 m em JSON e um `manifest.json`. As coordenadas estão em metros, com origem na praça: X aponta para leste, Z para sul e Y é a elevação, por enquanto sempre 0. O formato está descrito em `shared/mapFormat.ts`.
+Para gerar o mapa só com os prédios que existem no OpenStreetMap, sem preencher os lotes vazios, use `npm run map:build -- --only-osm`. Os testes esperam o mapa completo.
+
+O resultado são 16 blocos de 250 m em JSON e um `manifest.json`. As coordenadas estão em metros, com origem na praça: X aponta para leste, Z para sul e Y é a elevação em relação à praça. O formato está descrito em `shared/mapFormat.ts`.
 
 O relatório conta o que foi descartado e mostra a área construída de cada bloco.
 
 ## O que é real e o que é estimado
 
-- **Do OpenStreetMap:** traçado e nome das ruas, contorno dos prédios, praças, áreas verdes e água.
+- **Do OpenStreetMap:** traçado, nome e sentido das ruas, contorno de 619 prédios, tipo de parte do comércio, semáforos, praças, áreas verdes e água.
+- **Relevo:** vem do SRTM, com um ponto a cada 25 m, suavizado para apagar o efeito dos prédios sobre a medição do satélite. A diferença entre o ponto mais baixo e o mais alto é de 54 m.
+- **Prédios gerados:** o OSM tem poucos prédios em 9 dos 16 blocos. Para a cidade não ficar vazia, o pipeline preenche os lotes livres com 1.892 casas, lojas, muros e edifícios plausíveis, mas inventados. Eles têm `generated: true` nos blocos.
 - **Altura dos prédios:** 162 dos 619 têm altura ou número de andares no OSM. Os outros usam um valor estimado, sempre o mesmo para cada prédio.
 - **Largura das ruas:** vem do número de faixas ou de um padrão por tipo de rua. Por isso, alguns prédios avançam um pouco sobre a pista.
-- **Prédios que faltam:** 9 dos 16 blocos têm menos de 10% de área construída no OSM. Os vazios ficam como terra; nada foi inventado para preenchê-los.
-- **Decoração:** calçadas, janelas, telhados e a posição das árvores são criados pelo jogo.
+- **Aparência:** fachadas, telhados, letreiros, a torre da catedral, postes, árvores, bancos, faixas de pedestre e carros estacionados são criados pelo jogo. Os letreiros mostram só o ramo da loja, sem marcas nem nomes reais.
+- **Horizonte:** o relevo além do 1 km² é real, mas os prédios ali são blocos decorativos.
 
 ## Desempenho
 
-Medido em 29/12/2026 no build de produção, em 1920 × 1080:
+Medido em 29/12/2026 no build de produção, em 1920 × 1080, com a câmera parada em cada ponto:
 
-| Situação | FPS médio | 99% dos quadros em até |
-| --- | --- | --- |
-| Correndo a pé | 120 | 10,6 ms |
-| Dirigindo | 120 | 10,7 ms |
+| Lugar | Quadro típico | 95% dos quadros em até | GPU por quadro |
+| --- | --- | --- | --- |
+| Rua Sete de Setembro | 8,3 ms (120 FPS) | 8,9 ms | 6,5 ms |
+| Rua Leite Penteado | 8,3 ms (120 FPS) | 11,7 ms | 11,1 ms |
+| Rua Padre Luiz, com quase todo o mapa à frente | 15,3 ms (65 FPS) | 23,0 ms | 12,5 ms |
 
-- **Máquina:** notebook com AMD Ryzen 5 7520U, vídeo integrado AMD Radeon, 6 GB de memória utilizável, Windows 10 e Chrome 159.
-- **Limite:** 120 FPS é o teto imposto pela tela. Cada quadro usa cerca de 6 ms de GPU e 2 ms de CPU.
-- **Com outros programas pesados abertos**, a mesma máquina chegou a cair para a faixa de 30 a 45 FPS.
-- **Carregamento inicial:** 5,3 MB, ou 1,9 MB com compressão gzip. Quase tudo é o motor de física.
+- **Máquina:** notebook com AMD Ryzen 5 7520U, vídeo integrado AMD Radeon, 6 GB de memória utilizável, Windows 10 e Chrome 159. A tela limita o jogo a 120 FPS.
+- **Depois dessa medição**, os objetos distantes ficaram mais simples, o que cortou pela metade os triângulos nas duas últimas ruas, e as sombras passaram a ser atualizadas em quadros alternados. O ganho ainda não foi medido com a máquina livre.
+- **Com a memória do computador esgotada por outros programas**, o jogo caiu para 12 a 30 FPS. Se estiver lento, feche outros programas e abas.
+- **Resolução automática:** quando o FPS cai, o jogo reduz a resolução até 70% e volta a subir quando há folga.
+- **Carregamento inicial:** 6,2 MB, ou 2,1 MB com compressão gzip. Quase tudo é o motor de física.
 
 ## Organização
 
@@ -89,7 +95,7 @@ shared/      formato dos blocos, usado pelo pipeline e pelo jogo
 src/
   config/    ajustes do carro, do personagem e das câmeras
   core/      loop de passo fixo, regras e ligação entre as partes
-  world/     leitura do mapa, busca de ruas, árvores
+  world/     leitura do mapa, busca de ruas, encaixe no relevo
   physics/   Rapier: cenário, personagem e carro
   render/    cena, materiais, malhas e modelos
   controls/  teclado, mouse e câmeras
@@ -104,5 +110,7 @@ Para mudar a sensação de dirigir ou andar, edite `src/config/tuning.ts`.
 Dados do mapa: **© colaboradores do OpenStreetMap**, disponíveis sob a [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Veja [openstreetmap.org/copyright](https://www.openstreetmap.org/copyright).
 
 Os arquivos em `public/map/` são um banco de dados derivado do OpenStreetMap e também estão sob a ODbL. Ao redistribuí-los, mantenha a atribuição e a mesma licença.
+
+Relevo: SRTM GL1, da NASA, de domínio público, obtido pelo [OpenTopoData](https://www.opentopodata.org).
 
 Feito com [Three.js](https://threejs.org), [Rapier](https://rapier.rs) e [Vite](https://vite.dev).
