@@ -4,7 +4,7 @@ Jogo 3D de exploração no navegador que se passa no Centro de Sorocaba, SP. Voc
 
 "Terra rasgada" é o significado de Sorocaba em tupi.
 
-A versão beta está em **https://terra-rasgada.vercel.app**, para jogar sozinho. Esta versão é um protótipo com 0,2 km²: a Praça Frei Baraúna e os quarteirões em volta, o Largo de São Bento e a Rua de São Bento até a Praça Coronel Fernando Prestes. O mapa é pequeno de propósito, para ganhar detalhe antes de crescer.
+A versão beta está em **https://terra-rasgada.vercel.app**, para jogar sozinho ou com outras pessoas. Esta versão é um protótipo com 0,2 km²: a Praça Frei Baraúna e os quarteirões em volta, o Largo de São Bento e a Rua de São Bento até a Praça Coronel Fernando Prestes. O mapa é pequeno de propósito, para ganhar detalhe antes de crescer.
 
 ## Como rodar
 
@@ -42,10 +42,21 @@ npm start -- --host
 O terminal mostra o endereço para os outros abrirem. O Windows pode pedir para liberar o Node.js no firewall. Sem `--host`, só o seu computador acessa. Para mudar a porta, use `--port 8081`.
 
 - Cabem 32 pessoas. Cada uma vê o nome, a aparência e o carro das outras. A tecla Tab mostra quem está na cidade.
+- **Conversa:** aperte / ou Enter, escreva e aperte Enter. A mensagem vai para todos, aparece no canto e num balão sobre a cabeça de quem falou. São até 120 letras, e o servidor segura quem manda muitas seguidas.
+- **Carona:** perto do carro de outra pessoa, aperte E. Todos os lugares funcionam: hatch e sedã levam três passageiros, a picape leva um na cabine e dois na caçamba, e o conversível leva um. F troca de lugar. O servidor decide quem fica em cada banco.
 - Ninguém bloqueia nem empurra ninguém: os jogadores e os carros dos outros são atravessáveis.
-- Se o servidor cair, o jogo continua sozinho e tenta voltar.
+- Se o servidor cair, o jogo continua sozinho e tenta voltar. Quem perde a conexão por até 8 segundos volta para o mesmo lugar, inclusive no banco do carro.
 - O nome e a aparência ficam salvos só no seu navegador. O servidor não guarda nada em disco e não tem contas nem senhas: qualquer pessoa com o endereço entra.
 - O servidor confere o formato das mensagens e limita a quantidade, mas confia na posição que cada jogo informa. Para um jogo de competição, isso não bastaria.
+
+### Na Vercel
+
+O `vercel.json` publica o jogo e o servidor juntos: `api/multiplayer.ts` roda a mesma sala do `npm start` numa função com WebSocket. Para publicar, use `vercel deploy --prod`.
+
+- Cada conexão dura no máximo 5 minutos na Vercel. O jogo abre outra aos 4 minutos, sem ninguém sair do lugar.
+- A sala fica na memória de uma instância. Se a Vercel abrir uma segunda, por excesso de gente ou logo depois de publicar uma versão nova, quem estiver em cada uma não vê os outros. Para resolver isso seria preciso um serviço externo, como o Redis, ou um servidor sempre ligado.
+
+### Em outra hospedagem
 
 Para usar o jogo em uma hospedagem estática com o servidor em outro lugar, gere com o endereço dele: `MULTIPLAYER_URL=wss://exemplo.com/multiplayer npm run build`.
 
@@ -61,10 +72,19 @@ Em **Personalizar**, na tela inicial ou na pausa, escolha porte, pele, cabelo, b
 | W A S D ou setas | Andar | Acelerar, frear, dar ré e virar |
 | Shift | Correr | |
 | Espaço | Pular | Freio de mão |
-| E | Entrar no carro | Sair, com o carro quase parado |
+| E | Entrar no seu carro ou pegar carona | Sair, com o carro quase parado |
+| F | | Trocar de lugar, na carona |
+| H | | Buzina |
 | R | Voltar à rua mais próxima | Voltar à rua mais próxima |
+| / ou Enter | Conversar | Conversar |
+| M | Mapa do Centro | Mapa do Centro |
+| N | Ligar ou desligar o som | Ligar ou desligar o som |
 | Tab | Ver quem está na cidade | Ver quem está na cidade |
 | Esc | Pausar | Pausar |
+
+O volume, a velocidade do mouse e a conversa se ajustam em **Som e ajustes**, na tela inicial ou na pausa. O minimapa gira com a câmera e mostra o seu carro e as pessoas por perto.
+
+Os sons (motor, buzina, pneus, batidas, passos, portas, pássaros e vento) são criados pelo navegador na hora, sem arquivos de áudio.
 
 Opções na URL:
 
@@ -139,6 +159,7 @@ Medido em 29/12/2026 no build de produção, em 1920 × 1080, com a câmera para
 - **Largo de São Bento e objetos de rua:** de 12 a 13 ms por quadro (valor mediano) em cinco pontos, em 1920 × 1080, no build de produção, igual à versão anterior na mesma hora. Nas rodadas com o computador ocupado, as duas versões ficaram entre 12 e 28 ms, quase sempre com a nova mais lenta.
 - **Rio, prédios do Overture e mapa 25% maior:** de 12 a 16 ms por quadro (valor mediano) em cinco pontos, em 1920 × 1080, no build de produção, com nove em cada dez quadros em até 22 ms. A versão anterior, medida na mesma hora, foi no máximo 1,5 ms mais rápida nos mesmos pontos. O computador tinha cerca de 250 MB de memória livre.
 - **Multiplayer:** na praça, em 1920 × 1080, com o `npm start`, o quadro típico foi de 13,4 ms sozinho e de 15,4 ms com 31 jogadores simulados em volta. O servidor rodava no mesmo computador.
+- **Texturas com relevo** (asfalto, pedra, grama, reboco, telhas e folhas): em quatro pontos, em 1920 × 1080, o quadro passou de cerca de 12 para 15 ms (valor mediano, nas rodadas mais estáveis).
 - **Carregamento inicial:** 5,5 MB no mapa atual. Quase tudo é o motor de física.
 
 ## Organização
@@ -146,8 +167,10 @@ Medido em 29/12/2026 no build de produção, em 1920 × 1080, com a câmera para
 ```
 tools/map/   pipeline do mapa (Node)
 server/      servidor do multiplayer
+api/         o mesmo servidor, como função da Vercel
 shared/      formato dos blocos, mensagens e aparências, usados por mais de uma parte
 src/
+  audio/     sons
   config/    ajustes do carro, do personagem e das câmeras
   core/      loop de passo fixo, regras e ligação entre as partes
   world/     leitura do mapa, busca de ruas, encaixe no relevo
@@ -157,7 +180,7 @@ src/
   controls/  teclado, mouse e câmeras
   survey/    página das fichas das construções
   net/       conexão com o servidor e os outros jogadores
-  ui/        painel, personalização, HUD e debug
+  ui/        painel, personalização, HUD, conversa, mapas e debug
 tests/       testes, incluindo simulações no mapa real
 ```
 
