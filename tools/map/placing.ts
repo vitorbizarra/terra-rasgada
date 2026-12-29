@@ -21,6 +21,8 @@ export interface PlacedLandmark {
   heading: number;
   /** Height above the ground, for what stands on a terrace. */
   lift?: number;
+  /** Half of its width and length, for what lies on the ground and follows its slope. */
+  reach?: readonly [across: number, along: number];
 }
 
 /** What differs from the usual on one street, by the id of the way. */
@@ -91,6 +93,47 @@ export function onWall(kind: LandmarkKind, a: XZ, b: XZ, inside: XZ, t = 0.5): P
   let nz = a[0] - b[0];
   if (nx * (inside[0] - p[0]) + nz * (inside[1] - p[1]) > 0) [nx, nz] = [-nx, -nz];
   return landmark(kind, p, Math.atan2(-nx, -nz));
+}
+
+/** Lies on the ground and follows its slope, so that no end sinks or floats. */
+export const lying = (l: PlacedLandmark, across: number, along: number): PlacedLandmark => ({ ...l, reach: [across, along] });
+
+const WALL = { thickness: 0.24, piece: 5 };
+/** Garden wall from point to point, in short pieces that step down with the ground. */
+export function walls(id: string, points: readonly XZ[], height: number, look: BuildingLook): Places['extraBuildings'] {
+  return points.slice(1).flatMap((to, i) => {
+    const from = points[i]!, l = distance(from, to), count = Math.ceil(l / WALL.piece);
+    // Up to the outer side of the corners.
+    const at = (s: number): XZ => mid(from, to, s / l);
+    return Array.from({ length: count }, (_, k) => {
+      const a = at(k ? (k * l) / count : -WALL.thickness / 2), b = at(k + 1 < count ? ((k + 1) * l) / count : l + WALL.thickness / 2);
+      return { id: `${id}-${i}-${k}`, floorAt: mid(a, b), ring: strip(a, b, WALL.thickness), height, use: 'wall' as const, look };
+    });
+  });
+}
+
+/** The same model again and again along a line, `side` metres to its right, facing left. */
+export function chain(kind: LandmarkKind, line: readonly XZ[], length: number, side: number, depth: number): PlacedLandmark[] {
+  const unit = (a: XZ, b: XZ): XZ => { const l = distance(a, b); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+  const moved = line.map((p, i): XZ => {
+    const u = unit(line[Math.max(0, i - 1)]!, line[Math.min(line.length - 1, i + 1)]!);
+    return [p[0] - u[1] * side, p[1] + u[0] * side];
+  });
+  const total = moved.slice(1).reduce((sum, p, i) => sum + distance(moved[i]!, p), 0);
+  const count = Math.ceil(total / length);
+  const at = (s: number): XZ => {
+    for (let i = 0; i + 1 < moved.length; i++) {
+      const l = distance(moved[i]!, moved[i + 1]!);
+      if (s <= l || i + 2 === moved.length) return mid(moved[i]!, moved[i + 1]!, s / l);
+      s -= l;
+    }
+    return moved[0]!;
+  };
+  return Array.from({ length: count }, (_, i) => {
+    const a = at((i * total) / count), b = at(((i + 1) * total) / count);
+    const [ux, uz] = unit(a, b);
+    return lying(landmark(kind, mid(a, b), headingTo([0, 0], [uz, -ux])), length / 2, depth);
+  });
 }
 
 /** Strip along a line, moved sideways to the right by `side`. */

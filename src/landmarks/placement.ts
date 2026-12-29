@@ -6,10 +6,12 @@ export function placer(l: Landmark, turn?: Turn): (p: P3) => [number, number, nu
   const sin = Math.sin(l.heading), cos = Math.cos(l.heading);
   const ts = turn ? Math.sin(turn.angle) : 0, tc = turn ? Math.cos(turn.angle) : 1;
   const tx = turn?.x ?? 0, tz = turn?.z ?? 0;
+  const [sx, sz] = l.slope ?? [0, 0];
   return ([px, y, pz]) => {
     const x = tx + (px - tx) * tc + (pz - tz) * ts;
     const z = tz - (px - tx) * ts + (pz - tz) * tc;
-    return [l.position[0] - cos * x - sin * z, l.position[1] + y, l.position[2] + sin * x - cos * z];
+    const dx = -cos * x - sin * z, dz = sin * x - cos * z;
+    return [l.position[0] + dx, l.position[1] + y + sx * dx + sz * dz, l.position[2] + dz];
   };
 }
 

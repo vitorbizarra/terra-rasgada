@@ -1,5 +1,5 @@
 import { hash01 } from './attributes.ts';
-import { circle, cm, distance, headingTo, landmark, mid, onWall, strip } from './placing.ts';
+import { circle, cm, distance, headingTo, landmark, lying, mid, onWall, strip, walls } from './placing.ts';
 import type { PlacedLandmark, PlacedPaving, Places, Ring, XZ } from './placing.ts';
 import type { PlacedProp } from './props.ts';
 
@@ -58,10 +58,10 @@ const prop = (kind: PlacedProp['kind'], [x, z]: XZ, scale = 1, heading = 0): Pla
 
 /** Garden beds in the middle of the paths, which leave room to walk on both sides. */
 const beds: PlacedLandmark[] = [
-  landmark('gardenBed', at(0, -23.6), TO_FORUM),
-  landmark('gardenBed', at(0, 23.6), TO_MOTA),
-  landmark('grassIsland', at(-20.5, -1.3), facing(-31, -3)),
-  landmark('pathBed', at(22.5, 2), facing(-1, -0.115)),
+  lying(landmark('gardenBed', at(0, -23.6), TO_FORUM), 1.3, 11.1),
+  lying(landmark('gardenBed', at(0, 23.6), TO_MOTA), 1.3, 11.1),
+  lying(landmark('grassIsland', at(-20.5, -1.3), facing(-31, -3)), 0.95, 7.45),
+  lying(landmark('pathBed', at(22.5, 1.8), facing(-1, -0.115)), 0.85, 4.85),
 ];
 
 const furniture: PlacedLandmark[] = [
@@ -90,7 +90,7 @@ const furniture: PlacedLandmark[] = [
 const cornerTrees: XZ[] = [at(24.6, -36.8), at(21.2, -33.6)];
 
 const greatTrees: PlacedLandmark[] = [
-  ...cornerTrees.flatMap((p, i) => [landmark('rainTree', p, 1.1 + i * 2.3), landmark('treePit', p, i)]),
+  ...cornerTrees.flatMap((p, i) => [landmark('rainTree', p, 1.1 + i * 2.3), lying(landmark('treePit', p, i), 2, 2)]),
   // Tunnel over Rua Frei Baraúna, open at the entrance of the garden.
   ...[-35, -24, -13, 4, 14.5, 25, 35.5].map((v, i) => landmark('rainTree', west(v, 7), i * 1.7)),
   landmark('rainTree', at(25, 16), 2.2),
@@ -151,6 +151,8 @@ const greenHouse: XZ[] = [[-369.41, 342.69], [-366.77, 350.23], [-373.94, 352.74
 const registry = { north: [-291.2, 265.82] as XZ, south: [-282.25, 274.29] as XZ, inside: [-276, 262] as XZ };
 const beside = (along: number, back: number): XZ =>
   [cm(registry.south[0] + 0.7263 * along + 0.6873 * back), cm(registry.south[1] + 0.6873 * along - 0.7263 * back)];
+/** Walls of its yard, at the back and on the side of the garden. */
+const REGISTRY_WALL: XZ[] = [beside(0, 19), beside(17.6, 19), beside(17.6, 0)];
 const registryYard: Ring = [beside(0, -1), beside(17.6, -1), beside(17.6, 19), beside(0, 19)];
 const storeYard: Ring = [at(-15, -50.6), at(1.2, -50.2), at(1.2, -61), at(-11.8, -61)];
 const officeYard: Ring = [at(30.6, -50), at(38.6, -50), at(38.6, -58), at(30.6, -58)];
@@ -206,6 +208,7 @@ const paving: PlacedPaving[] = [
     .map(([a, b]): PlacedPaving => ({ ring: strip(a!, b!, 0.26), color: 'white' })),
   { ring: forecourt, color: 'grey' },
   { ring: storeYard, color: 'grey' },
+  { ring: registryYard, color: 'grey' },
   mosaic('mosaicWalk', [west(-37, 4.7), west(46, 4.7), 1.9]),
   mosaic('loops', [east(-14, 4.75), east(46, 4.75), 1.9]),
   // On the other side of the streets it goes up to the façades.
@@ -217,6 +220,8 @@ const paving: PlacedPaving[] = [
   { ring: strip(onKerb(-22, 0.4), onKerb(18, 0.4), 0.14), color: 'yellow', onRoad: true },
   ...bays(west, 1, -32, 40), ...bays(west, -1, -20, 40), ...bays(east, 1, -8, 40),
 ];
+
+export const REGISTRY_YARD: readonly XZ[] = [registry.south, ...REGISTRY_WALL];
 
 const START = at(-3.9, -38.6);
 
@@ -245,6 +250,8 @@ export const BARAUNA = {
     { id: 'x-grey-shop', ring: motaLot(18.45, 24.55, 14), height: 10, use: 'public', look: 'slate' },
     { id: 'x-slatted-office', ring: motaLot(24.7, 30.1, 12), height: 4.6, use: 'public', look: 'ivory' },
     { id: 'x-bazaar', ring: bazaar, height: 13.6, use: 'public', look: 'cream' },
+    ...walls('x-slatted-end', [at(30, MOTA_FRONT - 0.15), at(30.75, MOTA_FRONT - 0.15)], 2.4, 'greyBlock'),
+    ...walls('x-registry-wall', REGISTRY_WALL, 2.4, 'slate'),
     { id: 'x-green-house', ring: greenHouse, height: 7.6, use: 'public', look: 'mint' },
   ] satisfies Places['extraBuildings'],
 
@@ -261,7 +268,7 @@ export const BARAUNA = {
   props: [
     ...palms, ...seats, ...grove,
     // Parking lots of the register office and of the store.
-    ...[[2, 17], [9, 17.6], [16, 16]].map(([s, d], i) => prop('palm', beside(s!, d!), 1.1 + i * 0.1)),
+    ...[[2, 17], [9, 17.6], [15.6, 16]].map(([s, d], i) => prop('palm', beside(s!, d!), 1.1 + i * 0.1)),
     prop('palm', at(-13.6, -52), 1.05),
   ],
 

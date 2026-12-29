@@ -1,5 +1,5 @@
 import { TERRACE_ANCHOR, largoPoint, terraceLift } from '../../shared/largoTerrace.ts';
-import { headingTo, landmark, mid, onWall, strip } from './placing.ts';
+import { chain, headingTo, landmark, mid, onWall, strip } from './placing.ts';
 import type { PlacedLandmark, PlacedPaving, Places, Ring, XZ } from './placing.ts';
 import type { PlacedProp } from './props.ts';
 
@@ -66,7 +66,9 @@ export const LARGO = {
     landmark('fencedBed', [-182, 199.7], 0),
     landmark('dumpster', P(47, 7.3), TO_STREET),
     ...([[63.5, 11.5], [66.5, 15], [69.5, 14], [71.5, 19], [74.5, 22], [62, 17]] as const).map(([t, o], i) => ({ ...landmark('skirtPalm', P(t, o), i * 1.7), lift: terraceLift(t, o) })),
-    ...([[-207.5, 163.2], [-200.6, 169.6]] as XZ[]).map((p) => landmark('plantedRailing', p, headingTo([-203, 160], [-207, 171]))),
+    // Beds with a railing along the kerb, open at the way in to the garage.
+    ...chain('plantedRailing', [[-186.4, 177.7], [-190.2, 177.7], [-193.8, 176.9], [-195.4, 176.2]], 2, 0.75, 1.2),
+    ...chain('plantedRailing', [[-200.6, 172.75], [-202.2, 171.5], [-216.6, 155.45]], 2, 0.75, 1.2),
 
     front('marbleShutters', T.corner, T.marble), front('marbleGlass', T.marble, T.offices),
     onWall('marbleShutters', E(T.corner), E(T.corner, 13.3), E(5, 6)),

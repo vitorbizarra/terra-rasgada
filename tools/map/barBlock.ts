@@ -1,5 +1,5 @@
 import { mosaic } from './barauna.ts';
-import { cm, distance, headingTo, landmark, mid, onWall, strip } from './placing.ts';
+import { chain, cm, distance, headingTo, landmark, mid, onWall, strip, walls } from './placing.ts';
 import type { PlacedLandmark, PlacedPaving, Places, Ring, XZ } from './placing.ts';
 import type { PlacedProp } from './props.ts';
 
@@ -40,7 +40,9 @@ const shopsStrip: Ring = [mota(-1, -0.8), mota(S.fabric + 0.2, -0.8), mota(S.fab
 /* Largo de São Bento, south of the monastery. */
 const SCHOOL = { north: [-178.6, 242.4] as XZ, south: [-160.8, 266.2] as XZ, inside: [-185, 262] as XZ };
 const YELLOW = { north: [-160.78, 266.19] as XZ, corner: [-149.28, 283.31] as XZ, west: [-166.72, 294.9] as XZ, inside: [-160, 281] as XZ };
-const schoolYard: Ring = [[-178.4, 242.9], [-161.4, 265.7], [-184.8, 284.4], [-200.5, 261]];
+/** From the corners of the long house beside the monastery to the yellow house, around the yard. */
+const SCHOOL_WALL: XZ[] = [[-197.6, 253.4], [-200.5, 261], [-184.8, 284.4], [-169, 271.8]];
+const schoolYard: Ring = [[-179.4, 241.4], [-161.4, 265.7], SCHOOL_WALL[2]!, SCHOOL_WALL[1]!, SCHOOL_WALL[0]!];
 const court: XZ[] = [[-190.4, 256.9], [-183.2, 252.2], [-174, 266.3], [-181.2, 271]];
 /** Paved walk along the old houses, down to Rua Doutor Arthur Martins. */
 const walkway: Ring = [SCHOOL.north, YELLOW.corner, [-137.5, 275.8], [-169.7, 236]];
@@ -57,13 +59,13 @@ const squareWall = (kind: PlacedLandmark['kind'], t: number): PlacedLandmark =>
 const prop = (kind: PlacedProp['kind'], [x, z]: XZ, scale = 1, heading = 0): PlacedProp => ({ kind, x, z, scale, heading });
 const white = (ring: Ring): PlacedPaving => ({ ring, color: 'white' });
 
-/** Railing with plants along the curve of the street, open in between. */
-const railing: PlacedLandmark[] = ([
-  [[-244.2, 162.5], [-233.2, 156.3], 6, 5],
-  [[-221.6, 156.8], [-205.4, 174.9], 5, 6.2], [[-221.6, 156.8], [-205.4, 174.9], 11.5, 6.2], [[-221.6, 156.8], [-205.4, 174.9], 18, 6.2],
-  [[-205.4, 174.9], [-195.3, 181.3], 6, 6.2], [[-195.3, 181.3], [-183.9, 181.9], 5, 6.2],
-] as [XZ, XZ, number, number][]).map(([a, b, t, side]) =>
-  landmark('plantedRailing', along(a, b, t, side), headingTo(along(a, b, t, side), along(a, b, t))));
+/**
+ * Bed with a railing along the kerb of the largo, without gaps from one crosswalk
+ * to the space for wheelchairs before the next one.
+ */
+const railing = chain('plantedRailing', [
+  [-238.4, 164.35], [-235.7, 162.6], [-231.5, 160.6], [-228.9, 159.6], [-226.9, 159.7], [-225.2, 160.3], [-223.8, 161.3], [-208.8, 177.9], [-205.3, 180.8], [-202, 183.2], [-196.8, 185.7], [-194, 186.4],
+], 2, 0.75, 1.2);
 
 const palms: PlacedLandmark[] = ([
   // Leaning row along the wall of the parking lot, and the group in the empty lot.
@@ -71,6 +73,9 @@ const palms: PlacedLandmark[] = ([
   [-250.6, 184.4], [-248.4, 186], [-252.2, 187.2], [-249.6, 188.8], [-252.8, 190.4],
   [-222.6, 188], [-160.5, 249.5], [-145.6, 270.6],
 ] as XZ[]).map((p, i) => landmark('skirtPalm', p, i * 1.3));
+
+/** The yard of the school, up to its walls. */
+export const SCHOOL_YARD: readonly XZ[] = [[-179.3, 241.4], SCHOOL.south, ...[...SCHOOL_WALL].reverse()];
 
 export const BAR_BLOCK = {
   buildings: {
@@ -81,6 +86,13 @@ export const BAR_BLOCK = {
     { id: 'x-pink-flats', floorAt: mota(30, 0), ring: [mota(S.grey + 0.15, 0), mota(S.pink, 0), mota(S.pink, 18), mota(25.3, 18)], height: 13, use: 'office', look: 'rose' },
     { id: 'x-fabric-shop', floorAt: mota(65.8, 0), ring: [mota(S.parking, 0), mota(S.fabric, 0), mota(S.fabric, 25), mota(S.parking, 25)], height: 9, use: 'office', look: 'concrete' },
     { id: 'x-largo-house', floorAt: mid(HOUSE.north, HOUSE.south), ring: [HOUSE.north, HOUSE.south, HOUSE.backSouth, HOUSE.backNorth], height: 4.1, use: 'public', look: 'oldHouse' },
+    // The yard of the school is closed on all sides. The painted walls are on the largo.
+    ...walls('x-school-wall', SCHOOL_WALL, 2.4, 'cream'),
+    ...walls('x-school-corner', [[-179.4, 241.3], [-178.4, 242.67]], 2.3, 'whiteHouse'), ...walls('x-school-end', [[-161.2, 265.65], [-160.9, 266.05]], 2.3, 'cream'),
+    // Ends of the walls around the parking lot and the empty lot.
+    ...walls('x-parking-flats', [mota(S.pink, 17.9), mota(S.pink, 18.5)], 2.9, 'depot'), ...walls('x-parking-shop', [mota(S.parking, 24.9), mota(S.parking, 25.7)], 2.9, 'depot'),
+    ...walls('x-parking-corner-a', [mota(S.pink, 32.7), mota(S.pink, PARKING_DEPTH)], 2.9, 'depot'), ...walls('x-parking-corner-b', [mota(S.parking, 32.7), mota(S.parking, PARKING_DEPTH)], 2.9, 'depot'),
+    ...walls('x-lot-end', [LOT.a, HOUSE.backNorth], 2.3, 'concrete'),
     { id: 'x-lot-cottage', ring: [[-258.6, 213.4], [-247.4, 204.6], [-240.4, 212.4], [-251.4, 221.4]], height: 4.6, use: 'public', look: 'whiteHouse' },
   ] satisfies Places['extraBuildings'],
 
@@ -171,7 +183,8 @@ export const BAR_BLOCK = {
     ...[0, 1, 2, 3, 4].map((i) => white(strip(mota(55.8 + i * 0.9, 1), mota(56.6 + i * 0.9, 2.6), 0.28))),
     // Tactile strip in front of the shops.
     { ring: strip(mota(1, -1.2), mota(S.fabric + 4, -1.2), 0.34), color: 'yellow' },
-    // Court of the school yard.
+    // School yard, with its court.
+    { ring: schoolYard, color: 'beige' },
     { ring: court, color: 'blue' },
     ...court.map((p, i) => white(strip(mid(p, [-182.2, 261.6], 0.06), mid(court[(i + 1) % 4]!, [-182.2, 261.6], 0.06), 0.1))),
     white(strip(mid(court[1]!, court[2]!), mid(court[3]!, court[0]!), 0.1)),

@@ -512,7 +512,7 @@ export function skirtPalm(): LandmarkModel {
   };
 }
 
-/** Piece of the blue railing of the largo, with red dracaenas behind it. */
+/** Piece of the blue railing of the largo, two metres long, with a bed of red dracaenas behind it. The next piece continues it. */
 export function plantedRailing(): LandmarkModel {
   const leaves = (x: number, z: number, h: number): Part[] => series(3, 0, 2).flatMap((tier) => series(6, 0, 5).map((i): Part => {
     const a = (i / 6) * Math.PI * 2 + tier * 0.5 + x, c = Math.cos(a), s = Math.sin(a);
@@ -521,9 +521,9 @@ export function plantedRailing(): LandmarkModel {
   }));
   return {
     parts: [
-      ...[-2.3, 0, 2.3].map((x) => box(x, 0, SUNK, 0.8, 0.07, 0.07, RAIL_BLUE)), ...[0.42, 0.78].map((y) => box(0, 0, y, y + 0.07, 5, 0.07, RAIL_BLUE, { under: true })), barrier(-2.5, 2.5, 0.85),
-      box(0, -0.65, SUNK, 0.05, 5, 1, 0x7a5a3c),
-      ...[[-1.9, -0.6, 1], [-1.1, -0.75, 1.3], [-0.2, -0.55, 1.1], [0.7, -0.75, 1.35], [1.6, -0.6, 0.95]].flatMap(([x, z, h]) => leaves(x!, z!, h!)),
+      ...[-1, 1].map((x) => box(x, 0, SUNK, 0.8, 0.07, 0.07, RAIL_BLUE)), ...[0.42, 0.78].map((y) => box(0, 0, y, y + 0.07, 2.06, 0.07, RAIL_BLUE, { under: true })), barrier(-1.02, 1.02, 0.85),
+      ...[-0.14, -1.16].map((z) => box(0, z, SUNK, 0.15, 2.06, 0.12, 0xcfc9bd)), box(0, -0.65, SUNK, 0.1, 2.06, 0.94, 0x7a5a3c),
+      ...[[-0.62, -0.6, 1.05], [0.05, -0.76, 1.3], [0.66, -0.58, 0.95]].flatMap(([x, z, h]) => leaves(x!, z!, h!)),
     ],
   };
 }

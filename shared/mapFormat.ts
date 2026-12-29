@@ -103,6 +103,8 @@ export interface Landmark {
   position: Vec3;
   /** The front faces this way. 0 faces -Z. */
   heading: number;
+  /** Rise of the ground per metre along X and Z, for what follows it instead of standing level. */
+  slope?: [x: number, z: number];
 }
 
 export const PAVING_COLORS = ['white', 'red', 'blue', 'grey', 'stone', 'beige', 'asphalt', 'yellow'] as const;

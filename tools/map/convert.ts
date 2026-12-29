@@ -7,6 +7,7 @@ import type {
   Building,
   Crosswalk,
   HeightSource,
+  Landmark,
   Manifest,
   Paving,
   Road,
@@ -51,7 +52,7 @@ import type { Footprint } from './overture.ts';
 import { createProjection } from './projection.ts';
 import type { LatLon, PlanePoint, Projection } from './projection.ts';
 import { pick } from './random.ts';
-import type { ChosenSpawn, PlacedPaving, PlacedPoint, Places, Ring } from './placing.ts';
+import type { ChosenSpawn, PlacedLandmark, PlacedPaving, PlacedPoint, Places, Ring } from './placing.ts';
 import { placeProps } from './props.ts';
 import { Raster } from './raster.ts';
 import { levelBanks } from './river.ts';
@@ -337,7 +338,7 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
       props: Object.fromEntries(PROP_KINDS.map((k) => [k, props[k].filter(inCell)])) as Tile['props'],
       landmarks: places.landmarks
         .filter((l) => inCell([l.x, 0, l.z]))
-        .map((l) => ({ kind: l.kind, position: [l.x, round(terrain.heightAt(l.x, l.z) + (l.lift ?? 0)), l.z], heading: round(l.heading, 1000) })),
+        .map((l) => seat(l, terrain)),
       paving: paving.filter((p) => inCell(p.ring[0]!)),
       wires: wires.filter(([from, to]) => inCell(from) && inArea(to)),
     });
@@ -440,6 +441,26 @@ function trimBuildings(buildings: BuildingShape[], road: Paths, terrain: Terrain
   });
 }
 const TRIM = { overlap: 0.5, sidewalk: 0.9 };
+
+/** Puts a landmark on the ground. What lies on it takes the slope under its whole length. */
+function seat(l: PlacedLandmark, terrain: Terrain): Landmark {
+  const heading = round(l.heading, 1000);
+  const own = terrain.heightAt(l.x, l.z);
+  if (!l.reach) return { kind: l.kind, position: [l.x, round(own + (l.lift ?? 0)), l.z], heading };
+  const [across, along] = l.reach;
+  const sin = Math.sin(heading), cos = Math.cos(heading);
+  const samples = [-1, -0.5, 0, 0.5, 1].flatMap((i) => [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1].map((j) => {
+    const p = i * across, q = j * along;
+    const dx = -cos * p - sin * q, dz = sin * p - cos * q;
+    return { p, q, dx, dz, rise: terrain.heightAt(l.x + dx, l.z + dz) - own };
+  }));
+  const fit = (axis: 'p' | 'q'): number => samples.reduce((s, v) => s + v[axis] * v.rise, 0) / samples.reduce((s, v) => s + v[axis] ** 2, 0);
+  const a = fit('p'), b = fit('q');
+  const slope: [number, number] = [round(-cos * a - sin * b, 10_000), round(sin * a - cos * b, 10_000)];
+  // The ground is made of flat pieces: the highest one still has to stay below.
+  const above = Math.max(...samples.map((v) => v.rise - slope[0] * v.dx - slope[1] * v.dz));
+  return { kind: l.kind, position: [l.x, round(own + above + (l.lift ?? 0)), l.z], heading, slope };
+}
 
 /**
  * Narrow strips of earth between a wall and the pavement, or between two pavements, are

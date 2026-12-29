@@ -5,6 +5,8 @@ import { BARAUNA } from './barauna.ts';
 import { CARLOS } from './carlos.ts';
 import { FORUM, FORUM_BACK } from './forum.ts';
 import { LARGO } from './largo.ts';
+export { REGISTRY_YARD } from './barauna.ts';
+export { SCHOOL_YARD } from './barBlock.ts';
 import { cm, headingTo, landmark, mid, onWall, row, strip } from './placing.ts';
 import type { Places, Ring, XZ } from './placing.ts';
 
@@ -50,8 +52,9 @@ const barSide = (along: number, back: number): XZ => {
 };
 const BAR = { front: 12.5, room: 7.5, depth: 21 };
 const barHeading = headingTo([0, 0], [-alongSquare[1], alongSquare[0]]);
-const barTables: XZ[] = [[17, 1.6], [17.2, 4.4], [28.6, 1.6], [34.4, 4.8]];
-const umbrellaTables: XZ[] = [[20, 1.6], [20.2, 5.4], [30.6, 4.6], [33.6, 1.4]];
+/** Clear of the pots and crates of the flower stand. */
+const barTables: XZ[] = [[16.8, 1.5], [16.9, 4.5], [32.3, 1.5], [34.4, 4.8]];
+const umbrellaTables: XZ[] = [[19.1, 3], [19.6, 6.2], [30.6, 4.6], [35.1, 1.6]];
 /** Garage: from the garden to the register office, and back into the block. */
 const GARAGE = { from: 37, to: 53.2, depth: 30 };
 const barGarden: Ring = [lot(BAR_SETBACK + BAR.front, -0.2), lot(GARAGE.from, -0.2), lot(GARAGE.from, 21), barSide(BAR.front, BAR.depth)];
@@ -193,8 +196,8 @@ export const PLACES: Places = {
     landmark('flowerKiosk', lot(23.8, 4.8), barHeading),
     ...barTables.map(([s, d], i) => landmark('barTables', lot(s, d), barHeading + (i % 3) * 0.3)),
     ...umbrellaTables.map(([s, d], i) => landmark('umbrellaTable', lot(s, d), barHeading + i * 0.3)),
-    onWall('graffitiWall', barSide(BAR.front, BAR.depth), lot(GARAGE.from, 21), lot(27, 30), 0.45),
-    landmark('billiardGarage', lot((GARAGE.from + GARAGE.to) / 2, 0.2), barHeading),
+    onWall('graffitiWall', barSide(BAR.front, BAR.depth), lot(GARAGE.from, 21), lot(27, 30), 0.386),
+    { ...landmark('billiardGarage', lot((GARAGE.from + GARAGE.to) / 2, 0.2), barHeading), lift: 0.08 },
 
     onWall('churchFront', BENTO.west, BENTO.gap, BENTO.inside),
     onWall('monasteryFront', BENTO.gap, BENTO.east, BENTO.inside),
@@ -213,8 +216,9 @@ export const PLACES: Places = {
     onWall('forumFront', FORUM.west, FORUM.north, FORUM.inside),
 
     onWall('cathedralFront', CATHEDRAL.north, CATHEDRAL.south, CATHEDRAL.inside),
-    landmark('pergola', PERGOLA, headingTo(PERGOLA, [-20, -5])),
-    landmark('kiosk', [-8, 33], headingTo([-8, 33], [0, 20])),
+    // On level bases, above the highest ground around them.
+    { ...landmark('pergola', PERGOLA, headingTo(PERGOLA, [-20, -5])), lift: 0.38 },
+    { ...landmark('kiosk', [-8, 33], headingTo([-8, 33], [0, 20])), lift: 0.28 },
     landmark('bust', [-22, 14], headingTo([-22, 14], [0, 0])),
     landmark('bust', [-28, -6], headingTo([-28, -6], [0, 0])),
     landmark('flagpoles', [-24, 4], headingTo([-24, 4], [0, 0])),
@@ -236,9 +240,9 @@ export const PLACES: Places = {
 
     // Tall palms and shade in front of the monastery.
     ...([[-190, 205], [-190.5, 194]] as XZ[]).map(([x, z]) => ({ kind: 'palm' as const, x, z, scale: 1.35 })),
-    ...([[-192, 187.5], [-184, 226], [-171, 245]] as XZ[]).map(([x, z]) => ({ kind: 'twinLamp' as const, x, z })),
+    ...([[-191.6, 189], [-184, 226], [-171, 245]] as XZ[]).map(([x, z]) => ({ kind: 'twinLamp' as const, x, z })),
     ...([[-186, 211], [-182.5, 229], [-169, 243], [-164, 256]] as XZ[]).map(([x, z]) => ({ kind: 'bench' as const, x, z, heading: bentoFront })),
-    { kind: 'tree', x: -172, z: 251, scale: 1.3 },
+    { kind: 'tree', x: -168.4, z: 250.2, scale: 1.3 },
     { kind: 'bin', x: -181, z: 206 },
 
     ...BARAUNA.props,

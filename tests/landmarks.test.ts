@@ -11,6 +11,7 @@ import { Terrain } from '../shared/terrain.ts';
 import { overlapArea, toPath } from '../tools/map/geometry.ts';
 import type { Path } from '../tools/map/geometry.ts';
 import { PLACES } from '../tools/map/places.ts';
+import { REGISTRY_YARD, SCHOOL_YARD } from '../tools/map/places.ts';
 import { createHarness, insideBuilding, manifest, tiles } from './harness.ts';
 
 const landmarks = tiles.flatMap((t) => t.landmarks);
@@ -297,5 +298,85 @@ describe('on foot', () => {
   it('cannot walk through the obelisk', async () => {
     const { left } = await walk(find('obelisk'), [0, 8], [0, -8], 10);
     expect(left).toBeGreaterThan(8);
+  });
+});
+
+describe('gardens and yards', () => {
+  const terrain = new Terrain(manifest.terrain);
+  type Flat = [number, number][];
+  const area = (r: Flat): number => r.reduce((sum, p, i) => sum + p[0] * r[(i + 1) % r.length]![1] - r[(i + 1) % r.length]![0] * p[1], 0) / 2;
+  /** Outline from above of a solid piece, a little smaller than it is. */
+  const outline = (points: [number, number, number][]): Flat => {
+    const sorted = points.map(([x, , z]): [number, number] => [x, z]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const half = (list: Flat): Flat => {
+      const r: Flat = [];
+      for (const p of list) {
+        while (r.length > 1 && area([r.at(-2)!, r.at(-1)!, p]) <= 1e-9) r.pop();
+        r.push(p);
+      }
+      return r.slice(0, -1);
+    };
+    return [...half(sorted), ...half([...sorted].reverse())];
+  };
+  const pieces = landmarks.flatMap((l) => landmarkModel(l.kind).parts.flatMap((part) => {
+    if (!part.solid || part.shape === 'ramp' || part.shape === 'sheet') return [];
+    const points = corners(part).map(placer(l, part.turn));
+    const heights = points.map((p) => p[1] - l.position[1]);
+    return Math.min(...heights) > 2 || Math.max(...heights) < 0.25 ? [] : [{ l, wall: part.solid === 'wall', top: Math.max(...heights), ring: outline(points) }];
+  }));
+  const near = (p: readonly number[], ring: Flat): number => Math.min(...ring.map((a, i) => {
+    const b = ring[(i + 1) % ring.length]!, dx = b[0] - a[0], dz = b[1] - a[1];
+    const t = Math.max(0, Math.min(1, ((p[0]! - a[0]) * dx + (p[1]! - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+    return Math.hypot(p[0]! - a[0] - dx * t, p[1]! - a[1] - dz * t);
+  }));
+
+  it('have beds that follow the ground from end to end', () => {
+    const beds = landmarks.filter((l) => l.slope);
+    expect(beds.length).toBeGreaterThan(30);
+    for (const l of beds) {
+      for (const part of landmarkModel(l.kind).parts) {
+        // Low pieces: kerbs, earth and grass.
+        if (part.shape !== 'prism' || part.y1 > 0.2 || part.y1 <= 0) continue;
+        corners(part).map(placer(l, part.turn)).forEach(([x, y, z], i) => {
+          const above = y - terrain.heightAt(x, z);
+          if (i % 2) expect(above, `${l.kind} at ${x.toFixed(1)}, ${z.toFixed(1)}`).toBeGreaterThan(0.03);
+          if (i % 2) expect(above, `${l.kind} at ${x.toFixed(1)}, ${z.toFixed(1)}`).toBeLessThan(0.35);
+        });
+      }
+    }
+  });
+
+  it('have railings without gaps', () => {
+    const rails = landmarks.filter((l) => l.kind === 'plantedRailing').map((l) => [placer(l)([-1, 0.8, 0]), placer(l)([1, 0.8, 0])]);
+    const ends = rails.flat();
+    const open = ends.filter((p, i) => !ends.some((q, k) => k >> 1 !== i >> 1 && Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 0.3));
+    // Three runs: one on the side of the church, and two around the way in to the garage.
+    expect(open).toHaveLength(6);
+  });
+
+  it('are closed by walls and buildings', () => {
+    const walls = pieces.filter((p) => p.wall && p.top > 1.7);
+    const buildings = tiles.flatMap((t) => t.buildings).filter((b) => b.base === 0).map((b) => b.outer.map((p): [number, number] => [p[0], p[2]]));
+    // The yard of the register office has a way in for the cars, 5 m wide.
+    for (const [ring, way] of [[SCHOOL_YARD, 0], [REGISTRY_YARD, 5.5]] as const) {
+      let open = 0;
+      ring.forEach((a, i) => {
+        const b = ring[(i + 1) % ring.length]!, steps = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.1);
+        for (let k = 0; k < steps; k++) {
+          const p: [number, number] = [a[0] + ((b[0] - a[0]) * k) / steps, a[1] + ((b[1] - a[1]) * k) / steps];
+          if (!insideBuilding(...p) && !walls.some((w) => near(p, w.ring) < 0.3) && !buildings.some((r) => near(p, r) < 0.3)) open += 0.1;
+        }
+      });
+      expect(open).toBeLessThanOrEqual(way);
+    }
+  });
+
+  it('have no furniture inside other things', () => {
+    const inside = pieces.filter((p) => !p.wall).flatMap(({ l, ring }) => {
+      const x = ring.reduce((s, p) => s + p[0], 0) / ring.length, z = ring.reduce((s, p) => s + p[1], 0) / ring.length;
+      const other = pieces.find((o) => o.l !== l && Math.hypot(o.ring[0]![0] - x, o.ring[0]![1] - z) < 40 && insidePolygon(x, z, polygon(o.ring)));
+      return other ? [`${l.kind} in ${other.l.kind} at ${x.toFixed(1)}, ${z.toFixed(1)}`] : [];
+    });
+    expect(inside).toEqual([]);
   });
 });

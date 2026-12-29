@@ -174,6 +174,8 @@ export function ivyHouse(): LandmarkModel {
       ...[1.8, 5.4].flatMap((x) => [plate(rect(x, 3.5, 5.6, 1.2), 1.4, 1.43, 0xb4babd), ...series(7, 3.6, 5.4).map((y) => plate(rect(x, y, y + 0.05, 1.2), 1.43, 1.46, 0x8f979b))]),
       box(-3.6, 1.9, SUNK, 0.6, 7, 0.25, 0xa49c90, { solid: 'post' }), ...rail(-7, -0.2, 0.6, 1.9, 1.9, 0xc9ccc8, 0.15),
       box(3.8, 1.9, SUNK, 2.5, 6.8, 0.5, 0x47703a, { solid: 'wall' }),
+      // Sides of the front garden, up to the house.
+      ...[-7, 7.1].map((x) => box(x, 0.95, SUNK, 1.9, 0.2, 1.9, 0xa49c90, { solid: 'wall' })),
       ...Array.from({ length: 42 }, (_, i) => plate(ellipse(0.7 + (i % 14) * 0.48, 0.4 + Math.floor(i / 14) * 0.8 + (i % 3) * 0.12, 0.3, 0.34, 6), 2.15, 2.18 + (i % 4) * 0.02, [0x4f7a35, 0x5f8a3a, 0x3f6a30][i % 3]!)),
     ],
   };

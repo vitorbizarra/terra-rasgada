@@ -76,7 +76,7 @@ export const CARLOS = {
     onWall('monsterWall', [-280, 179.4], [-287.9, 184.3], [-288, 175]), onWall('clinicSide', [-274.75, 149.26], [-291.82, 159.76], [-285, 151]),
     landmark('carShed', [-281.4, 156.6], headingTo([0, 0], [0.524, 0.852])), landmark('carShed', [-282.4, 169.6], headingTo([0, 0], [0.862, -0.506])),
     ...([[-245.5, 152], [-237.2, 146]] as XZ[]).map((p, i) => landmark('railedBed', p, ALONG + (i ? 0 : 0.9))),
-    ...[20, 30, 38].map((s) => landmark('planter', C(s, -11), ALONG)),
+    ...[19.5, 28.6, 38].map((s) => landmark('planter', C(s, -11), ALONG)),
   ] satisfies PlacedLandmark[],
 
   props: [
