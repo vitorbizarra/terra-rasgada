@@ -2,7 +2,7 @@ import { MathUtils } from 'three';
 import type { Manifest, Road } from '../../shared/mapFormat.ts';
 import { FollowCamera } from '../controls/followCamera.ts';
 import type { Input } from '../controls/input.ts';
-import { DEFAULT_LOOK } from '../../shared/look.ts';
+import { DEFAULT_LOOK, choiceOf } from '../../shared/look.ts';
 import type { Look, LookGroup } from '../../shared/look.ts';
 import { Player } from '../physics/player.ts';
 import { STATE_LENGTH } from '../../shared/protocol.ts';
@@ -338,7 +338,7 @@ export class Game {
       this.soft = parts.surroundings.isSoft(x, z);
       this.leaves = parts.surroundings.leafiness(x, z);
     }
-    const own = sim.mode === 'drive' ? { x, z, speed: sim.car.speed, throttle: sim.car.braking ? 0 : intent.throttle, horn: this.horn, running: true } : null;
+    const own = sim.mode === 'drive' ? { x, z, speed: sim.car.speed, throttle: sim.car.braking ? 0 : intent.throttle, horn: this.horn, voice: choiceOf(this.look, 'carHorn'), running: true } : null;
     const host = this.ride ? parts.others.soundOf(this.ride.car) : null;
     return {
       x, z, yaw: this.camera.yaw, paused, car: own ?? host, slip: own ? sim.car.slip : 0, impact: own ? this.impact : 0, leaves: this.leaves,

@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
 import type { Group, Scene, Sprite } from 'three';
+import { choiceOf } from '../../shared/look.ts';
 import type { Look } from '../../shared/look.ts';
 import { STATE } from '../../shared/protocol.ts';
 import type { PlayerInfo, Ride, ServerMessage } from '../../shared/protocol.ts';
@@ -217,7 +218,7 @@ class Remote implements OwnCar {
   get audible(): AudibleCar {
     const { vehicle, moves } = this;
     const driving = moves.state[STATE.driving] === 1;
-    return { x: vehicle.position.x, z: vehicle.position.z, speed: vehicle.speed, throttle: vehicle.braking ? 0 : 0.5, horn: driving && moves.state[STATE.horn] === 1, running: driving };
+    return { x: vehicle.position.x, z: vehicle.position.z, speed: vehicle.speed, throttle: vehicle.braking ? 0 : 0.5, horn: driving && moves.state[STATE.horn] === 1, voice: choiceOf(this.look, 'carHorn'), running: driving };
   }
 
   change(info: PlayerInfo): void {

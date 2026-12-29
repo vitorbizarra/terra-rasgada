@@ -3,8 +3,20 @@
  * download, and nothing to license.
  */
 
+/** Notes of each horn, in hertz. The last kind plays them one after the other. */
+const HORNS = {
+  usual: [415, 523],
+  deep: [233, 294],
+  beep: [880, 1109],
+  truck: [139, 175, 208],
+  tune: [523, 659, 784, 1047, 784, 659],
+} as const;
+export type Horn = keyof typeof HORNS;
+/** Seconds of each note of the tune. */
+const BEAT = 0.13;
+
 /** A car that can be heard. */
-export interface AudibleCar { x: number; z: number; speed: number; throttle: number; horn: boolean; running: boolean }
+export interface AudibleCar { x: number; z: number; speed: number; throttle: number; horn: boolean; voice: Horn; running: boolean }
 
 export interface Scene {
   /** Where the player is, and where the camera looks. */
@@ -139,6 +151,12 @@ export class Sound {
     else this.tone('square', 170, 140, 0.07, 0.16);
   }
 
+  /** Shows how a horn sounds, out of the car. */
+  honk(kind: Horn): void {
+    if (!this.ctx) return;
+    HORNS[kind].forEach((f, i) => this.tone('sawtooth', f, f, 0.1, kind === 'tune' ? BEAT * 1.6 : 0.5, kind === 'tune' ? i * BEAT : 0));
+  }
+
   update(dt: number, scene: Scene): void {
     const { ctx } = this;
     if (!ctx) return;
@@ -221,6 +239,9 @@ class Engine {
   private readonly filter: BiquadFilterNode;
   private readonly body: GainNode;
   private readonly horn: GainNode;
+  private readonly notes: OscillatorNode[];
+  private voice: Horn | null = null;
+  private honking = 0;
   private readonly out: GainNode;
   private readonly pan: StereoPannerNode;
 
@@ -238,8 +259,8 @@ class Engine {
     this.high.connect(new GainNode(ctx, { gain: 0.3 })).connect(this.filter);
     air.connect(new GainNode(ctx, { gain: 0.22 })).connect(this.filter);
     this.horn = new GainNode(ctx, { gain: 0 });
-    for (const frequency of [415, 523]) {
-      const note = new OscillatorNode(ctx, { type: 'sawtooth', frequency });
+    this.notes = [0, 1, 2].map(() => new OscillatorNode(ctx, { type: 'sawtooth' }));
+    for (const note of this.notes) {
       note.connect(this.horn);
       note.start();
     }
@@ -260,7 +281,14 @@ class Engine {
     this.high.frequency.setTargetAtTime(pitch * 2.01, t, 0.07);
     this.filter.frequency.setTargetAtTime(190 + 420 * turn + 480 * load, t, 0.08);
     this.body.gain.setTargetAtTime(car.running ? 0.2 + 0.1 * turn + 0.14 * load : 0, t, 0.1);
-    this.horn.gain.setTargetAtTime(car.horn ? 0.16 : 0, t, 0.012);
+    if (!car.horn) this.honking = t;
+    const chord = HORNS[car.voice];
+    if (car.voice === 'tune') {
+      const note = chord[Math.floor((t - this.honking) / BEAT) % chord.length]!;
+      for (const n of this.notes) n.frequency.setValueAtTime(note, t);
+    } else if (car.voice !== this.voice) this.notes.forEach((n, i) => n.frequency.setValueAtTime(chord[i % chord.length]!, t));
+    this.voice = car.voice;
+    this.horn.gain.setTargetAtTime(car.horn ? 0.12 : 0, t, 0.012);
     this.pan.pan.setTargetAtTime(pan, t, 0.06);
   }
 }

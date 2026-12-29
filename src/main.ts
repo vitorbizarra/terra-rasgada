@@ -7,6 +7,7 @@ import { Connection, serverUrl } from './net/connection.ts';
 import type { NetStatus } from './net/connection.ts';
 import { RemotePlayers } from './net/remotePlayers.ts';
 import { Game } from './core/game.ts';
+import { LOOK_KEYS, choiceOf } from '../shared/look.ts';
 import { startLoop } from './core/loop.ts';
 import { PhysicsWorld } from './physics/physicsWorld.ts';
 import { ColliderView } from './render/colliderView.ts';
@@ -84,6 +85,11 @@ async function main(): Promise<void> {
     },
     onProfile(next) {
       const looks = next.look !== profile.look;
+      const changed = LOOK_KEYS.filter((k) => next.look[k] !== profile.look[k]);
+      if (changed.length === 1 && changed[0] === 'carHorn') {
+        sound.start();
+        sound.honk(choiceOf(next.look, 'carHorn'));
+      }
       profile = next;
       saveProfile(profile);
       if (looks) onLook();
