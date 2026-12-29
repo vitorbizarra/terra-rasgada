@@ -43,7 +43,7 @@ interface Use { verb: string; uses: number; icon: Icon; sound: Effect }
 const DRINK: Use = { verb: 'Beber', uses: 4, icon: 'cup', sound: 'sip' };
 const FOOD: Use = { verb: 'Comer', uses: 3, icon: 'food', sound: 'bite' };
 const USES: Partial<Record<Item, Use>> = {
-  coffee: DRINK, soda: DRINK, water: DRINK, cane: DRINK, snack: FOOD, icecream: FOOD,
+  coffee: DRINK, soda: DRINK, water: DRINK, cane: DRINK, beer: DRINK, copao: { ...DRINK, uses: 6 }, caipirinha: DRINK, cachaca: { ...DRINK, uses: 1 }, snack: FOOD, icecream: FOOD,
   flower: { verb: 'Cheirar', uses: Infinity, icon: 'flower', sound: 'sniff' },
 };
 const USE_TIME = 1.2;

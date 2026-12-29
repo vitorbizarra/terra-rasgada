@@ -52,7 +52,7 @@ O dia passa durante o jogo: manhã, tarde e noite duram dez minutos cada. Todos 
 </table>
 
 - **Sentar** em cerca de 200 bancos e cadeiras, ou no chão, pelos gestos.
-- **Comer e beber:** cinco lojas vendem café, caldo de cana, coxinha, picolé, flores e outras coisas. O copo vazio vai para a lixeira.
+- **Comer e beber:** cinco lojas vendem café, caldo de cana, coxinha, picolé, flores e outras coisas. O bar da esquina também tem cerveja, copão, caipirinha e cachaça. O copo vazio vai para a lixeira.
 - **Roda de samba:** aperte G e escolha entre violão, cavaquinho, pandeiro, surdo, tamborim, cuíca e agogô. Os números tocam acordes ou batidas, e Q toca sozinho uma das músicas feitas para o jogo: três sambas e, no violão e no cavaquinho, mais três. Perto de quem já toca, Q entra na mesma música.
 - **Todos no mesmo ritmo:** pela rede viaja só o número da música, e cada jogo calcula as batidas pelo relógio do servidor. Por isso o atraso da conexão não atrapalha a roda. O que é tocado à mão chega com o atraso da rede. As músicas ficam em `shared/samba.ts`.
 - **Celular do personagem:** câmera com selfie (a foto é baixada), entregas pagas, com gorjeta para quem chega no prazo, chamar o carro para a rua mais próxima e a lista de lugares a conhecer.

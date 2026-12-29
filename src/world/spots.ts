@@ -51,13 +51,17 @@ const COFFEE: Good = { item: 'coffee', name: 'Café coado', price: 5 };
 const SODA: Good = { item: 'soda', name: 'Guaraná em lata', price: 7 };
 const WATER: Good = { item: 'water', name: 'Água', price: 4 };
 const CANE: Good = { item: 'cane', name: 'Caldo de cana', price: 10 };
+const BEER: Good = { item: 'beer', name: 'Cerveja long neck', price: 10 };
+const COPAO: Good = { item: 'copao', name: 'Copão de uísque e energético', price: 20 };
+const CAIPIRINHA: Good = { item: 'caipirinha', name: 'Caipirinha', price: 18 };
+const CACHACA: Good = { item: 'cachaca', name: 'Dose de cachaça', price: 6 };
 const SNACK: Good = { item: 'snack', name: 'Coxinha', price: 9 };
 const ICE: Good = { item: 'icecream', name: 'Picolé de uva', price: 6 };
 const FLOWER: Good = { item: 'flower', name: 'Girassol', price: 12 };
 
 /** Where the customer stands, in the coordinates of each model. */
 const SHOPS: { kind: string; at: readonly [number, number, number]; name: string; goods: Good[]; delivers: string | null }[] = [
-  { kind: 'cornerBar', at: [-3.35, BAR, -2.55], name: 'Bar da esquina', goods: [COFFEE, SODA, WATER, SNACK, ICE], delivers: 'uma porção de coxinhas' },
+  { kind: 'cornerBar', at: [-3.35, BAR, -2.55], name: 'Bar da esquina', goods: [BEER, COPAO, CAIPIRINHA, CACHACA, COFFEE, SODA, WATER, SNACK, ICE], delivers: 'uma porção de coxinhas' },
   { kind: 'convenienceStore', at: [-2.1, 0, 0.75], name: 'Loja 24 horas', goods: [WATER, SODA, COFFEE, ICE], delivers: 'uma sacola de compras' },
   { kind: 'lunchCounter', at: [1.5, 0, 1.1], name: 'Café e lanches', goods: [COFFEE, SNACK, CANE, WATER], delivers: 'um almoço' },
   { kind: 'flowerKiosk', at: [0, 0.12, 2.6], name: 'Floricultura', goods: [FLOWER], delivers: 'um buquê' },
