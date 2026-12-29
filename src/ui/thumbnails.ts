@@ -3,6 +3,7 @@ import { groupOf } from '../../shared/look.ts';
 import type { Look, LookGroup, LookKey } from '../../shared/look.ts';
 import { CAR } from '../config/tuning.ts';
 import { CarModel, createCarState } from '../render/carModel.ts';
+import { inDaylight } from '../render/nightLight.ts';
 import { PlayerModel } from '../render/playerModel.ts';
 
 type Point = readonly [number, number, number];
@@ -75,7 +76,7 @@ export class Thumbnails {
       person.setLook(look);
       person.walk({ x: 0, y: 0, z: 0, heading: 0, speed: 0, grounded: true }, 0);
     }
-    renderer.render(scene, camera);
+    inDaylight(() => renderer.render(scene, camera));
     const g = canvas.getContext('2d')!;
     g.drawImage(renderer.domElement, 0, 0);
   }

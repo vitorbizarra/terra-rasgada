@@ -4,6 +4,7 @@ import type { Look } from '../../shared/look.ts';
 import type { Seat } from '../../shared/seats.ts';
 import { HEIGHT, JOINTS, buildCharacter } from './characterGeometry.ts';
 import type { Joint } from './characterGeometry.ts';
+import { litAtNight } from './nightLight.ts';
 
 /** What the model needs to know about somebody on foot. The position is that of the feet. */
 export interface WalkState {
@@ -16,7 +17,7 @@ export interface WalkState {
   grounded: boolean;
 }
 
-const material = new MeshLambertMaterial({ vertexColors: true });
+const material = litAtNight(new MeshLambertMaterial({ vertexColors: true }), 'model');
 const HIPS = JOINTS[0].at;
 /** Speeds at which the walk starts to become a run, and is one. */
 const RUN = { from: 3.6, to: 6.8 };

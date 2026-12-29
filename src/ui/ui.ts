@@ -2,6 +2,8 @@ import { MAX_NICK, cleanNick } from '../../shared/look.ts';
 import type { Look, LookGroup } from '../../shared/look.ts';
 import { gearAt } from '../audio/sound.ts';
 import type { Portrait } from '../controls/portraitCamera.ts';
+import { clockText, periodOf } from '../core/dayCycle.ts';
+import type { DayTime, Period } from '../core/dayCycle.ts';
 import type { Settings } from '../core/settings.ts';
 import type { Profile } from '../net/connection.ts';
 import type { OtherPlayer } from '../net/remotePlayers.ts';
@@ -32,6 +34,12 @@ const DIAL = 'M 20 88 A 46 46 0 1 1 100 88';
 const PLACE_TIME = 4;
 const RADIANS_PER_PIXEL = 0.008;
 
+const PERIODS: Record<Period, { icon: Icon; when: string }> = {
+  Manhã: { icon: 'sunrise', when: 'de manhã' },
+  Tarde: { icon: 'sun', when: 'à tarde' },
+  Noite: { icon: 'moon', when: 'à noite' },
+};
+
 type MenuPage = 'home' | 'controls' | 'settings' | 'about';
 
 /** All of the HTML interface: menu, wardrobe, chat, map, speed and keys. */
@@ -58,6 +66,7 @@ export class Ui {
   private readonly carMark: HTMLElement;
   private readonly people: HTMLElement;
   private readonly soundKey: HTMLElement;
+  private readonly clock: HTMLElement;
   private readonly nick: HTMLInputElement;
   private readonly online: HTMLElement;
   private readonly players: HTMLElement;
@@ -70,6 +79,7 @@ export class Ui {
   private profile: Profile;
   private settings: Settings;
   private placeTime = 0;
+  private hour = 12;
   /** Before the first game, the menu shows the character. */
   private atTitle = true;
 
@@ -90,6 +100,7 @@ export class Ui {
           <div class="street" hidden></div>
         </div>
         <div class="top">
+          <div class="shortcut clock"><i></i><span></span><time></time></div>
           ${shortcut('people', 'people', '', 'Tab')}
           ${shortcut('large', 'map', 'Mapa', 'M')}
           ${shortcut('sound', 'sound', 'Som', 'N')}
@@ -134,6 +145,7 @@ export class Ui {
           <form class="settings">
             <label>Volume <input type="range" name="volume" min="0" max="1" step="0.05" /></label>
             <label>Velocidade do mouse <input type="range" name="sensitivity" min="0.3" max="2.5" step="0.1" /></label>
+            <label>Horário <select name="day"><option value="cycle">O dia passa</option><option value="morning">Sempre manhã</option><option value="afternoon">Sempre tarde</option><option value="night">Sempre noite</option></select></label>
             <label class="check"><input type="checkbox" name="keys" /> Mostrar as teclas durante o jogo</label>
             <label class="check"><input type="checkbox" name="chat" /> Mostrar a conversa</label>
           </form>`)}
@@ -159,6 +171,7 @@ export class Ui {
     this.people = find('.people');
     this.people.hidden = true;
     this.soundKey = find('.shortcut.sound');
+    this.clock = find('.clock');
     this.nick = find('.start input');
     this.nick.value = profile.nick;
     this.online = find('.online');
@@ -190,7 +203,7 @@ export class Ui {
     form.addEventListener('submit', (e) => e.preventDefault());
     form.addEventListener('input', () => {
       const value = (name: string): HTMLInputElement => form.elements.namedItem(name) as HTMLInputElement;
-      this.change({ volume: value('volume').valueAsNumber, sensitivity: value('sensitivity').valueAsNumber, chat: value('chat').checked, keys: value('keys').checked });
+      this.change({ volume: value('volume').valueAsNumber, sensitivity: value('sensitivity').valueAsNumber, chat: value('chat').checked, keys: value('keys').checked, day: value('day').value as DayTime });
     });
     this.showSettings();
     this.customizer = new Customizer(profile.look, {
@@ -219,10 +232,11 @@ export class Ui {
   }
 
   private showSettings(): void {
-    const { volume, sensitivity, chat, keys } = this.settings;
+    const { volume, sensitivity, chat, keys, day } = this.settings;
     const form = this.root.querySelector<HTMLFormElement>('.settings')!;
     (form.elements.namedItem('volume') as HTMLInputElement).value = String(volume);
     (form.elements.namedItem('sensitivity') as HTMLInputElement).value = String(sensitivity);
+    (form.elements.namedItem('day') as HTMLSelectElement).value = day;
     (form.elements.namedItem('chat') as HTMLInputElement).checked = chat;
     (form.elements.namedItem('keys') as HTMLInputElement).checked = keys;
     this.soundKey.classList.toggle('away', volume === 0);
@@ -263,6 +277,11 @@ export class Ui {
   private show(portrait: Portrait | null): void {
     this.portrait = portrait;
     this.turntable.hidden = portrait === null;
+  }
+
+  /** While somebody chooses clothes or a car, which needs the light of the day. */
+  get customizing(): boolean {
+    return !this.customizer.root.hidden;
   }
 
   /** Width of the panel over the picture. */
@@ -310,7 +329,7 @@ export class Ui {
 
   ready(): void {
     for (const button of this.root.querySelectorAll<HTMLButtonElement>('[data-customize]')) button.disabled = false;
-    this.status.textContent = 'Centro de Sorocaba, fim de tarde.';
+    this.status.textContent = `Centro de Sorocaba, ${PERIODS[periodOf(this.hour)].when}.`;
     this.button.disabled = false;
     this.button.focus();
     this.show({ group: 'character', close: false, turn: 0 });
@@ -346,6 +365,17 @@ export class Ui {
     if (this.last.get(what) === value) return false;
     this.last.set(what, value);
     return true;
+  }
+
+  /** Hour of the city, from 0 to 24. */
+  setHour(hour: number): void {
+    this.hour = hour;
+    const text = clockText(hour), period = periodOf(hour);
+    if (!this.isNew('clock', text)) return;
+    this.clock.querySelector('time')!.textContent = text;
+    if (!this.isNew('period', period)) return;
+    this.clock.querySelector('i')!.innerHTML = icon(PERIODS[period].icon);
+    this.clock.querySelector('span')!.textContent = period;
   }
 
   setStreet(name: string): void {

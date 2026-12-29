@@ -1,3 +1,4 @@
+import { BULB } from '../render/palette.ts';
 import { coil, plant, swell, tag } from './barModels.ts';
 import { SUNK, box, ellipse, plate, rect, round, series, sheet, windowPane } from './parts.ts';
 import type { EngravedText, LandmarkModel, Part, Turn, WindowStyle } from './parts.ts';
@@ -64,6 +65,8 @@ export function convenienceStore(): LandmarkModel {
         plate(rect(s(depth / 2), SUNK, 3.05, depth), 0, 0.03, wall), ...pane(s(1.2), 0.9, 2.5, 1.5), ...ad(s(1.2), 1, 2.4, 1.2, 0.06), ...ad(s(3.3), 0.9, 2.8, 0.8, 0.03), ...ad(s(4.7), 0.9, 2.8, 0.8, 0.03),
         ...pane(s(8), 0.9, 2.4, 2.4), ...ad(s(11), 0.9, 2.8, 0.8, 0.03), ...pane(s(15), 0.9, 2.4, 2.4),
       ]),
+      // Tubes of light under the band.
+      box(0, 0.3, 2.97, 3.05, w - 0.6, 0.1, BULB, { under: true }), box(-half - 0.3, -9.5, 2.97, 3.05, 0.1, 17, BULB, { under: true }),
       // Awning over the window of the side.
       sheet([[-half, 2.75, -9.4], [-half, 2.75, -6.6], [-half - 0.95, 2.3, -6.6], [-half - 0.95, 2.3, -9.4]], 0xd9a648),
       // Band: yellow below, red above, with thicker panels.

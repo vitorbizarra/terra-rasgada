@@ -83,7 +83,7 @@ export class Room {
 
   private welcome({ peer, id, slot, nick, ride }: Member, now: number): void {
     const players = [...this.members.values()].filter((m) => m.id !== id).map(publicInfo);
-    send(peer!, { t: 'welcome', room: this.name, id, slot, time: Math.round(now), nick, ride, players });
+    send(peer!, { t: 'welcome', room: this.name, id, slot, time: Math.round(now), clock: Date.now(), nick, ride, players });
   }
 
   change(id: number, nick: unknown, look: unknown): void {

@@ -271,6 +271,7 @@ export class Game {
     vehicle.speed = car.speed;
     vehicle.steer = car.steer;
     vehicle.braking = sim.mode === 'drive' && car.braking;
+    vehicle.driven = sim.mode === 'drive';
     for (let i = 0; i < car.wheelCount; i++) vehicle.wheels[i] = car.wheelHeight(i);
     carModel.update(vehicle, dt);
 
@@ -378,7 +379,7 @@ export class Game {
     const own = sim.mode === 'drive' ? { x, z, speed: sim.car.speed, throttle: sim.car.braking ? 0 : intent.throttle, horn: this.horn, voice: choiceOf(this.look, 'carHorn'), running: true } : null;
     const host = this.ride ? parts.others.soundOf(this.ride.car) : null;
     return {
-      x, z, yaw: this.camera.yaw, paused, car: own ?? host, slip: own ? sim.car.slip : 0, impact: own ? this.impact : 0, leaves: this.leaves,
+      x, z, yaw: this.camera.yaw, paused, car: own ?? host, slip: own ? sim.car.slip : 0, impact: own ? this.impact : 0, leaves: this.leaves, night: this.stage.night,
       walk: sim.mode === 'walk' ? { speed: sim.player.speed, grounded: sim.player.grounded, soft: this.soft } : null,
       others: parts.others.sounds(this.ride?.car ?? null),
     };

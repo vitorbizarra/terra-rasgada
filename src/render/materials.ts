@@ -1,5 +1,6 @@
 import { DataTexture, DataUtils, DoubleSide, HalfFloatType, LinearFilter, MeshLambertMaterial, RGFormat, RepeatWrapping } from 'three';
 import type { IUniform } from 'three';
+import { BULB_GLOW, litAtNight } from './nightLight.ts';
 
 type Patch = (shader: { vertexShader: string; fragmentShader: string; uniforms: Record<string, IUniform> }) => void;
 
@@ -255,7 +256,6 @@ export const FACADE = { plain: 0, house: 1, shop: 2, apartments: 3, office: 4, c
 
 /** Doors and windows are drawn in the shader, so that they cost no geometry. */
 export const buildingMaterial = new MeshLambertMaterial({ vertexColors: true });
-buildingMaterial.customProgramCacheKey = () => 'building';
 buildingMaterial.onBeforeCompile = paintWith(
   'facade',
   `
@@ -306,6 +306,8 @@ buildingMaterial.onBeforeCompile = paintWith(
       // Curtains behind some of the windows.
       glass = mix(glass, vec3(0.42, 0.39, 0.34), step(0.72, h2) * step(0.5, fract(h2 * 31.0 + step(0.5, f.x) * 0.5)) * 0.55);
       float warm = 0.0;
+      // More windows light up as it gets dark. From far away they are only a glimmer.
+      float lit = mix(0.87, 0.52, night);
       vec3 color = wall * (0.97 + 0.05 * valueNoise(p * 3.0));
       vec3 average = wall;
       bool ground = cell.y < 0.5;
@@ -327,7 +329,7 @@ buildingMaterial.onBeforeCompile = paintWith(
           // Shadow of the wall on the glass, and the sill with its stain.
           color *= 1.0 - 0.5 * area(f, vec2(0.28, 0.68), vec2(0.72, 0.73), aa) - 0.3 * area(f, vec2(0.22, 0.27), vec2(0.78, 0.31), aa);
           color *= 1.0 - 0.12 * area(f, vec2(0.25, 0.05), vec2(0.75, 0.27), vec2(0.05, 0.12)) * valueNoise(p * vec2(30.0, 1.0));
-          warm = h2 > 0.86 ? area(f, vec2(0.28, 0.35), vec2(0.72, 0.73), aa) : 0.0;
+          warm = h2 > lit ? area(f, vec2(0.28, 0.35), vec2(0.72, 0.73), aa) : 0.0;
           average = mix(wall, vec3(0.2), 0.16);
         }
       } else if (style == 2.0) {
@@ -347,7 +349,7 @@ buildingMaterial.onBeforeCompile = paintWith(
             inside = mix(inside, goods * 0.7, shelf * 0.4);
             color = mix(color, inside, opening);
             color = mix(color, vec3(0.6), area(f, vec2(0.485, 0.0), vec2(0.515, 0.7), aa));
-            warm = opening * 0.2;
+            warm = opening * mix(0.2, h2 > 0.35 ? 0.85 : 0.0, night);
           }
           average = mix(wall, vec3(0.18, 0.15, 0.12), 0.6);
         } else {
@@ -356,6 +358,7 @@ buildingMaterial.onBeforeCompile = paintWith(
           color = mix(color, vec3(0.72, 0.7, 0.64), area(f, vec2(0.49, 0.31), vec2(0.51, 0.75), aa));
           color *= 1.0 - 0.5 * area(f, vec2(0.17, 0.7), vec2(0.83, 0.75), aa) - 0.28 * area(f, vec2(0.13, 0.23), vec2(0.87, 0.27), aa);
           average = mix(wall, vec3(0.2), 0.28);
+          warm = night * (h2 > lit ? area(f, vec2(0.17, 0.31), vec2(0.83, 0.75), aa) : 0.0);
         }
       } else if (style == 3.0) {
         color = mix(color, wall * 0.78, area(f, vec2(0.0, 0.0), vec2(1.0, 0.05), aa));
@@ -363,7 +366,7 @@ buildingMaterial.onBeforeCompile = paintWith(
         color = mix(color, vec3(0.7, 0.68, 0.63), area(f, vec2(0.17, 0.27), vec2(0.83, 0.81), aa));
         color = mix(color, h > 0.7 ? vec3(0.62, 0.6, 0.55) * (0.6 + 0.4 * f.y) : glass, window);
         color *= 1.0 - 0.45 * area(f, vec2(0.2, 0.73), vec2(0.8, 0.78), aa) - 0.25 * area(f, vec2(0.16, 0.23), vec2(0.84, 0.27), aa);
-        warm = h2 > 0.88 ? window : 0.0;
+        warm = h2 > lit ? window : 0.0;
         average = mix(wall, vec3(0.18), 0.27);
       } else if (style == 4.0) {
         float band = area(f, vec2(0.0, 0.26), vec2(1.0, 0.86), aa);
@@ -371,18 +374,22 @@ buildingMaterial.onBeforeCompile = paintWith(
         color = mix(color, tint, band);
         color = mix(color, wall * 0.7, area(f, vec2(0.0, 0.26), vec2(0.05, 0.86), aa));
         average = mix(wall, vec3(0.16, 0.22, 0.26), 0.55);
+        warm = night * band * step(0.72, h2) * 0.7;
       } else if (style == 5.0) {
         vec2 q = vec2((f.x - 0.5) * 1.0, f.y);
         float body = area(f, vec2(0.36, 0.22), vec2(0.64, 0.62), aa);
         float arch = 1.0 - smoothstep(0.135, 0.145 + aa.x, length((q - vec2(0.0, 0.62)) * vec2(1.0, 0.7)));
         color = mix(color, vec3(0.08, 0.1, 0.16), max(body, arch));
         average = mix(wall, vec3(0.1), 0.15);
+        warm = night * max(body, arch) * 0.55;
       }
       diffuseColor.rgb = mix(average, color, near);
-      totalEmissiveRadiance += vec3(1.0, 0.62, 0.28) * warm * near * 0.32;
+      totalEmissiveRadiance += vec3(1.0, 0.62, 0.28) * (warm * near * mix(0.32, 0.8, night) + night * (1.0 - near) * 0.05);
     }
   }`,
 );
+
+litAtNight(buildingMaterial, 'building', BULB_GLOW);
 
 /** Painted lines and mosaics lie on the ground, slightly above it. */
 export const markingMaterial = new MeshLambertMaterial({
@@ -394,9 +401,8 @@ export const markingMaterial = new MeshLambertMaterial({
 
 export const groundMaterial = new MeshLambertMaterial({ vertexColors: true });
 for (const material of [groundMaterial, markingMaterial]) {
-  // Three.js tells programs apart by the source of onBeforeCompile, which is the same for both patches.
-  material.customProgramCacheKey = () => 'ground';
   material.onBeforeCompile = paintGround;
+  litAtNight(material, 'ground');
 }
 
 /** Colours of the geometry, with leaves, bark and wear. */
@@ -412,12 +418,11 @@ const weather: Patch = (shader) => {
 };
 
 export const plainMaterial = new MeshLambertMaterial({ vertexColors: true });
-plainMaterial.customProgramCacheKey = () => 'plain';
 plainMaterial.onBeforeCompile = weather;
+litAtNight(plainMaterial, 'plain');
 
 /** For repeated objects. White parts of the geometry take the colour of the instance. */
 export const instanceMaterial = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide });
-instanceMaterial.customProgramCacheKey = () => 'instance';
 instanceMaterial.onBeforeCompile = (shader) => {
   shader.vertexShader = shader.vertexShader.replace(
     '#include <color_vertex>',
@@ -425,3 +430,4 @@ instanceMaterial.onBeforeCompile = (shader) => {
   );
   weather(shader);
 };
+litAtNight(instanceMaterial, 'instance', BULB_GLOW);

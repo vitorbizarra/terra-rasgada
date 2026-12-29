@@ -259,6 +259,15 @@ dd {
   accent-color: var(--sun);
 }
 
+.settings select {
+  padding: 6px 10px;
+  border: 2px solid var(--sun);
+  border-radius: 8px;
+  background: var(--earth-dark);
+  color: inherit;
+  font: inherit;
+}
+
 .settings [type='checkbox'] {
   width: 22px;
   height: 22px;
@@ -572,6 +581,21 @@ fieldset input:focus-visible + span {
 .shortcut kbd {
   justify-self: start;
   font-size: 12px;
+}
+
+.clock {
+  min-width: 78px;
+}
+
+.clock i {
+  display: flex;
+  justify-self: end;
+}
+
+.clock time {
+  justify-self: start;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .shortcut.away {

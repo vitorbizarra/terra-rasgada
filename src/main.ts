@@ -8,6 +8,7 @@ import type { NetStatus } from './net/connection.ts';
 import { RemotePlayers } from './net/remotePlayers.ts';
 import { Game } from './core/game.ts';
 import { LOOK_KEYS, choiceOf } from '../shared/look.ts';
+import { FIXED_HOUR, hourAt } from './core/dayCycle.ts';
 import { startLoop } from './core/loop.ts';
 import { PhysicsWorld } from './physics/physicsWorld.ts';
 import { ColliderView } from './render/colliderView.ts';
@@ -71,12 +72,16 @@ async function main(): Promise<void> {
   input.sensitivity = settings.sensitivity;
   let connection: Connection | null = null;
   let started = false;
+  let day = settings.day;
+  /** Clock of the server minus the one of this computer, so that everybody has the same hour. */
+  let clockError = 0;
   let onLook = (): void => {};
   let onSay = (_text: string): void => {};
   const ui = new Ui(uiRoot, CONTROLS, profile, settings, {
     onSettings(next) {
       saveSettings(next);
       sound.setVolume(next.volume);
+      day = next.day;
       input.sensitivity = next.sensitivity;
     },
     onSay: (text) => onSay(text),
@@ -154,6 +159,7 @@ async function main(): Promise<void> {
         if (message.t === 'ride' && message.id === self.id) game.setRide(message.to);
         if (message.t === 'welcome') {
           self = { id: message.id, nick: message.nick };
+          clockError = (message.clock || Date.now()) - Date.now();
           if (room && room !== message.room && message.players.length) ui.chat.tell(message.players.length === 1 ? 'Você encontrou mais 1 pessoa.' : `Você encontrou mais ${message.players.length} pessoas.`);
           room = message.room;
           // Only at the start: a reconnection must not move anybody.
@@ -174,11 +180,15 @@ async function main(): Promise<void> {
     let oddFrame = false;
     const debug = query.has('debug') ? new DebugPanel(uiRoot) : null;
     const colliders = debug ? new ColliderView(physics.world, stage.scene) : null;
+    // ?hora=21.5 stops the city at one hour, also for inspecting.
+    const asked = Number(query.get('hora') ?? NaN);
+    const hourNow = (): number => (asked >= 0 && asked < 24 ? asked : day === 'cycle' ? hourAt(Date.now() + clockError) : FIXED_HOUR[day]);
     // ?livre flies over the city instead of playing, for inspecting the map.
     const free = query.has('livre') ? new FreeCamera(manifest.spawn.player, physics.terrain) : null;
     if (debug) Object.assign(window, { terra: { stage, game, input, colliders, free, others } });
 
     document.addEventListener('pointerlockchange', () => ui.setPlaying(input.locked));
+    ui.setHour(hourNow());
     ui.ready();
 
     startLoop({
@@ -191,7 +201,9 @@ async function main(): Promise<void> {
         game.step(dt);
       },
       render: (frameTime, alpha) => {
-        const now = performance.now();
+        const now = performance.now(), hour = hourNow();
+        ui.setHour(hour);
+        stage.setHour(ui.customizing ? FIXED_HOUR.afternoon : hour);
         // Before the game, because the player may be in the car of somebody.
         others.update(now, frameTime, game.place.x, game.place.z, game.ownCar);
         game.render(frameTime, alpha, !input.locked, ui.portrait, ui.covered);

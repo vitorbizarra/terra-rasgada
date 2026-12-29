@@ -4,6 +4,7 @@ import { landmarkModel } from '../landmarks/models.ts';
 import type { EngravedText } from '../landmarks/parts.ts';
 import type { AtlasStyle } from './textAtlas.ts';
 import { TextAtlas } from './textAtlas.ts';
+import { litAtNight } from './nightLight.ts';
 
 /** Flat text: centre, direction that it faces (unit vector) and size. */
 export interface Label {
@@ -33,6 +34,9 @@ const STREET_STYLE: AtlasStyle = { background: '#17478f', color: '#ffffff' };
 /** The same words can have other colours in another place. */
 export const engravedKey = ({ text, background = ENGRAVED_STYLE.background, ink = ENGRAVED_STYLE.color }: EngravedText): string => `engraved/${text}/${background}/${ink}`;
 
+/** The signs of the shops have some light of their own. */
+const SIGN_GLOW = 'totalEmissiveRadiance += diffuseColor.rgb * 0.22 * night;';
+
 export const PLATE = { width: 1.5, height: 0.32, y: 2.75 };
 
 const short = (name: string): string =>
@@ -57,7 +61,7 @@ export class SignPainter {
       ...[...trades].map((text, i) => ({ key: `shop/${text}`, text, style: SHOP_STYLES[i % SHOP_STYLES.length]! })),
       ...[...streets].map((text) => ({ key: `street/${text}`, text: short(text), style: STREET_STYLE })),
     ]);
-    this.material = new MeshLambertMaterial({ map: this.atlas.texture });
+    this.material = litAtNight(new MeshLambertMaterial({ map: this.atlas.texture }), 'sign', SIGN_GLOW);
   }
 
   build(tile: Tile, shops: Label[]): Mesh | null {

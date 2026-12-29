@@ -64,7 +64,7 @@ export type ServerMessage =
    * `time` is the clock of the server in milliseconds. `room` changes when it is another server,
    * where the same numbers are other people.
    */
-  | { t: 'welcome'; room: string; id: number; slot: number; time: number; nick: string; ride: Ride | null; players: PlayerInfo[] }
+  | { t: 'welcome'; room: string; id: number; slot: number; time: number; clock: number; nick: string; ride: Ride | null; players: PlayerInfo[] }
   | { t: 'room'; room: string; size: number }
   /** Somebody arrived, or changed the nick or the look. */
   | { t: 'player'; p: PlayerInfo }

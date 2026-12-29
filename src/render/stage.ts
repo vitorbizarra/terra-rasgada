@@ -9,23 +9,26 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
-import type { Object3D } from 'three';
+import type { LineBasicMaterial, Object3D, ShaderMaterial } from 'three';
 import type { Manifest, Tile } from '../../shared/mapFormat.ts';
 import { Terrain } from '../../shared/terrain.ts';
 import { VIEW } from '../config/tuning.ts';
+import { FIXED_HOUR } from '../core/dayCycle.ts';
 import { buildBuildings } from './buildingGeometry.ts';
+import { createDaylight, daylightAt } from './daylight.ts';
 import { buildGround } from './groundGeometry.ts';
 import { buildMarkings } from './markings.ts';
 import { buildingMaterial, groundMaterial, markingMaterial } from './materials.ts';
-import { SKY } from './palette.ts';
+import { createHalos, lampsOf, paintLamps, updateNight } from './nightLight.ts';
 import { Props, createWires } from './props.ts';
 import { ResolutionScaler } from './resolutionScaler.ts';
 import { SignPainter } from './signs.ts';
 import { createSky } from './sky.ts';
 import { createBarrier, createHorizon, createSkyline } from './surroundings.ts';
 
-/** Low sun in the west, as in the late afternoon. X is east and Z is south. */
-const SUN_DIRECTION = new Vector3(-0.78, 0.5, 0.34).normalize();
+/** The light changes in steps of one minute of the city, or the shadows would never rest. */
+const HOUR_STEP = 1 / 60;
+const UP = new Vector3(0, 1, 0);
 const SUN_DISTANCE = 300;
 
 /** Renderer, lights and everything in the scene that does not move by itself. */
@@ -33,8 +36,15 @@ export class Stage {
   readonly renderer: WebGLRenderer;
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera(VIEW.fov, 1, VIEW.near, VIEW.far);
-  private readonly sun = new DirectionalLight(0xffd9a8, 3);
+  private readonly light = createDaylight();
+  /** The sun or the moon. */
+  private readonly sun = new DirectionalLight();
+  private readonly ambient = new HemisphereLight();
+  private readonly fog = new Fog(0, 150, 1150);
   private readonly sky: Mesh;
+  private readonly halos: Mesh[] = [];
+  private wires: LineBasicMaterial | null = null;
+  private hour = -1;
   private props: Props | null = null;
   private readonly scaler = new ResolutionScaler();
   private oddFrame = false;
@@ -48,8 +58,8 @@ export class Stage {
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
 
-    this.scene.fog = new Fog(SKY.horizon, 150, 1150);
-    this.scene.add(new HemisphereLight(0xd3d6e6, 0xcf9a7c, 2.3));
+    this.scene.fog = this.fog;
+    this.scene.add(this.ambient);
 
     const s = this.sun.shadow;
     s.mapSize.set(VIEW.shadowMapSize, VIEW.shadowMapSize);
@@ -59,11 +69,10 @@ export class Stage {
     s.normalBias = 0.12;
     this.sun.castShadow = true;
     this.scene.add(this.sun, this.sun.target);
-    this.right.crossVectors(new Vector3(0, 1, 0), SUN_DIRECTION).normalize();
-    this.up.crossVectors(SUN_DIRECTION, this.right);
 
-    this.sky = createSky(SUN_DIRECTION);
+    this.sky = createSky(this.light);
     this.scene.add(this.sky);
+    this.setHour(FIXED_HOUR.afternoon);
 
     this.resize();
     addEventListener('resize', () => this.resize());
@@ -96,7 +105,13 @@ export class Stage {
     }
     this.props = new Props(tiles);
     this.addStatic(this.props.mesh);
-    this.addStatic(createWires(tiles));
+    const wires = createWires(tiles);
+    this.wires = wires.material as LineBasicMaterial;
+    this.addStatic(wires);
+    const lamps = lampsOf(tiles);
+    paintLamps(lamps, manifest.bounds);
+    this.halos.push(createHalos(lamps));
+    this.addStatic(this.halos[0]!);
     this.addStatic(createHorizon(manifest));
     this.addStatic(createSkyline(manifest));
     this.addStatic(createBarrier(manifest.area, terrain));
@@ -105,6 +120,31 @@ export class Stage {
   private addStatic(object: Object3D): void {
     object.matrixAutoUpdate = false;
     this.scene.add(object);
+  }
+
+  /** From 0 to 1. */
+  get night(): number {
+    return this.light.night;
+  }
+
+  /** Hour of the city, from 0 to 24. */
+  setHour(exact: number): void {
+    const hour = Math.round(exact / HOUR_STEP) * HOUR_STEP;
+    if (hour === this.hour) return;
+    this.hour = hour;
+    const { light, sun, ambient } = this;
+    daylightAt(hour, light);
+    sun.color.copy(light.light);
+    sun.intensity = light.strength;
+    ambient.color.copy(light.above);
+    ambient.groundColor.copy(light.below);
+    ambient.intensity = light.ambient;
+    this.fog.color.copy(light.horizon);
+    this.right.crossVectors(UP, light.source).normalize();
+    this.up.crossVectors(light.source, this.right);
+    (this.sky.material as ShaderMaterial).uniforms['stars']!.value = light.stars;
+    this.wires?.color.set(0x2c2a2b).multiplyScalar(1 - 0.75 * light.night);
+    for (const h of this.halos) h.visible = light.night > 0;
   }
 
   /** Centre of the area with shadows. */
@@ -117,7 +157,7 @@ export class Stage {
     f.addScaledVector(this.right, Math.round(dr / texel) * texel - dr);
     f.addScaledVector(this.up, Math.round(du / texel) * texel - du);
     this.sun.target.position.copy(f);
-    this.sun.position.copy(f).addScaledVector(SUN_DIRECTION, SUN_DISTANCE);
+    this.sun.position.copy(f).addScaledVector(this.light.source, SUN_DISTANCE);
   }
 
   render(frameTime: number): void {
@@ -126,6 +166,7 @@ export class Stage {
     this.oddFrame = !this.oddFrame;
     this.renderer.shadowMap.needsUpdate = this.oddFrame;
     this.sky.position.copy(this.camera.position);
+    updateNight(this.light.night, this.camera.position);
     this.props?.update(this.camera.position.x, this.camera.position.z);
     this.renderer.render(this.scene, this.camera);
   }

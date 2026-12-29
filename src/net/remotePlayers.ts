@@ -251,6 +251,7 @@ class Remote implements OwnCar {
     vehicle.speed = moves.carSpeed;
     vehicle.steer = s[STATE.steer]!;
     vehicle.braking = s[STATE.braking] === 1;
+    vehicle.driven = s[STATE.driving] === 1;
   }
 
   /** `host` is the car of somebody else where this one is sitting. */

@@ -8,6 +8,7 @@ import { GeometryBuilder } from './geometryBuilder.ts';
 import type { Point } from './geometryBuilder.ts';
 import { plainMaterial } from './materials.ts';
 import { EARTH, SURFACE_COLOR, TILE_ROOFS, TOWERS, WALLS } from './palette.ts';
+import { litAtNight } from './nightLight.ts';
 
 const BARRIER = { thickness: 0.8, height: 1.3, depth: 8 };
 const SKYLINE = { count: 2600, from: 25, reach: 1500 };
@@ -63,6 +64,18 @@ export function createBarrier(area: AreaRing, terrain: Terrain): Mesh {
   return mesh;
 }
 
+/** Some lit windows on the blocks far away. */
+const WINDOWS = `{
+  vec3 cell = vWorld / vec3(2.7, 3.0, 2.7);
+  vec2 wall = vec2(abs(normal.x) > 0.0 ? cell.x + cell.z : 0.0, cell.y);
+  vec2 f = fract(wall);
+  float up = dot(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+  float chance = fract(sin(dot(floor(wall), vec2(12.9898, 78.233))) * 43758.5453);
+  float seen = 1.0 - smoothstep(0.35, 0.9, max(fwidth(wall.x), fwidth(wall.y)));
+  float pane = step(0.3, f.x) * step(f.x, 0.72) * step(0.35, f.y) * step(f.y, 0.78) * step(0.7, chance);
+  if (abs(up) < 0.5) totalEmissiveRadiance += vec3(1.0, 0.66, 0.34) * mix(0.045, pane * 0.6, seen) * night;
+}`;
+
 /** Plain blocks beyond the edge, so that the city seems to go on. They are not real buildings. */
 export function createSkyline(manifest: Manifest): InstancedMesh {
   const { area, bounds } = manifest;
@@ -75,7 +88,7 @@ export function createSkyline(manifest: Manifest): InstancedMesh {
     return seed / 2 ** 32;
   };
   const geometry = new BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-  const mesh = new InstancedMesh(geometry, new MeshLambertMaterial(), SKYLINE.count);
+  const mesh = new InstancedMesh(geometry, litAtNight(new MeshLambertMaterial(), 'skyline', WINDOWS), SKYLINE.count);
   const dummy = new Object3D();
   const color = new Color();
   let count = 0;

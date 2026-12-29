@@ -4,6 +4,9 @@ import type { BuildingLook, PavingColor, SurfaceKind } from '../../shared/mapFor
 const c = (hex: number): Color => new Color(hex);
 const list = (...hex: number[]): Color[] => hex.map(c);
 
+/** Whatever shines at night in the models. Nothing else may have this colour. */
+export const BULB = 0xf6e3b0;
+
 export const EARTH = c(0xb9694a);
 
 export const SURFACE_COLOR: Record<SurfaceKind, Color> = {

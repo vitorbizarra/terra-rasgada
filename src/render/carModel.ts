@@ -7,6 +7,7 @@ import { addBox, addFrustum } from './frustumBox.ts';
 import { GeometryBuilder } from './geometryBuilder.ts';
 import type { Point } from './geometryBuilder.ts';
 import { faceTo, tube } from './loft.ts';
+import { addBeam, litAtNight, nightness } from './nightLight.ts';
 
 const GLASS = { clear: new Color(0x6d8590), dark: new Color(0x14181b), blue: new Color(0x3f7fb5) };
 const TRIM = new Color(0x2c2928);
@@ -85,10 +86,10 @@ function beam(g: GeometryBuilder, a: Point, b: Point, wide: number, deep: number
   }
 }
 
-interface Parts { shell: GeometryBuilder; glass: GeometryBuilder }
+interface Parts { shell: GeometryBuilder; glass: GeometryBuilder; lamps: GeometryBuilder }
 
 /** Y is relative to the centre of the body. */
-function addBody({ shell: g, glass }: Parts, look: Look, paint: Color, roof: Color): void {
+function addBody({ shell: g, glass, lamps }: Parts, look: Look, paint: Color, roof: Color): void {
   const body = bodyOf(look), s = SHAPES[body];
   const pane = GLASS[choiceOf(look, 'carGlass')];
   const decal = new Color(colorOf(look, 'carDecalColor')), twoTone = choiceOf(look, 'carDecal') === 'twotone';
@@ -168,16 +169,22 @@ function addBody({ shell: g, glass }: Parts, look: Look, paint: Color, roof: Col
       const rim = round(0.125, -L - 0.045);
       faceTo(g, rim, CHROME, 0, 0, -1);
       faceTo(g, round(0.1, -L - 0.052), LAMP, 0, 0, -1);
+      faceTo(lamps, round(0.1, -L - 0.056), BRIGHT, 0, 0, -1);
       rim.forEach((p, i) => {
         const q = rim[(i + 1) % rim.length]!;
         faceTo(g, [p, q, [q[0], q[1], -L + 0.12], [p[0], p[1], -L + 0.12]], paint, p[0] - k * 0.56, p[1] - 0.08, 0);
       });
-    } else addBox(g, [k * 0.5, lampY, -L + 0.03], [0.32, body === 'coupe' ? 0.07 : 0.115, 0.1], LAMP);
+    } else {
+      const high = body === 'coupe' ? 0.07 : 0.115;
+      addBox(g, [k * 0.5, lampY, -L + 0.03], [0.32, high, 0.1], LAMP);
+      addBox(lamps, [k * 0.5, lampY, -L + 0.026], [0.325, high + 0.005, 0.1], BRIGHT);
+    }
     if (s.old) {
       // Wings that stand out from the body.
       for (const z of [CAR.frontAxle, CAR.rearAxle]) addFrustum(g, { y: 0.05, x: 0.11, front: z - 0.5, back: z + 0.5 }, { y: 0.3, x: 0.07, front: z - 0.26, back: z + 0.26 }, paint, k * (W - 0.05));
     }
     addBox(g, [k * 0.63, 0.06, L - 0.01], [0.2, 0.17, 0.05], TAIL);
+    addBox(lamps, [k * 0.63, 0.06, L - 0.004], [0.205, 0.175, 0.05], TAIL_ON);
     for (const z of [CAR.frontAxle, CAR.rearAxle]) addArch(g, k, z, choiceOf(look, 'carWheels') === 'offroad' ? TRIM : dark, s.old ? 0.02 : 0);
   }
   addBox(g, [0, -0.235, -L + 0.03], [1.42, 0.13, 0.12], TRIM);
@@ -472,6 +479,8 @@ export interface CarState {
   /** Angle of the front wheels. Positive turns right. */
   steer: number;
   braking: boolean;
+  /** Somebody is driving it. */
+  driven: boolean;
   /** Height of each wheel relative to the body: front left, front right, rear left, rear right. */
   wheels: number[];
 }
@@ -479,11 +488,16 @@ export interface CarState {
 const WHEEL_REST = -0.33;
 /** Just above the street, with the car at rest. */
 const GROUND = WHEEL_REST - CAR.wheelRadius + 0.05;
-export const createCarState = (): CarState => ({ position: new Vector3(), rotation: new Quaternion(), speed: 0, steer: 0, braking: false, wheels: [WHEEL_REST, WHEEL_REST, WHEEL_REST, WHEEL_REST] });
+export const createCarState = (): CarState => ({ position: new Vector3(), rotation: new Quaternion(), speed: 0, steer: 0, braking: false, driven: false, wheels: [WHEEL_REST, WHEEL_REST, WHEEL_REST, WHEEL_REST] });
 
-const material = new MeshLambertMaterial({ vertexColors: true });
-const glassMaterial = new MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.42, depthWrite: false });
-const darkGlassMaterial = new MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.86, depthWrite: false });
+const material = litAtNight(new MeshLambertMaterial({ vertexColors: true }), 'model');
+const glassMaterial = litAtNight(new MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.42, depthWrite: false }), 'model');
+const darkGlassMaterial = litAtNight(new MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.86, depthWrite: false }), 'model');
+/** Lamps that are on. */
+const lampMaterial = new MeshBasicMaterial({ vertexColors: true });
+const BRIGHT = new Color(0xfff3d2), TAIL_ON = new Color(0xc23526);
+/** From this much of the night on, drivers turn on the lights. */
+const LIGHTS_ON = 0.35;
 const GLOW = { none: 0, white: 0xf4f1e6, blue: 0x2f7fff, pink: 0xff4fa8, green: 0x3fe07a, orange: 0xff8a2a };
 const glowMaterial = new MeshBasicMaterial({ vertexColors: true, transparent: true, blending: AdditiveBlending, depthWrite: false });
 const brakeMaterial = new MeshBasicMaterial({ color: 0xff3a22 });
@@ -536,12 +550,12 @@ function sharedBrakeLamps(): BufferGeometry {
   return brakeGeometry;
 }
 
-function buildCar(look: Look): [shell: BufferGeometry, glass: BufferGeometry] {
-  const parts = { shell: new GeometryBuilder(), glass: new GeometryBuilder() };
+function buildCar(look: Look): [shell: BufferGeometry, glass: BufferGeometry, lamps: BufferGeometry] {
+  const parts = { shell: new GeometryBuilder(), glass: new GeometryBuilder(), lamps: new GeometryBuilder() };
   const paint = new Color(colorOf(look, 'carPaint'));
   const roof = { cream: CREAM, paint, black: BLACK }[choiceOf(look, 'carRoof')];
   addBody(parts, look, paint, roof);
-  return [parts.shell.build(), parts.glass.build()];
+  return [parts.shell.build(), parts.glass.build(), parts.lamps.build()];
 }
 
 export class CarModel {
@@ -549,19 +563,22 @@ export class CarModel {
   private readonly shell: Mesh;
   private readonly glass: Mesh;
   private readonly brakes: Mesh;
+  private readonly lamps: Mesh;
   private readonly wheels: Mesh[] = [];
   private readonly glow: Mesh;
   private spin = 0;
 
   constructor(look: Look) {
-    const [shell, glass] = buildCar(look);
+    const [shell, glass, lamps] = buildCar(look);
     this.shell = new Mesh(shell, material);
     this.shell.castShadow = true;
     this.glass = new Mesh(glass, glassMaterial);
     this.brakes = new Mesh(sharedBrakeLamps(), brakeMaterial);
     this.brakes.visible = false;
+    this.lamps = new Mesh(lamps, lampMaterial);
+    this.lamps.visible = false;
     this.glow = new Mesh(glowOf(GLOW.white), glowMaterial);
-    this.root.add(this.shell, this.glass, this.brakes, this.glow);
+    this.root.add(this.shell, this.glass, this.brakes, this.lamps, this.glow);
     for (let i = 0; i < 4; i++) {
       const wheel = new Mesh(wheelsOf(look), material);
       wheel.castShadow = true;
@@ -584,7 +601,7 @@ export class CarModel {
 
   setLook(look: Look): void {
     this.dispose();
-    [this.shell.geometry, this.glass.geometry] = buildCar(look);
+    [this.shell.geometry, this.glass.geometry, this.lamps.geometry] = buildCar(look);
     this.dress(look);
   }
 
@@ -592,12 +609,15 @@ export class CarModel {
   dispose(): void {
     this.shell.geometry.dispose();
     this.glass.geometry.dispose();
+    this.lamps.geometry.dispose();
   }
 
   update(state: CarState, dt: number): void {
     this.root.position.copy(state.position);
     this.root.quaternion.copy(state.rotation);
     this.brakes.visible = state.braking;
+    this.lamps.visible = state.driven && nightness() > LIGHTS_ON;
+    if (this.lamps.visible) addBeam(state.position, state.rotation);
     this.spin = (this.spin - (state.speed / CAR.wheelRadius) * dt) % (Math.PI * 2);
     for (let i = 0; i < 4; i++) {
       const wheel = this.wheels[i]!;

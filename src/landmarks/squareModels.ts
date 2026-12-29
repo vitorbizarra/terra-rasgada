@@ -1,3 +1,4 @@
+import { BULB } from '../render/palette.ts';
 import { plant, tag } from './barModels.ts';
 import { SUNK, beam, box, ellipse, plate, rect, round, series, sheet, turned } from './parts.ts';
 import type { LandmarkModel, P2, Part } from './parts.ts';
@@ -175,6 +176,7 @@ export const floodLamp = (): LandmarkModel => ({
     round(0, 0, SUNK, 9.4, 0.11, 0.06, 0xdfe2e0, 8, { solid: 'post' }),
     box(0, 0, 9.35, 9.43, 2.1, 0.07, 0xdfe2e0, { under: true }),
     ...[-1.15, 1.15].map((x) => box(x, 0, 9.3, 9.46, 0.75, 0.34, 0xf1f2ee, { under: true })),
+    ...[-1.15, 1.15].map((x) => box(x, 0, 9.27, 9.3, 0.6, 0.24, BULB, { under: true })),
   ],
 });
 

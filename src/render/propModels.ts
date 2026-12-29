@@ -1,3 +1,4 @@
+import { BULB } from './palette.ts';
 import { Color, IcosahedronGeometry } from 'three';
 import type { BufferGeometry } from 'three';
 import type { PropKind } from '../../shared/mapFormat.ts';
@@ -9,7 +10,7 @@ import { CONCRETE, METAL, PALM_LEAF, PALM_TRUNK, TRUNK } from './palette.ts';
 const WHITE = new Color(1, 1, 1);
 const WOOD = new Color(0x8a5a38);
 const DARK = new Color(0x26282b);
-const LAMP = new Color(0xf6e3b0);
+const LAMP = new Color(BULB);
 const BARK = new Color(0x6a5a4a);
 const BLOSSOM = new Color(0xe0a52c);
 const BLOSSOM_DARK = new Color(0xc98a28);

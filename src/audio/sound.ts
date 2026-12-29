@@ -32,6 +32,8 @@ export interface Scene {
   impact: number;
   /** Trees nearby, from 0 to 1. */
   leaves: number;
+  /** From 0 to 1. */
+  night: number;
   others: AudibleCar[];
 }
 
@@ -165,7 +167,7 @@ export class Sound {
       gain.gain.setTargetAtTime(scene.paused ? 0 : value, t, ease);
     };
     const { car, walk } = scene;
-    level(this.street, 0.5 - 0.25 * scene.leaves, 0.8);
+    level(this.street, (0.5 - 0.25 * scene.leaves) * (1 - 0.45 * scene.night), 0.8);
     level(this.rustle, 0.018 * scene.leaves * (1 + 0.5 * Math.sin(t * 0.37)), 0.8);
     level(this.wind, car ? Math.min(0.3, (Math.abs(car.speed) / 25) ** 2 * 0.35) : 0.012);
     level(this.skid, car && scene.slip > 2.2 ? Math.min(0.3, (scene.slip - 2.2) * 0.07) : 0, 0.05);
@@ -193,6 +195,11 @@ export class Sound {
 
     this.nextBird -= dt;
     if (this.nextBird < 0) {
+      if (scene.night > 0.6) {
+        this.nextBird = 0.5 + Math.random() * 1.6 * (1.5 - scene.leaves);
+        if (Math.random() < 0.15 + scene.leaves) this.cricket();
+        return;
+      }
       this.nextBird = 1.5 + Math.random() * 7 * (1.4 - scene.leaves);
       if (Math.random() < scene.leaves) this.bird();
     }
@@ -216,6 +223,11 @@ export class Sound {
       this.burst('bandpass', 1700 + Math.random() * 500, 1.2, 0.12 * loud, 0.055);
       this.burst('lowpass', 210, 1, 0.32 * loud, 0.08);
     }
+  }
+
+  private cricket(): void {
+    const pan = Math.random() * 1.6 - 0.8, note = 4100 + Math.random() * 500, volume = 0.006 + Math.random() * 0.008;
+    for (let i = 0; i < 3; i++) this.tone('sine', note, note * 0.98, volume, 0.045, i * 0.06, pan);
   }
 
   private bird(): void {

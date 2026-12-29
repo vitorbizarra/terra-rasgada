@@ -1,3 +1,4 @@
+import { BULB } from '../render/palette.ts';
 import { SUNK, arch, beam, box, ellipse, plate, rect, round, series, sheet, triangle, turned, windowPane } from './parts.ts';
 import type { LandmarkModel, P2, Part, Prism } from './parts.ts';
 
@@ -172,6 +173,7 @@ export function cornerBar(): LandmarkModel {
     block(band(0.3), 7.2, 7.4, DARK_GREY, { under: true }),
     block(band(0.35), 10.5, 10.8, DARK_GREY, { under: true }),
     ...[-2.2, 1.4, 4.6].flatMap((x) => [...windowPane(x, 4.9, 6.4, 1.7, 0, shutters), ...windowPane(x, 8, 9.5, 1.7, 0, shutters)]),
+    ...[[-2.4, -1.7], [-2.2, -4.8], [3.4, -1.9], [3.6, -5.6]].map(([x, z]) => box(x!, z!, 2.72, 2.79, 1.2, 0.14, BULB, { under: true })),
     // Ceiling and pillars, with the corner open to both streets.
     block(room, 2.79, 2.86, CREAM, { under: true }),
     ...([[-5.35, -2.1, 0.55], [-3.7, -0.3, 0.9], [hall.x0, -0.3, 0.6], [5.95, -0.3, 0.55]] as const)
