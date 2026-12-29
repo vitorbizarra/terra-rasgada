@@ -116,13 +116,17 @@ function addBody({ shell: g, glass }: Parts, look: Look, paint: Color, roof: Col
   // Cabin: glass between pillars, under a roof of its own colour.
   const low = W - 0.1, high = s.roof ? W - 0.25 : W - 0.2, top = s.top ?? (s.roof ? ROOF : 0.7);
   const at = (side: number, z: number, up: boolean): Point => [side * (up ? high : low), up ? top : BELT, z];
-  faceTo(glass, [at(-1, s0, false), at(1, s0, false), at(1, s1, true), at(-1, s1, true)], pane, 0, 0.5, -1);
+  const windscreen = [at(-1, s0, false), at(1, s0, false), at(1, s1, true), at(-1, s1, true)];
+  faceTo(glass, windscreen, pane, 0, 0.5, -1);
+  // Without a roof it is seen from behind too.
+  if (!s.roof) faceTo(glass, windscreen, pane, 0, -0.5, 1);
   if (s.roof) {
     faceTo(glass, [at(-1, r0, false), at(1, r0, false), at(1, r1, true), at(-1, r1, true)], pane, 0, 0.5, 1);
     for (const k of [-1, 1]) {
       const m0 = at(k, s.middle, false), m1 = at(k, Math.min(s.middle, r1), true);
       faceTo(glass, [at(k, s0, false), m0, m1, at(k, s1, true)], pane, k, 0.2, 0);
-      if (r1 - s.middle > 0.1) faceTo(glass, [m0, at(k, r0, false), at(k, r1, true), m1], pane, k, 0.2, 0);
+      // Where the roof ends near this pillar, the pane is almost a triangle.
+      faceTo(glass, [m0, at(k, r0, false), at(k, r1, true), m1], pane, k, 0.2, 0);
       beam(g, at(k, r0 - 0.03, false), at(k, r1, true), 0.028, body === 'hatch' || body === 'suv' ? 0.09 : 0.06, paint);
       // Long cabins have one more pillar.
       if (r1 - s.middle > 0.9) beam(g, at(k, s.middle + 0.82, false), at(k, s.middle + 0.78, true), 0.021, 0.05, body === 'suv' ? paint : TRIM);
@@ -227,6 +231,8 @@ function addDetails(g: GeometryBuilder, s: Shape, paint: Color, look: Look): voi
   for (const k of [-1, 1]) faceTo(g, [[k * x, -0.3, s.screen[0]], [k * x, -0.3, back], [k * x, BELT, back], [k * x, BELT, s.screen[0]]], TRIM, -k, 0, 0);
   for (const [z, d] of [[s.screen[0], 1], [back, -1]] as const) faceTo(g, [[-x, -0.3, z], [x, -0.3, z], [x, BELT, z], [-x, BELT, z]], TRIM, 0, 0, d);
   addFrustum(g, { y: 0, x: x - 0.01, front: s.screen[0], back: -0.44 }, { y: BELT + 0.02, x: x - 0.02, front: s.screen[0], back: -0.52 }, TRIM);
+  // Boxes over the rear wheels, which would show inside the cabin or the bed. The folded top hides them.
+  if (s.roof || s.open) for (const k of [-1, 1]) addFrustum(g, { y: -0.3, x: 0.078, front: CAR.rearAxle - 0.42, back: CAR.rearAxle + 0.42 }, { y: 0.24, x: 0.078, front: CAR.rearAxle - 0.3, back: s.bed ? CAR.rearAxle + 0.3 : Math.min(CAR.rearAxle + 0.3, s.rear[1]) }, TRIM, k * 0.683);
   const seat = (cx: number, z: number, half: number): void => {
     addFrustum(g, { y: -0.3, x: half, front: z - 0.42, back: z + 0.14 }, { y: -0.2, x: half, front: z - 0.44, back: z + 0.12 }, seats, cx);
     addFrustum(g, { y: -0.2, x: half, front: z + 0.08, back: z + 0.2 }, { y: 0.36, x: half - 0.03, front: z + 0.2, back: z + 0.29 }, seats, cx);
