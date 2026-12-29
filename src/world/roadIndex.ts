@@ -10,6 +10,8 @@ export interface RoadHit {
   distance: number;
 }
 
+const CLEAR_SEARCH_STEP = 4;
+
 export type RoadFilter = (road: Road) => boolean;
 
 export const createRoadHit = (): RoadHit => ({ road: null, x: 0, z: 0, heading: 0, distance: Infinity });
@@ -58,5 +60,30 @@ export class RoadIndex {
     }
     out.distance = Math.sqrt(best);
     return out.road !== null;
+  }
+
+  /**
+   * Closest point of a street that passes the test. Tries the closest point first and
+   * then points along the streets, further and further away. Allocates: not for every frame.
+   */
+  nearestClear(x: number, z: number, out: RoadHit, filter: RoadFilter, isClear: (hit: RoadHit) => boolean): boolean {
+    if (this.nearest(x, z, out, filter) && isClear(out)) return true;
+    const candidates: RoadHit[] = [];
+    this.owners.forEach((owner, i) => {
+      const road = this.roads[owner]!;
+      if (!filter(road)) return;
+      const [ax, az, bx, bz] = this.segments.slice(i * 4, i * 4 + 4) as [number, number, number, number];
+      const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / CLEAR_SEARCH_STEP));
+      for (let k = 0; k <= steps; k++) {
+        const px = ax + ((bx - ax) * k) / steps;
+        const pz = az + ((bz - az) * k) / steps;
+        const heading = Math.atan2(ax - bx, az - bz);
+        candidates.push({ road, x: px, z: pz, heading, distance: Math.hypot(px - x, pz - z) });
+      }
+    });
+    candidates.sort((a, b) => a.distance - b.distance);
+    const found = candidates.find(isClear);
+    if (found) Object.assign(out, found);
+    return found !== undefined;
   }
 }

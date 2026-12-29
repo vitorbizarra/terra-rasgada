@@ -1,4 +1,5 @@
-import type { Polygon, Tile, Vec3 } from '../../shared/mapFormat.ts';
+import type { Polygon, Tile } from '../../shared/mapFormat.ts';
+import { insidePolygon, insideRing } from './polygon.ts';
 import { createRoadHit } from './roadIndex.ts';
 import type { RoadIndex } from './roadIndex.ts';
 
@@ -22,19 +23,6 @@ function noise(x: number, z: number, seed: number): number {
   h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
   return ((h ^ (h >>> 15)) >>> 0) / 2 ** 32;
 }
-
-function insideRing(x: number, z: number, ring: Vec3[]): boolean {
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const a = ring[i]!;
-    const b = ring[j]!;
-    if (a[2] > z !== b[2] > z && x < ((b[0] - a[0]) * (z - a[2])) / (b[2] - a[2]) + a[0]) inside = !inside;
-  }
-  return inside;
-}
-
-const insidePolygon = (x: number, z: number, p: Polygon): boolean =>
-  insideRing(x, z, p.outer) && !p.holes.some((h) => insideRing(x, z, h));
 
 function clearOf(x: number, z: number, polygons: Polygon[]): boolean {
   for (const p of polygons) {
