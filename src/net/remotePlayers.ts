@@ -1,26 +1,39 @@
-import { CanvasTexture, SRGBColorSpace, Sprite, SpriteMaterial } from 'three';
-import type { Scene } from 'three';
+import { Vector3 } from 'three';
+import type { Group, Scene, Sprite } from 'three';
+import type { Look } from '../../shared/look.ts';
 import { STATE } from '../../shared/protocol.ts';
-import type { PlayerInfo, ServerMessage } from '../../shared/protocol.ts';
+import type { PlayerInfo, Ride, ServerMessage } from '../../shared/protocol.ts';
+import { passengerSeats } from '../../shared/seats.ts';
+import type { AudibleCar } from '../audio/sound.ts';
+import { CAR, PLAYER } from '../config/tuning.ts';
 import { CarModel, createCarState } from '../render/carModel.ts';
+import type { CarState } from '../render/carModel.ts';
+import { createName, disposeLabel } from '../render/labels.ts';
 import { PlayerModel } from '../render/playerModel.ts';
 import type { WalkState } from '../render/playerModel.ts';
+import { Speech } from '../render/speech.ts';
 import { DELAY, SnapshotBuffer } from './snapshotBuffer.ts';
 
 const VISIBLE = 260;
 const NAME_VISIBLE = 70;
-/** Height of the name above the feet, on foot and in the car. */
-const NAME_HEIGHT = { walk: 2.2, car: 1.75 };
+/** Height of the name above the feet on foot, and above the centre of the car. */
+const NAME_HEIGHT = { walk: 2.2, car: 1.35 };
 
-export interface OtherPlayer { nick: string; distance: number }
+export interface OtherPlayer { id: number; nick: string; distance: number; x: number; z: number; heading: number; inCar: boolean }
+/** A car of somebody else with room for one more. */
+export interface Offer { ride: Ride; nick: string; seatName: string; distance: number }
+/** The car of this player, where others may be sitting. */
+export interface OwnCar { root: Group; vehicle: CarState; look: Look }
 
 /** The other people in the city. They are only drawn: nobody can block or push anybody. */
 export class RemotePlayers {
+  self = 0;
   private readonly others = new Map<number, Remote>();
-  private self = 0;
+  private room = '';
   /** Clock of the server minus the local one. */
   private offset = 0;
   private readonly scene: Scene;
+  private readonly spot = new Vector3();
 
   constructor(scene: Scene) {
     this.scene = scene;
@@ -30,23 +43,48 @@ export class RemotePlayers {
     return this.others.size;
   }
 
+  nickOf(id: number): string | undefined {
+    return this.others.get(id)?.nick;
+  }
+
   receive(message: ServerMessage, now: number): void {
-    if (message.t === 'welcome') {
-      this.clear();
-      this.self = message.id;
-      this.offset = message.time - now;
-      for (const p of message.players) this.put(p, now);
-    } else if (message.t === 'player') {
-      if (message.p.id !== this.self) this.put(message.p, now);
-    } else if (message.t === 'leave') {
-      this.others.get(message.id)?.dispose();
-      this.others.delete(message.id);
-    } else if (message.t === 'states') {
-      const offset = message.time - now;
-      // The fastest message is the best measure. The slow return follows clocks that drift.
-      this.offset = Math.max(this.offset - 0.05, offset);
-      for (const [id, state] of message.s) this.others.get(id)?.moves.push(message.time, state);
+    switch (message.t) {
+      case 'welcome': {
+        // In another room, the same numbers are other people.
+        if (message.room !== this.room) this.clear();
+        this.room = message.room;
+        this.self = message.id;
+        this.offset = message.time - now;
+        const present = new Set(message.players.map((p) => p.id));
+        for (const id of [...this.others.keys()]) if (!present.has(id)) this.drop(id);
+        for (const p of message.players) this.put(p, now);
+        break;
+      }
+      case 'player':
+        if (message.p.id !== this.self) this.put(message.p, now);
+        break;
+      case 'leave':
+        this.drop(message.id);
+        break;
+      case 'ride': {
+        const other = this.others.get(message.id);
+        if (other) other.ride = message.to;
+        break;
+      }
+      case 'chat':
+        this.others.get(message.id)?.speech.say(message.text);
+        break;
+      case 'states':
+        // The fastest message is the best measure. The slow return follows clocks that drift.
+        this.offset = Math.max(this.offset - 0.05, message.time - now);
+        for (const [id, state] of message.s) this.others.get(id)?.moves.push(message.time, state);
+        break;
     }
+  }
+
+  private drop(id: number): void {
+    this.others.get(id)?.dispose();
+    this.others.delete(id);
   }
 
   private put(info: PlayerInfo, now: number): void {
@@ -60,13 +98,76 @@ export class RemotePlayers {
     this.others.set(info.id, other);
   }
 
-  update(now: number, dt: number, x: number, z: number): void {
-    for (const other of this.others.values()) other.update(now + this.offset - DELAY, dt, x, z);
+  update(now: number, dt: number, x: number, z: number, own: OwnCar): void {
+    const time = now + this.offset - DELAY;
+    for (const other of this.others.values()) other.move(time);
+    for (const other of this.others.values()) {
+      const { ride } = other;
+      const host = !ride ? null : ride.car === this.self ? own : (this.others.get(ride.car) ?? null);
+      other.draw(dt, x, z, host);
+    }
+  }
+
+  /** The car of somebody, or null when they left or nothing is known about it yet. */
+  carOf(id: number): OwnCar | null {
+    const other = this.others.get(id);
+    return other && !other.moves.empty ? other : null;
+  }
+
+  private taken(car: number): Set<number> {
+    return new Set([...this.others.values()].filter((o) => o.ride?.car === car).map((o) => o.ride!.seat));
+  }
+
+  /** Free seat closest to a point, in the closest car within reach. */
+  offerNear(x: number, y: number, z: number): Offer | null {
+    let best: Remote | null = null;
+    let closest = PLAYER.enterRange;
+    for (const other of this.others.values()) {
+      const { position: p, speed } = other.vehicle;
+      if (other.moves.empty || Math.abs(speed) > CAR.maxExitSpeed) continue;
+      const d = Math.hypot(p.x - x, p.y - y, p.z - z);
+      if (d >= closest || this.taken(other.id).size >= passengerSeats(other.look).length) continue;
+      best = other;
+      closest = d;
+    }
+    if (!best) return null;
+    const taken = this.taken(best.id);
+    const { position, rotation } = best.vehicle;
+    const free = passengerSeats(best.look).map((s, i) => {
+      this.spot.set(s.x, s.y, s.z).applyQuaternion(rotation).add(position);
+      return { name: s.name, seat: i + 1, d: Math.hypot(this.spot.x - x, this.spot.z - z) };
+    }).filter(({ seat }) => !taken.has(seat)).sort((a, b) => a.d - b.d)[0]!;
+    return { ride: { car: best.id, seat: free.seat }, nick: best.nick, seatName: free.name, distance: closest };
+  }
+
+  /** Another free seat of the same car, or null. */
+  nextSeat({ car, seat }: Ride): Ride | null {
+    const other = this.others.get(car);
+    if (!other) return null;
+    const count = passengerSeats(other.look).length, taken = this.taken(car);
+    for (let k = 1; k < count; k++) {
+      const next = ((seat - 1 + k) % count) + 1;
+      if (!taken.has(next)) return { car, seat: next };
+    }
+    return null;
+  }
+
+  /** How many people sit in a car besides its driver. */
+  passengers(car: number): number {
+    return this.taken(car).size;
   }
 
   /** Closest first. */
   list(): OtherPlayer[] {
-    return [...this.others.values()].map(({ nick, distance }) => ({ nick, distance })).sort((a, b) => a.distance - b.distance);
+    return [...this.others.values()].map(({ id, nick, distance, x, z, heading, inCar }) => ({ id, nick, distance, x, z, heading, inCar })).sort((a, b) => a.distance - b.distance);
+  }
+
+  sounds(except: number | null): AudibleCar[] {
+    return [...this.others.values()].filter((o) => o.id !== except && !o.moves.empty).map((o) => o.audible);
+  }
+
+  soundOf(id: number): AudibleCar | null {
+    return this.others.get(id)?.audible ?? null;
   }
 
   clear(): void {
@@ -75,34 +176,60 @@ export class RemotePlayers {
   }
 }
 
-class Remote {
+class Remote implements OwnCar {
+  readonly id: number;
   nick: string;
+  look: Look;
+  ride: Ride | null;
   distance = Infinity;
+  x = 0;
+  z = 0;
+  heading = 0;
+  inCar = false;
   readonly moves = new SnapshotBuffer();
+  readonly vehicle = createCarState();
+  readonly speech: Speech;
   private readonly player: PlayerModel;
   private readonly car: CarModel;
   private name: Sprite;
   private readonly walker: WalkState = { x: 0, y: 0, z: 0, heading: 0, speed: 0, grounded: true };
-  private readonly vehicle = createCarState();
   private readonly scene: Scene;
 
   constructor(info: PlayerInfo, scene: Scene) {
     this.scene = scene;
+    this.id = info.id;
     this.nick = info.nick;
+    this.look = info.look;
+    this.ride = info.ride;
     this.player = new PlayerModel(info.look);
     this.car = new CarModel(info.look);
     this.name = createName(info.nick);
+    this.speech = new Speech(scene);
     // Nobody knows where they are before the first position arrives.
     this.show(false, false, false);
     scene.add(this.car.root, this.player.root, this.name);
   }
 
+  get root(): Group {
+    return this.car.root;
+  }
+
+  get audible(): AudibleCar {
+    const { vehicle, moves } = this;
+    const driving = moves.state[STATE.driving] === 1;
+    return { x: vehicle.position.x, z: vehicle.position.z, speed: vehicle.speed, throttle: vehicle.braking ? 0 : 0.5, horn: driving && moves.state[STATE.horn] === 1, running: driving };
+  }
+
   change(info: PlayerInfo): void {
-    this.player.setLook(info.look);
-    this.car.setLook(info.look);
+    this.ride = info.ride;
+    if (JSON.stringify(info.look) !== JSON.stringify(this.look)) {
+      this.look = info.look;
+      this.player.setLook(info.look);
+      this.car.setLook(info.look);
+    }
     if (info.nick === this.nick) return;
     this.nick = info.nick;
-    disposeName(this.name);
+    disposeLabel(this.name);
     this.name = createName(info.nick);
     this.scene.add(this.name);
   }
@@ -113,37 +240,55 @@ class Remote {
     this.name.visible = name;
   }
 
-  update(time: number, dt: number, x: number, z: number): void {
-    const { moves, walker, vehicle } = this;
+  move(time: number): void {
+    const { moves, vehicle } = this;
     if (moves.empty) return;
     moves.sample(time);
     const s = moves.state;
-    const driving = s[STATE.driving] === 1;
     vehicle.position.set(s[STATE.carX]!, s[STATE.carY]!, s[STATE.carZ]!);
     vehicle.rotation.set(s[STATE.qx]!, s[STATE.qy]!, s[STATE.qz]!, s[STATE.qw]!);
     vehicle.speed = moves.carSpeed;
     vehicle.steer = s[STATE.steer]!;
     vehicle.braking = s[STATE.braking] === 1;
+  }
 
-    const px = driving ? vehicle.position.x : s[STATE.x]!, pz = driving ? vehicle.position.z : s[STATE.z]!;
-    this.distance = Math.hypot(px - x, pz - z);
+  /** `host` is the car of somebody else where this one is sitting. */
+  draw(dt: number, x: number, z: number, host: OwnCar | null): void {
+    const { moves, walker, vehicle } = this;
+    if (moves.empty) return;
+    const s = moves.state;
+    const driving = !host && s[STATE.driving] === 1;
+    const carrier = host ? host.vehicle : driving ? vehicle : null;
+    this.inCar = carrier !== null;
+    this.x = carrier ? carrier.position.x : s[STATE.x]!;
+    this.z = carrier ? carrier.position.z : s[STATE.z]!;
+    this.heading = carrier ? Math.atan2(2 * (carrier.rotation.x * carrier.rotation.z + carrier.rotation.w * carrier.rotation.y), 1 - 2 * (carrier.rotation.x ** 2 + carrier.rotation.y ** 2)) : s[STATE.heading]!;
+    this.distance = Math.hypot(this.x - x, this.z - z);
     this.show(this.distance < VISIBLE, Math.hypot(vehicle.position.x - x, vehicle.position.z - z) < VISIBLE, this.distance < NAME_VISIBLE);
     if (this.car.root.visible) this.car.update(vehicle, dt);
-    const parent = driving ? this.car.root : this.scene;
+
+    const parent = host ? host.root : driving ? this.car.root : this.scene;
     if (this.player.root.parent !== parent) parent.add(this.player.root);
-    if (driving) {
-      this.player.sit(vehicle.steer);
-      this.name.position.set(px, vehicle.position.y + NAME_HEIGHT.car - 0.4, pz);
-      return;
+    let top: number;
+    if (carrier) {
+      const seats = host ? passengerSeats(host.look) : [];
+      const seat = host ? seats[Math.min(this.ride!.seat, seats.length) - 1]! : null;
+      if (seat) this.player.ride(seat, dt);
+      else this.player.sit(vehicle.steer);
+      // The names of those in the same car are stacked.
+      top = carrier.position.y + NAME_HEIGHT.car + (host ? this.ride!.seat * 0.3 : 0);
+    } else {
+      walker.x = this.x;
+      walker.y = s[STATE.y]!;
+      walker.z = this.z;
+      walker.heading = s[STATE.heading]!;
+      walker.speed = moves.walkSpeed;
+      walker.grounded = s[STATE.air] !== 1;
+      if (this.player.root.visible) this.player.walk(walker, dt);
+      top = walker.y + NAME_HEIGHT.walk;
     }
-    walker.x = px;
-    walker.y = s[STATE.y]!;
-    walker.z = pz;
-    walker.heading = s[STATE.heading]!;
-    walker.speed = moves.walkSpeed;
-    walker.grounded = s[STATE.air] !== 1;
-    if (this.player.root.visible) this.player.walk(walker, dt);
-    this.name.position.set(px, walker.y + NAME_HEIGHT.walk, pz);
+    this.name.position.set(this.x, top, this.z);
+    this.speech.update(dt, this.x, top + 0.2, this.z, this.name.visible, host ? this.ride!.seat : driving ? 0 : null);
   }
 
   dispose(): void {
@@ -151,36 +296,7 @@ class Remote {
     this.car.root.removeFromParent();
     this.player.dispose();
     this.car.dispose();
-    disposeName(this.name);
+    this.speech.dispose();
+    disposeLabel(this.name);
   }
-}
-
-const FONT = 'bold 44px "Trebuchet MS", "Segoe UI", system-ui, sans-serif';
-
-function createName(nick: string): Sprite {
-  const canvas = document.createElement('canvas');
-  const g = canvas.getContext('2d')!;
-  g.font = FONT;
-  canvas.width = Math.ceil(g.measureText(nick).width) + 40;
-  canvas.height = 64;
-  g.font = FONT;
-  g.fillStyle = 'rgb(51 25 15 / 0.72)';
-  g.beginPath();
-  g.roundRect(0, 0, canvas.width, canvas.height, 12);
-  g.fill();
-  g.fillStyle = '#fbf1e0';
-  g.textBaseline = 'middle';
-  g.fillText(nick, 20, 34);
-  const map = new CanvasTexture(canvas);
-  map.colorSpace = SRGBColorSpace;
-  const sprite = new Sprite(new SpriteMaterial({ map, transparent: true, depthWrite: false, fog: false }));
-  const height = 0.26;
-  sprite.scale.set((height * canvas.width) / canvas.height, height, 1);
-  return sprite;
-}
-
-function disposeName(name: Sprite): void {
-  name.removeFromParent();
-  name.material.map?.dispose();
-  name.material.dispose();
 }

@@ -6,7 +6,12 @@ import { DEFAULT_LOOK } from '../../shared/look.ts';
 import type { Look, LookGroup } from '../../shared/look.ts';
 import { Player } from '../physics/player.ts';
 import { STATE_LENGTH } from '../../shared/protocol.ts';
-import type { NetState } from '../../shared/protocol.ts';
+import type { NetState, Ride } from '../../shared/protocol.ts';
+import { passengerSeats } from '../../shared/seats.ts';
+import type { Scene as SoundScene, Sound } from '../audio/sound.ts';
+import type { RemotePlayers } from '../net/remotePlayers.ts';
+import { Speech } from '../render/speech.ts';
+import type { SurroundingsIndex } from '../world/surroundingsIndex.ts';
 import { PortraitCamera } from '../controls/portraitCamera.ts';
 import { CarModel, createCarState } from '../render/carModel.ts';
 import { PlayerModel } from '../render/playerModel.ts';
@@ -14,7 +19,9 @@ import type { WalkState } from '../render/playerModel.ts';
 import type { Stage } from '../render/stage.ts';
 import { KERB_HEIGHT } from '../render/groundGeometry.ts';
 import type { PhysicsWorld } from '../physics/physicsWorld.ts';
-import type { Ui } from '../ui/ui.ts';
+import type { Hint, Ui } from '../ui/ui.ts';
+import { CAR } from '../config/tuning.ts';
+import type { Offer, OwnCar } from '../net/remotePlayers.ts';
 import { createRoadHit } from '../world/roadIndex.ts';
 import type { RoadIndex } from '../world/roadIndex.ts';
 import { Simulation } from './simulation.ts';
@@ -22,7 +29,25 @@ import type { Intent } from './simulation.ts';
 
 /** Beyond this distance from the kerb, no street name is shown. */
 const STREET_NAME_RANGE = 12;
-const NOTICE_TIME = 2;
+const NOTICE_TIME = 2.5;
+/** The answer of the server about a seat takes less than this, in seconds. */
+const ASK_TIME = 2;
+/** The first controls are shown until they are used, or for this long. */
+const LESSON_TIME = 14;
+
+/** What the game needs from the rest of the program. */
+export interface GameParts {
+  stage: Stage;
+  input: Input;
+  ui: Ui;
+  roads: RoadIndex;
+  physics: PhysicsWorld;
+  others: RemotePlayers;
+  sound: Sound;
+  surroundings: SurroundingsIndex;
+  /** Asks the server for a seat, or tells it that this player got out. */
+  askRide(to: Ride | null): void;
+}
 
 const isNamed = (r: Road): boolean => r.name !== null;
 const isVehicleRoad = (r: Road): boolean => r.use === 'vehicle';
@@ -41,6 +66,18 @@ export class Game {
   private readonly hit = createRoadHit();
   private playerDrop = 0;
   private carDrop = KERB_HEIGHT;
+  private look = DEFAULT_LOOK;
+  /** The seat in somebody's car, in the mode 'ride'. */
+  private ride: Ride | null = null;
+  private asking = 0;
+  private horn = false;
+  private impact = 0;
+  private lesson = LESSON_TIME;
+  private soft = false;
+  private leaves = 0;
+  private senseTime = 0;
+  private readonly speech: Speech;
+  private readonly parts: GameParts;
   private notice = '';
   private noticeTime = 0;
   private readonly intent: Intent = {
@@ -51,18 +88,21 @@ export class Game {
   private readonly ui: Ui;
   private readonly roads: RoadIndex;
 
-  constructor(stage: Stage, input: Input, ui: Ui, roads: RoadIndex, physics: PhysicsWorld, spawn: Manifest['spawn']) {
+  constructor(parts: GameParts, spawn: Manifest['spawn']) {
+    const { stage, input, ui, roads, physics } = (this.parts = parts);
     this.stage = stage;
     this.input = input;
     this.ui = ui;
     this.roads = roads;
     this.sim = new Simulation(physics, roads, spawn);
     this.camera = new FollowCamera(this.sim);
+    this.speech = new Speech(stage.scene);
     this.portrait = new PortraitCamera(this.sim);
     stage.scene.add(this.playerModel.root, this.carModel.root);
   }
 
   setLook(look: Look): void {
+    this.look = look;
     this.playerModel.setLook(look);
     this.carModel.setLook(look);
   }
@@ -78,37 +118,125 @@ export class Game {
     intent.handbrake = input.isDown('Space');
     intent.jump = input.consume('Space');
     if (input.consume('KeyE')) this.toggleCar();
-    if (input.consume('KeyR') && !sim.recover()) this.notify('Nenhuma rua livre por perto');
+    if (input.consume('KeyF')) this.changeSeat();
+    if (input.consume('KeyR') && !sim.recover()) this.notify(sim.mode === 'ride' ? 'Só quem dirige pode voltar à rua' : 'Nenhuma rua livre por perto');
+    this.horn = sim.mode === 'drive' && input.isDown('KeyH');
+    if (x || y) this.lesson = Math.min(this.lesson, 2);
+    if (intent.jump && sim.mode === 'walk' && sim.player.grounded) this.parts.sound.play('jump');
     sim.step(dt, intent);
+    if (sim.mode === 'drive') this.impact = Math.max(this.impact, sim.car.impact);
     input.endStep();
   }
 
   private toggleCar(): void {
-    if (this.sim.mode === 'walk') {
-      this.sim.enter();
+    const { sim, parts } = this;
+    if (sim.mode === 'walk') {
+      const offer = this.offer();
+      if (offer) {
+        parts.askRide(offer.ride);
+        this.asking = ASK_TIME;
+      } else if (sim.enter()) parts.sound.play('door');
       return;
     }
-    const result = this.sim.exit();
-    if (result === 'too-fast') this.notify('Pare o carro para sair');
+    const riding = sim.mode === 'ride';
+    const result = sim.exit();
+    if (result === 'ok') {
+      parts.sound.play('door');
+      if (riding) parts.askRide(null);
+      this.ride = null;
+    }
+    if (result === 'too-fast') this.notify(riding ? 'Espere o carro parar para descer' : 'Pare o carro para sair');
     if (result === 'blocked') this.notify('Sem espaço para sair. Use R para voltar à rua');
   }
 
-  private notify(text: string): void {
+  /** The seat of somebody else that E would take, unless the own car is closer. */
+  private offer(): Offer | null {
+    const { sim } = this;
+    if (sim.mode !== 'walk') return null;
+    const p = sim.player.body.translation(), c = sim.car.body.translation();
+    const offer = this.parts.others.offerNear(p.x, p.y, p.z);
+    return offer && sim.canEnter && Math.hypot(p.x - c.x, p.z - c.z) <= offer.distance ? null : offer;
+  }
+
+  private changeSeat(): void {
+    if (!this.ride) return;
+    const next = this.parts.others.nextSeat(this.ride);
+    if (next) {
+      this.parts.askRide(next);
+      this.asking = ASK_TIME;
+    } else this.notify('Não há outro lugar livre neste carro');
+  }
+
+  /** What the server says about the seat of this player. */
+  setRide(to: Ride | null): void {
+    const { sim, parts } = this;
+    const asked = this.asking > 0;
+    this.asking = 0;
+    if (!to) {
+      if (sim.mode === 'ride') this.leaveCar('O carro foi embora');
+      else if (asked) {
+        this.notify('Esse lugar não está mais livre');
+        parts.sound.play('refused');
+      }
+      return;
+    }
+    const car = parts.others.carOf(to.car);
+    if (!car || sim.mode === 'drive' || (sim.mode === 'walk' && !asked)) {
+      parts.askRide(null);
+      return;
+    }
+    if (this.ride?.car !== to.car || this.ride.seat !== to.seat) parts.sound.play('door');
+    sim.board(car.vehicle);
+    this.ride = to;
+  }
+
+  private leaveCar(why: string): void {
+    this.ride = null;
+    this.sim.exit(true);
+    this.notify(why);
+  }
+
+  /** A balloon over the own head. */
+  say(text: string): void {
+    this.speech.say(text);
+  }
+
+  notify(text: string): void {
     this.notice = text;
     this.noticeTime = NOTICE_TIME;
+  }
+
+  /** Where the player is, on foot or in a car. */
+  get place(): { x: number; z: number; heading: number } {
+    const { sim, walker, vehicle } = this;
+    if (sim.mode === 'drive') return { x: vehicle.position.x, z: vehicle.position.z, heading: sim.car.heading };
+    return { x: walker.x, z: walker.z, heading: walker.heading };
+  }
+
+  get ownCar(): OwnCar {
+    return { root: this.carModel.root, vehicle: this.vehicle, look: this.look };
+  }
+
+  /** The own car, for the map, unless the player drives it. */
+  get parkedCar(): { x: number; z: number; heading: number } | null {
+    const { sim, vehicle: { position: p } } = this;
+    return sim.mode === 'drive' ? null : { x: p.x, z: p.z, heading: sim.car.heading };
   }
 
   /** What the others need to know, as it is drawn. Reused. */
   readState(): NetState {
     const { sim, walker: w, vehicle: { position: p, rotation: r, steer, braking }, state } = this;
-    [sim.mode === 'drive' ? 1 : 0, w.x, w.y, w.z, w.heading, w.grounded ? 0 : 1, p.x, p.y, p.z, r.x, r.y, r.z, r.w, steer, braking ? 1 : 0].forEach((v, i) => (state[i] = v));
+    [sim.mode === 'drive' ? 1 : 0, w.x, w.y, w.z, w.heading, w.grounded ? 0 : 1, p.x, p.y, p.z, r.x, r.y, r.z, r.w, steer, braking ? 1 : 0, this.horn ? 1 : 0].forEach((v, i) => (state[i] = v));
     return state;
   }
 
   /** While paused, only the picture is refreshed. `preview` is what is being customized. */
   render(dt: number, alpha: number, paused: boolean, preview: LookGroup | null, covered: number): void {
-    const { sim } = this;
+    const { sim, parts } = this;
     const time = paused ? 0 : dt;
+    this.asking -= time;
+    // The driver left, or the connection was lost.
+    if (this.ride && !parts.others.carOf(this.ride.car)) this.leaveCar('O carro foi embora');
     sim.car.pose.interpolate(paused ? 1 : alpha);
     if (sim.mode === 'walk') sim.player.pose.interpolate(paused ? 1 : alpha);
 
@@ -118,10 +246,13 @@ export class Game {
     this.camera.update(time, this.input, this.stage.camera);
     this.portrait.update(dt, preview, this.stage.camera, covered);
 
-    const p = sim.mode === 'drive' ? sim.car.pose.position : sim.player.pose.position;
+    const p = sim.mode === 'walk' ? sim.player.pose.position : sim.ride.position;
+    this.speech.update(time, p.x, p.y + (sim.mode === 'walk' ? 1.4 : 1.5), p.z, preview === null, this.ride ? this.ride.seat : sim.mode === 'drive' ? 0 : null);
     // Most of the shadows on screen are ahead of the camera.
     this.stage.setFocus(p.x - Math.sin(this.camera.yaw) * 70, p.y, p.z - Math.cos(this.camera.yaw) * 70);
     this.updateHud(p.x, p.z, time);
+    parts.sound.update(dt, this.listen(p.x, p.z, dt, paused));
+    this.impact = 0;
   }
 
   private updateModels(dt: number, still: boolean): void {
@@ -144,10 +275,21 @@ export class Game {
     // Nobody poses for a portrait running or in the air.
     walker.speed = still ? 0 : player.speed;
     walker.grounded = still || player.grounded;
-    // The driver is part of the car.
-    const parent = sim.mode === 'drive' ? carModel.root : stage.scene;
+    const host = this.ride ? this.parts.others.carOf(this.ride.car) : null;
+    if (host) {
+      walker.x = host.vehicle.position.x;
+      walker.y = host.vehicle.position.y - 0.6;
+      walker.z = host.vehicle.position.z;
+      walker.heading = sim.ride.heading;
+      walker.speed = 0;
+    }
+    // Whoever is in a car is part of it.
+    const parent = host ? host.root : sim.mode === 'drive' ? carModel.root : stage.scene;
     if (playerModel.root.parent !== parent) parent.add(playerModel.root);
-    if (sim.mode === 'drive') playerModel.sit(car.steer);
+    if (host) {
+      const seats = passengerSeats(host.look);
+      playerModel.ride(seats[Math.min(this.ride!.seat, seats.length) - 1]!, dt);
+    } else if (sim.mode === 'drive') playerModel.sit(car.steer);
     else playerModel.walk(walker, dt);
   }
 
@@ -161,8 +303,41 @@ export class Game {
     const { sim, ui, hit } = this;
     const near = this.roads.nearest(x, z, hit, isNamed) && hit.distance < hit.road!.width / 2 + STREET_NAME_RANGE;
     ui.setStreet(near ? hit.road!.name! : '');
-    ui.setSpeed(sim.mode === 'drive' ? Math.round(Math.abs(sim.car.speed) * 3.6) : null);
+    ui.setSpeed(sim.mode === 'walk' ? null : Math.abs(sim.ride.speed) * 3.6, sim.mode === 'drive' ? sim.car.speed < -0.6 : false);
     this.noticeTime -= dt;
-    ui.setHint(this.noticeTime > 0 ? this.notice : sim.canEnter ? 'E: entrar no carro' : '');
+    this.lesson -= dt;
+    ui.setNotice(this.noticeTime > 0 ? this.notice : '');
+    ui.setHints(this.hints());
+  }
+
+  /** The keys that do something at this moment. */
+  private hints(): Hint[] {
+    const { sim } = this;
+    if (sim.mode === 'walk') {
+      const offer = this.offer();
+      if (offer) return [['E', `Pegar carona com ${offer.nick} (${offer.seatName})`]];
+      if (sim.canEnter) return [['E', 'Entrar no seu carro']];
+      return this.lesson > 0 ? [['W A S D', 'Andar'], ['Shift', 'Correr'], ['M', 'Mapa']] : [];
+    }
+    const stopped = Math.abs(sim.ride.speed) <= CAR.maxExitSpeed;
+    if (sim.mode === 'ride') return stopped ? [['E', 'Descer'], ['F', 'Trocar de lugar']] : [];
+    return stopped ? [['E', 'Sair do carro'], ['H', 'Buzina']] : [];
+  }
+
+  private listen(x: number, z: number, dt: number, paused: boolean): SoundScene {
+    const { sim, parts, intent } = this;
+    this.senseTime -= dt;
+    if (this.senseTime < 0) {
+      this.senseTime = 0.25;
+      this.soft = parts.surroundings.isSoft(x, z);
+      this.leaves = parts.surroundings.leafiness(x, z);
+    }
+    const own = sim.mode === 'drive' ? { x, z, speed: sim.car.speed, throttle: sim.car.braking ? 0 : intent.throttle, horn: this.horn, running: true } : null;
+    const host = this.ride ? parts.others.soundOf(this.ride.car) : null;
+    return {
+      x, z, yaw: this.camera.yaw, paused, car: own ?? host, slip: own ? sim.car.slip : 0, impact: own ? this.impact : 0, leaves: this.leaves,
+      walk: sim.mode === 'walk' ? { speed: sim.player.speed, grounded: sim.player.grounded, soft: this.soft } : null,
+      others: parts.others.sounds(this.ride?.car ?? null),
+    };
   }
 }

@@ -3,6 +3,8 @@ export class Input {
   /** Mouse movement since the last call to endFrame. */
   mouseX = 0;
   mouseY = 0;
+  /** Chosen by the player. 1 is the usual. */
+  sensitivity = 1;
   private readonly held = new Set<string>();
   private readonly pressed = new Set<string>();
 
@@ -11,17 +13,21 @@ export class Input {
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
     addEventListener('keydown', (e) => {
-      if (!this.locked) return;
+      // What is typed in the chat does not move anybody.
+      if (!this.locked || e.target instanceof HTMLInputElement) return;
       if (!e.repeat) this.pressed.add(e.code);
       this.held.add(e.code);
       if (e.code === 'Space' || e.code.startsWith('Arrow') || e.code === 'Tab') e.preventDefault();
     });
     addEventListener('keyup', (e) => this.held.delete(e.code));
+    addEventListener('focusin', (e) => {
+      if (e.target instanceof HTMLInputElement) this.clear();
+    });
     addEventListener('blur', () => this.clear());
     addEventListener('mousemove', (e) => {
       if (!this.locked) return;
-      this.mouseX += e.movementX;
-      this.mouseY += e.movementY;
+      this.mouseX += e.movementX * this.sensitivity;
+      this.mouseY += e.movementY * this.sensitivity;
     });
     document.addEventListener('pointerlockchange', () => this.clear());
   }

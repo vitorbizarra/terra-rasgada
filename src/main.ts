@@ -1,6 +1,8 @@
 import { FreeCamera } from './controls/freeCamera.ts';
 import { Input } from './controls/input.ts';
+import { Sound } from './audio/sound.ts';
 import { loadProfile, saveProfile } from './core/profile.ts';
+import { loadSettings, saveSettings } from './core/settings.ts';
 import { Connection, serverUrl } from './net/connection.ts';
 import type { NetStatus } from './net/connection.ts';
 import { RemotePlayers } from './net/remotePlayers.ts';
@@ -9,21 +11,37 @@ import { startLoop } from './core/loop.ts';
 import { PhysicsWorld } from './physics/physicsWorld.ts';
 import { ColliderView } from './render/colliderView.ts';
 import { Stage } from './render/stage.ts';
+import { CityMap, colorOfPerson } from './ui/cityMap.ts';
 import { DebugPanel } from './ui/debugPanel.ts';
 import { Ui } from './ui/ui.ts';
 import type { ControlList } from './ui/ui.ts';
 import { loadManifest, loadTile } from './world/mapLoader.ts';
 import { RoadIndex } from './world/roadIndex.ts';
+import { SurroundingsIndex } from './world/surroundingsIndex.ts';
 
 const CONTROLS: ControlList = [
-  ['Mouse', 'Olhar em volta'],
-  ['W A S D', 'Andar ou dirigir'],
-  ['Shift', 'Correr'],
-  ['Espaço', 'Pular ou puxar o freio de mão'],
-  ['E', 'Entrar no carro ou sair dele'],
-  ['R', 'Voltar à rua mais próxima'],
-  ['Tab', 'Ver quem está na cidade'],
-  ['Esc', 'Pausar'],
+  ['A pé', [
+    ['W A S D', 'Andar'],
+    ['Shift', 'Correr'],
+    ['Espaço', 'Pular'],
+    ['E', 'Entrar no seu carro ou pegar carona'],
+  ]],
+  ['No carro', [
+    ['W A S D', 'Acelerar, frear e virar'],
+    ['Espaço', 'Freio de mão'],
+    ['H', 'Buzina'],
+    ['F', 'Trocar de lugar, na carona'],
+    ['E', 'Sair, com o carro parado'],
+  ]],
+  ['Sempre', [
+    ['Mouse', 'Olhar em volta'],
+    ['/ ou Enter', 'Conversar'],
+    ['M', 'Mapa do Centro'],
+    ['Tab', 'Quem está na cidade'],
+    ['R', 'Voltar à rua mais próxima'],
+    ['N', 'Ligar ou desligar o som'],
+    ['Esc', 'Pausar'],
+  ]],
 ];
 
 const STATUS: Record<Exclude<NetStatus, 'online'>, string> = {
@@ -33,6 +51,9 @@ const STATUS: Record<Exclude<NetStatus, 'online'>, string> = {
   version: 'O jogo foi atualizado. Recarregue a página para jogar com os outros.',
 };
 
+/** Distance from the centre of the small map to its edge, in metres. */
+const MAP_RANGE = { walk: 60, car: 95 };
+
 const hasWebGL = (): boolean => document.createElement('canvas').getContext('webgl2') !== null;
 
 async function main(): Promise<void> {
@@ -40,11 +61,23 @@ async function main(): Promise<void> {
   const uiRoot = document.querySelector<HTMLElement>('#ui')!;
   const input = new Input(canvas);
   let profile = loadProfile();
+  const settings = loadSettings();
+  const sound = new Sound(settings.volume);
+  input.sensitivity = settings.sensitivity;
   let connection: Connection | null = null;
   let started = false;
   let onLook = (): void => {};
-  const ui = new Ui(uiRoot, CONTROLS, profile, {
+  let onSay = (_text: string): void => {};
+  const ui = new Ui(uiRoot, CONTROLS, profile, settings, {
+    onSettings(next) {
+      saveSettings(next);
+      sound.setVolume(next.volume);
+      input.sensitivity = next.sensitivity;
+    },
+    onSay: (text) => onSay(text),
+    onClick: () => sound.play('click'),
     async onStart() {
+      sound.start();
       started = true;
       connection?.setProfile(profile);
       if (!(await input.lock())) ui.showLockRefused();
@@ -73,26 +106,45 @@ async function main(): Promise<void> {
     }
     stage.addMap(manifest, tiles);
 
-    const game = new Game(stage, input, ui, roads, physics, manifest.spawn);
+    const others = new RemotePlayers(stage.scene);
+    const game = new Game({ stage, input, ui, roads, physics, others, sound, surroundings: new SurroundingsIndex(tiles), askRide: (to) => connection?.ride(to) }, manifest.spawn);
+    const map = new CityMap(ui.smallMap, ui.largeMap, tiles, manifest.bounds, manifest.area);
     game.setLook(profile.look);
     onLook = () => game.setLook(profile.look);
 
-    const others = new RemotePlayers(stage.scene);
     const url = serverUrl();
     let self = { id: 0, nick: profile.nick };
     let placed = false;
     const showOnline = (): void => {
       const n = others.count;
-      ui.setOnline(`Você está na cidade como ${self.nick}, ${n === 0 ? 'por enquanto sem outros jogadores' : n === 1 ? 'com mais 1 pessoa' : `com mais ${n} pessoas`}.`);
+      ui.setOnline(`Você está na cidade como ${self.nick}, ${n === 0 ? 'por enquanto sem outros jogadores' : n === 1 ? 'com mais 1 pessoa' : `com mais ${n} pessoas`}.`, n + 1);
     };
     if (url) {
+      ui.chat.set({ available: true });
+      onSay = (text) => {
+        if (!connection?.say(text)) ui.chat.tell('Sem contato com o servidor: ninguém recebeu a mensagem.');
+      };
       connection = new Connection(url, (message) => {
+        if (message.t === 'leave' && others.nickOf(message.id)) ui.chat.tell(`${others.nickOf(message.id)} saiu.`);
+        if (message.t === 'player' && message.p.id !== self.id && !others.nickOf(message.p.id)) {
+          ui.chat.tell(`${message.p.nick} chegou à cidade.`);
+          sound.play('arrive');
+        }
         others.receive(message, performance.now());
+        if (message.t === 'chat') {
+          const mine = message.id === self.id;
+          if (mine) game.say(message.text);
+          else sound.play('message');
+          ui.chat.add(mine ? self.nick : (others.nickOf(message.id) ?? 'Alguém'), colorOfPerson(message.id), message.text);
+        }
+        if (message.t === 'slow') ui.chat.tell('Muitas mensagens seguidas. Espere um pouco e mande de novo.');
+        if (message.t === 'ride' && message.id === self.id) game.setRide(message.to);
         if (message.t === 'welcome') {
           self = { id: message.id, nick: message.nick };
           // Only at the start: a reconnection must not move anybody.
           if (!placed) game.sim.spread(message.slot);
           placed = true;
+          game.setRide(message.ride);
         }
         if (message.t === 'player' && message.p.id === self.id) self.nick = message.p.nick;
         if (message.t !== 'states') showOnline();
@@ -100,10 +152,11 @@ async function main(): Promise<void> {
         if (status === 'online') return;
         others.clear();
         if (status !== 'connecting') placed = true;
-        ui.setOnline(STATUS[status]);
+        ui.setOnline(STATUS[status], null);
       });
     }
     let listed = false;
+    let oddFrame = false;
     const debug = query.has('debug') ? new DebugPanel(uiRoot) : null;
     const colliders = debug ? new ColliderView(physics.world, stage.scene) : null;
     // ?livre flies over the city instead of playing, for inspecting the map.
@@ -117,17 +170,26 @@ async function main(): Promise<void> {
       step: (dt) => {
         if (!input.locked || free) return;
         if (input.consume('KeyC')) colliders?.toggle();
+        if (input.consume('KeyM')) ui.toggleAtlas();
+        if (input.consume('KeyN')) ui.toggleSound();
         game.step(dt);
       },
       render: (frameTime, alpha) => {
-        game.render(frameTime, alpha, !input.locked, ui.preview, ui.covered);
         const now = performance.now();
-        const { x, z } = game.sim.mode === 'drive' ? game.vehicle.position : game.walker;
-        others.update(now, frameTime, x, z);
+        // Before the game, because the player may be in the car of somebody.
+        others.update(now, frameTime, game.place.x, game.place.z, game.ownCar);
+        game.render(frameTime, alpha, !input.locked, ui.preview, ui.covered);
         connection?.update(now, () => game.readState());
         const list = url !== null && input.isDown('Tab');
-        if (list || listed) ui.setPlayers(self.nick, list ? others.list() : null);
+        if (list || listed) ui.setPlayers(self, list ? others.list() : null);
         listed = list;
+        oddFrame = !oddFrame;
+        if (input.locked && oddFrame) {
+          const scene = { player: game.place, yaw: game.camera.yaw, car: game.parkedCar, others: others.list() };
+          if (ui.atlasOpen) map.drawLarge(scene);
+          else map.drawSmall(scene, game.sim.mode === 'walk' ? MAP_RANGE.walk : MAP_RANGE.car);
+        }
+        ui.chat.update(frameTime);
         free?.update(frameTime, input, stage.camera);
         input.endFrame();
         colliders?.update();
