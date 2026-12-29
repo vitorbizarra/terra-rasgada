@@ -1,8 +1,8 @@
 /** Praça Carlos de Campos: the tiled kiosk, the car park and the fronts along the lane. */
-import { tag } from './barModels.ts';
+import { coil, swell, tag } from './barModels.ts';
 import { barrier, glass, lettering, post, shutter } from './blockModels.ts';
 import { SUNK, arch, beam, box, plate, rect, round, series, sheet, turned, windowPane } from './parts.ts';
-import type { LandmarkModel, P2, Part, WindowStyle } from './parts.ts';
+import type { EngravedText, LandmarkModel, P2, Part, WindowStyle } from './parts.ts';
 
 const WHITE = 0xefece4;
 const RED = 0xc3282b;
@@ -148,17 +148,71 @@ export const antennas = (): LandmarkModel => ({
   ],
 });
 
-/** White wall with a blue mesh above it and a red gate. */
-export function lotFence(): LandmarkModel {
-  const w = 17.6;
+/** Low white wall with a blue mesh and coiled wire above it, from a to b. */
+function meshWall(a: number, b: number): Part[] {
+  const middle = (a + b) / 2, w = b - a;
+  const posts = Math.max(1, Math.round(w / 3));
+  return [
+    box(middle, 0, SUNK, 1, w, 0.22, 0xe6e3da, { solid: 'wall' }), plate(rect(middle, SUNK, 0.22, w), 0.11, 0.115, 0xb9b2a4), barrier(a, b, 2.7),
+    ...[1, 2.65].map((y) => box(middle, 0, y, y + 0.06, w, 0.06, RAIL_BLUE, { under: true })), ...series(6, 1.25, 2.45).map((y) => box(middle, 0, y, y + 0.02, w, 0.02, RAIL_BLUE)),
+    ...series(Math.round(w / 0.28) + 1, a, b).map((x) => box(x, 0, 1, 2.65, 0.02, 0.02, RAIL_BLUE)), ...series(posts + 1, a + 0.06, b - 0.06).map((x) => post(x, 0, SUNK, 2.8, 0.12, 0.12, RAIL_BLUE)),
+    ...coil(a + 0.1, b - 0.1, 2.72, 0),
+  ];
+}
+/** Blue and yellow board on a post, beside each way in. */
+const lotBoard = (x: number): Part[] => [
+  post(x, 0, SUNK, 4.3, 0.1, 0.1, RAIL_BLUE), box(x, 0.1, 2.9, 4.3, 1.7, 0.08, 0x1f3f8f, { under: true }), plate(rect(x, 3.1, 3.5, 0.7), 0.14, 0.15, 0xf0c52e), plate(rect(x, 3.62, 3.68, 1.4), 0.14, 0.15, 0xf0c52e),
+];
+const boardText = (x: number): EngravedText => lettering('ESTACIONAMENTO', x, 3.95, 1.5, 0.28, 0x1f3f8f, '#ffffff', 0.16);
+
+/** Car park on the side of the square. The way in is beside the corner. */
+export const lotFence = (): LandmarkModel => ({ parts: [...meshWall(-1.7, 9.5), ...lotBoard(-1.7)], texts: [boardText(-1.7)] });
+/** Cut corner of the car park. */
+export const lotCorner = (): LandmarkModel => ({ parts: meshWall(-3.12, 3.12) });
+
+/** Car park on the side of Rua Cesário Mota, with its name on the wall and a ticket booth. */
+export const lotEntrance = (): LandmarkModel => ({
+  parts: [
+    ...meshWall(-10.4, 3.4), ...lotBoard(3.4),
+    box(8.9, -0.9, SUNK, 2.5, 2.9, 1.8, RAIL_BLUE, { solid: 'wall' }), box(8.9, -0.9, 2.5, 2.62, 3.3, 2.2, 0xd8d6ce, { under: true }), plate(rect(8.2, 1.1, 2.1, 1.1), 0, 0.03, DARK), ...[0.5, 0.9, 1.3, 1.7, 2.1].map((y) => plate(rect(9.6, y, y + 0.14, 1.1), 0, 0.03, y === 1.3 ? 0xf0c52e : 0xe9e8e4)),
+  ],
+  texts: [lettering('ESTACIONAMENTO', -3.4, 0.62, 9.6, 0.62, 0xe6e3da, '#24428c', 0.13), boardText(3.4)],
+});
+
+/** Tall wall beside the car park, painted from end to end: a purple monster and red letters. */
+export function monsterWall(): LandmarkModel {
+  const w = 9.2, purple = 0x9a5fb0, pink = 0xd8457e, z = 0.13;
+  const eye = (x: number, color: number): Part[] => [...swell(x, 1.45, 0.42, 0.32, color, z + 0.06), plate(rect(x, 1.62, 1.86, 0.95), z + 0.1, z + 0.11, 0x7fc8b8)];
   return {
     parts: [
-      ...[[-8.8, 1.2], [4.8, 8.8]].map(([a, b]) => box((a! + b!) / 2, 0, SUNK, 1.05, b! - a!, 0.2, 0xe9e8e4, { solid: 'wall' })), barrier(-w / 2, w / 2, 2.7),
-      ...[1.15, 1.9, 2.65].map((y) => box(0, 0, y, y + 0.05, w, 0.05, RAIL_BLUE, { under: true })), ...series(45, -w / 2, w / 2).filter((x) => x < 1.2 || x > 4.8).map((x) => box(x, 0, 1.05, 2.65, 0.03, 0.03, RAIL_BLUE)), ...series(7, -w / 2, w / 2).map((x) => post(x, 0, SUNK, 2.8, 0.1, 0.1, RAIL_BLUE)),
-      box(3, 0, 0.05, 2.5, 3.6, 0.08, 0xcf2f35, { under: true }), ...series(12, 1.4, 4.6).map((x) => plate(rect(x, 0.05, 2.5, 0.04), 0.04, 0.06, 0xa8242a)),
+      box(0, 0, SUNK, 2.9, w, 0.24, 0xe6e3da, { solid: 'wall' }), plate(rect(-1.9, 1.95, 2.88, 5.3), 0.12, 0.125, 0xe6dc9a), plate(rect(2.4, 2.05, 2.88, 3.8), 0.12, 0.125, 0x4fa9b8),
+      ...swell(-2.3, 1.25, 2.1, 1.2, pink, z), ...swell(-2.3, 1.2, 1.7, 1.05, purple, z + 0.02), ...swell(-2.3, 1.5, 1.35, 0.62, 0x7fc8b8, z + 0.04),
+      ...eye(-3, 0xf0a63a), ...eye(-1.6, 0xf1ece0), ...swell(-2.3, 0.62, 1.05, 0.3, pink, z + 0.05), ...series(5, -3, -1.6).map((x) => plate(rect(x, 0.68, 0.86, 0.2), z + 0.09, z + 0.1, 0xf1ece0)),
+      ...swell(-3.6, 2.45, 0.7, 0.28, 0xf1ece0, z), ...swell(-1.4, 2.45, 0.7, 0.28, 0xf1ece0, z), ...[-3.6, -1.4].map((x) => plate(rect(x, 2.35, 2.55, 0.35), z + 0.04, z + 0.05, 0x1e2022)),
+      // Red letters.
+      ...[[0.7, 0.35, 0.85, 1.7], [0.85, 1.7, 1.25, 0.9], [1.25, 0.9, 1.65, 1.7], [1.65, 1.7, 1.8, 0.35], [2.1, 0.35, 2.2, 1.7], [2.2, 1.7, 2.8, 0.4], [2.8, 0.4, 2.9, 1.7], [3.9, 1.65, 3.25, 1.4], [3.25, 1.4, 3.9, 0.85], [3.9, 0.85, 3.2, 0.4]]
+        .flatMap(([a, b, c, d]): Part[] => [beam([a!, b!], [c!, d!], 0.38, z, z + 0.02, 0x1e2022), beam([a!, b! + 0.03], [c!, d! + 0.03], 0.27, z + 0.02, z + 0.04, 0xcf2a33)]),
+      ...tag(1.2, 2.2, 12, 0.55, 0x1e2022, 0.125), ...coil(-w / 2 + 0.1, w / 2 - 0.1, 2.92, 0),
     ],
   };
 }
+
+/** Plain side of the old house, over the car park, with the sign of the dentist. */
+export const clinicSide = (): LandmarkModel => ({
+  parts: [
+    box(0, 0.1, SUNK, 7.1, 20, 0.22, 0xe4e1d9), plate(rect(0, SUNK, 1.1, 20), 0.21, 0.215, 0xc4beb2), box(4.6, 0.26, 4.1, 5.5, 4.4, 0.1, 0xf1f0ea, { under: true }), plate(rect(4.6, 4.2, 4.55, 4.1), 0.31, 0.32, 0xd8573a),
+    ...windowPane(-1.2, 4.5, 5.5, 1.2, 0.21, { frame: 0xcfcabd, pane: DARK, grid: [2, 1] }), ...windowPane(-6, 4.5, 5.5, 1.2, 0.21, { frame: 0xcfcabd, pane: DARK, grid: [2, 1] }),
+  ],
+  texts: [lettering('ODONTOLOGIA', 4.6, 5.02, 3.9, 0.5, 0x23262a, '#ffffff', 0.33)],
+});
+
+/** Low metal roof over the cars, on red posts. It slopes to the front. */
+export const carShed = (): LandmarkModel => ({
+  parts: [
+    ...[-6.3, 0, 6.3].flatMap((x) => [post(x, 2, SUNK, 2.5, 0.1, 0.1, 0xa8322e), post(x, -2, SUNK, 2.75, 0.1, 0.1, 0xa8322e)]), ...[2, -2].map((z, i) => box(0, z, 2.42 + i * 0.25, 2.52 + i * 0.25, 13, 0.1, RAIL_BLUE, { under: true })),
+    sheet([[-6.6, 2.5, 2.4], [6.6, 2.5, 2.4], [6.6, 2.85, -2.4], [-6.6, 2.85, -2.4]], 0xb9bfbd), ...series(23, -6.6, 6.6).map((x) => sheet([[x - 0.03, 2.53, 2.4], [x + 0.03, 2.53, 2.4], [x + 0.03, 2.88, -2.4], [x - 0.03, 2.88, -2.4]], 0x9aa19f)),
+  ],
+});
 
 /** Planted bed with rounded blue rails around it. */
 export function railedBed(): LandmarkModel {

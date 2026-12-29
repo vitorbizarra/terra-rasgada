@@ -4,5 +4,6 @@
   "o6285713cfa59": {"kind":"shop","floors":1,"wall":"#d9a044","accent":"#b5342a","roof":"tile","entrance":"mixed","awning":true,"source":"photo"},
   "o68eed24b24dc": {"kind":"shop","floors":2,"wall":"#efe6d8","accent":"#2453a6","roof":"tile","entrance":"glass","awning":false,"trade":"ÓTICA","source":"photo","note":"Casa antiga com frontão arredondado"},
   "oca9b47ec378d": {"kind":"empty","source":"photo","note":"Estacionamento na esquina com a Cesário Mota"},
+  "odfffa41887a3": {"kind":"warehouse","floors":1,"wall":"#e4e1d9","roof":"metal","source":"photo","note":"Galpão branco atrás do muro grafitado"},
   "w991382091": {"kind":"house","floors":3,"wall":"#f1f0ec","roof":"flat","source":"photo"}
 }

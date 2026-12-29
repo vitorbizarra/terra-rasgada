@@ -7,7 +7,7 @@ import {
   sunWall, yellowHouseFront, greenGates, rustyFence, scrollGate, skirtPalm, plantedRailing, hoop, dumpster, lotSign,
 } from './blockModels.ts';
 import {
-  antennas, balusterHouse, balusterSide, blueFrame, brickFlats, carShop, gateHall, glassShop, greenOffices, labFront, lotFence, railedBed, roundGable, tileKiosk,
+  antennas, balusterHouse, balusterSide, blueFrame, brickFlats, carShop, gateHall, glassShop, greenOffices, labFront, lotFence, lotCorner, lotEntrance, monsterWall, clinicSide, carShed, railedBed, roundGable, tileKiosk,
 } from './carlosModels.ts';
 import {
   blackFence, blueHouseFront, blueHouseSide, brickBalcony, dishYard, fencedBed, greenCorner, largoTerrace, marbleGlass, marbleShutters, ribbonOffices,
@@ -521,7 +521,7 @@ const MODELS: Record<LandmarkKind, () => LandmarkModel> = {
   monasteryFront,
   oldHouseFront: () => lowFront(11.3, 5, { frame: DARK_WOOD, pane: WOOD, grid: [2, 2], border: 0.12 }, WHITE, SHADE),
   curtainShop, loanShops, lunchCounter, opticianShop, fabricShop, sewingMural, fashionMural, peelingWall, tanWall, tanCornerWall, greyWall, paintedGreyWall, greyWallDoor, daisyWall, rosyWall, parkingWall, lotWall, lotGate, billboardWall, sacristyFront, churchyardWall, wingWall, sunWall, yellowHouseFront, greenGates, rustyFence, scrollGate, skirtPalm, plantedRailing, hoop, dumpster, lotSign,
-  tileKiosk, brickFlats, balusterHouse, balusterSide, greenOffices, labFront, carShop, glassShop, gateHall, blueFrame, antennas, lotFence, railedBed, roundGable,
+  tileKiosk, brickFlats, balusterHouse, balusterSide, greenOffices, labFront, carShop, glassShop, gateHall, blueFrame, antennas, lotFence, lotCorner, lotEntrance, monsterWall, clinicSide, carShed, railedBed, roundGable,
   antares,
   largoTerrace, taxiShelter, fencedBed, marbleShutters, marbleGlass, ribbonOffices, blackFence, yellowTower, towerSide, brickBalcony, dishYard, blueHouseFront, blueHouseSide, greenCorner,
   founderStatue,
