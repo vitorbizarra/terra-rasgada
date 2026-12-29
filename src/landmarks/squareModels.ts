@@ -1,5 +1,5 @@
 import { plant, tag } from './barModels.ts';
-import { SUNK, beam, box, ellipse, plate, rect, round, series, turned } from './parts.ts';
+import { SUNK, beam, box, ellipse, plate, rect, round, series, sheet, turned } from './parts.ts';
 import type { LandmarkModel, P2, Part } from './parts.ts';
 
 /* Objects of Praça Frei Baraúna, seen from the front like every landmark. */
@@ -185,8 +185,9 @@ export const parkingSign = (): LandmarkModel => ({
     plate(rect(0, 1.95, 2.75, 0.62), 0.04, 0.06, 0xf4f2ec, { back: true }),
     plate(ellipse(0, 2.42, 0.27, 0.27, 14), 0.06, 0.065, RED), plate(ellipse(0, 2.42, 0.2, 0.2, 14), 0.065, 0.07, 0xf4f2ec),
     plate(rect(0, 2, 2.08, 0.4), 0.06, 0.065, BLACK),
+    // The letter E.
+    plate(rect(-0.05, 2.3, 2.54, 0.045), 0.07, 0.075, BLACK), ...[2.3, 2.4, 2.5].map((y) => plate(rect(0, y, y + 0.04, 0.14), 0.07, 0.075, BLACK)),
   ],
-  texts: [{ text: 'E', x: 0, y: 2.42, z: 0.075, width: 0.34, height: 0.3, background: '#f4f2ec', ink: '#1e2022' }],
 });
 
 /** Bushes that close the garden behind the newsstand. */
@@ -195,3 +196,28 @@ export const hedgeBushes = (): LandmarkModel => ({
     .flatMap(([x, z, r], i) => [...clump(x, 0.75, z, r, 1.7, LEAVES[(i * 2 + 1) % 4]!), ...plant(x + 0.5, z + 0.9, 0.2, 0.8)]),
 });
 
+
+/** Clump of long grass with leaves that arch to all sides. */
+const clumpOfGrass = (x: number, z: number, size: number): Part[] => series(16, 0, 15).map((i): Part => {
+  const a = i * 2.4 + x * 3, reach = size * (0.45 + (i % 4) * 0.2), high = size * (1.15 - (i % 4) * 0.17), w = 0.07 * size;
+  const c = Math.cos(a), s = Math.sin(a);
+  const at = (d: number, y: number, side: number) => [x + c * d - s * side, y, z + s * d + c * side] as const;
+  return sheet([at(0.05, 0, w), at(reach * 0.55, high, w), at(reach, high * 0.55, 0), at(reach * 0.55, high, -w), at(0.05, 0, -w)], [0x4f7a35, 0x6f9440, 0x5f8a3a, 0x86a05a][i % 4]!);
+});
+export const grassTuft = (): LandmarkModel => ({ parts: [[-0.7, 0], [0.1, 0.35], [0.8, -0.1]].flatMap(([x, z]) => clumpOfGrass(x!, z!, 0.9)) });
+
+/** Round bed with a white kerb at the corner of the square. The tree has its own model. */
+export const grassBed = (): LandmarkModel => ({
+  parts: [
+    round(0, 0, -0.3, 0.16, 1.75, 1.75, WHITE, 12), round(0, 0, 0.1, 0.18, 1.58, 1.58, EARTH, 12),
+    ...series(9, 0, 8).flatMap((i) => clumpOfGrass(Math.cos(i * 0.698) * 1.25, Math.sin(i * 0.698) * 1.25, 1)),
+  ],
+});
+
+/** Low brick box at the corner of the garden, painted on the side of the street. */
+export const brickBox = (): LandmarkModel => ({
+  parts: [
+    box(0, 0, SUNK, 1.35, 2.2, 1.1, 0xb8643c, { solid: 'wall' }), box(0, 0, 1.35, 1.45, 2.35, 1.25, 0xcbb898, { under: true }),
+    ...series(5, 0.2, 1.15).map((y) => plate(rect(0, y, y + 0.02, 2.2), 0.55, 0.56, 0x8f4a2c)), ...tag(-0.7, 0.45, 9, 0.5, 0xe6e9e6, 0.56),
+  ],
+});

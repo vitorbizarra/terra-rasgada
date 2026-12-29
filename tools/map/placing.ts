@@ -62,6 +62,8 @@ export interface Places {
   greenSquares: string[];
   plazas: Ring[];
   greens: Ring[];
+  /** Gardens of bare earth, inside the greens. */
+  bare: Ring[];
   /** Where the trees of the greens are large and close together. */
   woods: Ring[];
   /** Areas where the objects are placed one by one. */

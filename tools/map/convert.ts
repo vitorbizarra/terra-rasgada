@@ -119,7 +119,7 @@ interface BuildingShape {
 }
 
 const NO_PLACES: Places = {
-  buildings: {}, streets: {}, extraBuildings: [], greenSquares: [], plazas: [], greens: [], woods: [], designed: [], props: [], landmarks: [], paving: [],
+  buildings: {}, streets: {}, extraBuildings: [], greenSquares: [], plazas: [], greens: [], bare: [], woods: [], designed: [], props: [], landmarks: [], paving: [],
 };
 
 /** All rings go the same way round, or overlapping ones would cancel each other. */
@@ -211,7 +211,7 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
   for (const b of buildings) built.fill(shapePaths([b.shape]));
 
   if (options.fillEmptyLots) {
-    const taken = rasterOf(layers.road, layers.sidewalk, layers.plaza, layers.river, layers.water, layers.green);
+    const taken = rasterOf(layers.road, layers.sidewalk, layers.plaza, layers.river, layers.water, layers.green, joined(places.bare));
     for (const b of buildings) taken.fill(unite(grow(shapePaths([b.shape]), 0.3)));
     for (const paths of readKeepFree(osm.elements, projection)) taken.fill(paths);
     // Invented lots that got a record keep the outline they had then, and the others make room.
@@ -708,9 +708,10 @@ function buildLayers(
   const promenade = claim([...areaOf((r) => r.kind === 'pedestrian'), ...joined(places.plazas)]);
   const riverArea = claim(river);
   const waterArea = claim(water);
-  const vegetationArea = claim([...joined(places.greens), ...vegetation, ...(river.length ? grow(unite(river), GREEN_BANK) : [])]);
+  const bare = joined(places.bare);
+  const vegetationArea = claim(subtract([...joined(places.greens), ...vegetation], bare).concat(river.length ? grow(unite(river), GREEN_BANK) : []));
   const squareArea = claim(squares);
-  const parkArea = claim(parks);
+  const parkArea = claim(subtract(parks, bare));
   return {
     road,
     sidewalk,

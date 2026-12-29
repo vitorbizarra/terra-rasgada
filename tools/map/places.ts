@@ -155,13 +155,14 @@ export const PLACES: Places = {
   greens: [
     barGarden,
     ...BAR_BLOCK.greens,
-    ...FORUM_BACK.greens,
     // Woods between Rua Padre Luiz and the hospital.
     [
       [264, 51], [294, 55], [297, 98], [337, 121], [342, 168], [331, 198], [297, 205], [241, 205], [211, 191], [209, 161],
       [241, 131], [246, 98],
     ],
   ],
+
+  bare: FORUM_BACK.bare,
 
   woods: [
     [[-395, 225], [-282, 222], [-200, 200], [-202, 262], [-212, 284], [-232, 300], [-223, 330], [-280, 392], [-360, 392]],
@@ -176,6 +177,7 @@ export const PLACES: Places = {
     ...LARGO.designed,
     ...CARLOS.designed,
     ...ANTARES.designed,
+    ...FORUM_BACK.designed,
     ...BARAUNA.designed,
     ...BAR_BLOCK.designed,
     strip([-321, 336.7], [-295, 318.6], 8),

@@ -20,7 +20,7 @@ import {
 import { SUNK, arch, beam, box, cross, dome, ellipse, plate, rect, round, series, sheet, stairs, triangle, turned, windowPane } from './parts.ts';
 import type { LandmarkModel, P2, Part, WindowStyle } from './parts.ts';
 import {
-  busShelter, figTree, floodLamp, gardenBed, grassIsland, hedgeBushes, hydrant, meterPole, newsstand, pathBed, treePit,
+  brickBox, busShelter, figTree, grassBed, grassTuft, floodLamp, gardenBed, grassIsland, hedgeBushes, hydrant, meterPole, newsstand, pathBed, treePit,
   parkingSign, rainTree, taxiStand, totem,
 } from './squareModels.ts';
 
@@ -257,6 +257,17 @@ function forumFront(): LandmarkModel {
   ];
   return { parts, texts: [{ text: 'FORVM', x: 0, y: 8, z: 3.72, width: 4.4, height: 0.75 }] };
 }
+
+/** Side or back of the building: grooves as on the front, tall windows and the openings of the basement. */
+const forumWall = (width: number, windows: number[]): LandmarkModel => ({
+  parts: [
+    ...series(8, 1.9, 7.6).map((y) => plate(rect(0, y, y + 0.05, width), 0, 0.03, 0xbdb7a9)), box(0, 0.08, SUNK, 1.15, width, 0.16, SHADE), box(0, 0.2, 8.35, 8.75, width, 0.4, OFF_WHITE, { under: true }),
+    ...windows.flatMap((x) => [
+      ...windowPane(x, 5.1, 7.3, 1.05, 0.02, { frame: 0x49535a, pane: GLASS, grid: [2, 4], border: 0.06 }), ...windowPane(x, 2, 4, 1.05, 0.02, { frame: 0x49535a, pane: GLASS, grid: [2, 4], border: 0.06 }),
+      plate(rect(x, 4.35, 4.8, 1.05), 0.02, 0.05, OFF_WHITE), plate(rect(x, 0.35, 0.75, 0.75), 0.16, 0.18, 0x24282b),
+    ]),
+  ],
+});
 
 /** Hipped roof of the whole building and of the stairs at the back. Same origin as the front. */
 const forumRoof = (): LandmarkModel => ({
@@ -531,6 +542,11 @@ const MODELS: Record<LandmarkKind, () => LandmarkModel> = {
   obelisk,
   forumFront,
   forumRoof,
+  forumSide: () => forumWall(14.2, [-5.6, -3.1, -0.4, 2.3, 5]),
+  forumBack: () => forumWall(11, [-3.9, -1.3, 1.3, 3.9]),
+  grassTuft,
+  grassBed,
+  brickBox,
   cathedralFront,
   pergola,
   kiosk,
