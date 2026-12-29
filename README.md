@@ -4,7 +4,7 @@
 
 **[Jogue agora no navegador](https://terra-rasgada.vercel.app)**, de graça, sem instalar nada e sem criar conta, no computador ou no celular.
 
-Terra Rasgada é um jogo 3D de mundo aberto que se passa no Centro de Sorocaba, SP. Você percorre as ruas reais da cidade, a pé ou de carro, sozinho ou com outras pessoas: toma um café no bar da esquina, toca violão na praça, faz entregas e dá carona. "Terra rasgada" é o significado de Sorocaba em tupi.
+Terra Rasgada é um jogo 3D de mundo aberto que se passa no Centro de Sorocaba, SP. Você percorre as ruas reais da cidade, a pé ou de carro, sozinho ou com outras pessoas: toma um café no bar da esquina, puxa uma roda de samba na praça, faz entregas e dá carona. "Terra rasgada" é o significado de Sorocaba em tupi.
 
 O jogo está em versão beta. O mapa tem 0,2 km²: a Praça Frei Baraúna e os quarteirões em volta, o Largo de São Bento e a Rua de São Bento até a Praça Coronel Fernando Prestes. Ele é pequeno de propósito, para ganhar detalhe antes de crescer. Ainda não há trânsito nem personagens controlados pelo jogo.
 
@@ -19,13 +19,13 @@ O jogo está em versão beta. O mapa tem 0,2 km²: a Praça Frei Baraúna e os q
 
 - **Cidade real:** ruas, relevo e contornos de prédios vêm de dados abertos, e os lugares marcantes foram modelados à mão.
 - **A pé ou de carro:** nove modelos, com freio de mão, buzina, faróis e velocímetro.
-- **Vida na praça:** sentar, comer, beber, tocar violão, dançar, tirar fotos e fazer entregas.
+- **Vida na praça:** sentar, comer, beber, tocar numa roda de samba, dançar, tirar fotos e fazer entregas.
 - **Multiplayer:** até 32 pessoas na mesma sala, com conversa em balões e carona em todos os bancos.
 - **Manhã, tarde e noite:** a luz muda, e os postes, as janelas e os faróis se acendem.
 - **Personagem e garagem:** corpo, rosto, 18 cabelos, roupas, acessórios, pintura, adesivos, rodas e mais.
 - **Celular:** controles na tela, em modo paisagem.
 - **Minimapa e mapa do Centro**, com os nomes das ruas e dos lugares.
-- **Sons criados na hora**, do motor às cordas do violão, sem nenhum arquivo de áudio.
+- **Sons criados na hora**, do motor ao surdo e às cordas do violão, sem nenhum arquivo de áudio.
 
 ### Dirigir
 
@@ -42,15 +42,19 @@ O dia passa durante o jogo: manhã, tarde e noite duram dez minutos cada. Todos 
 
 <table>
   <tr>
-    <td width="33%"><img src="docs/screenshots/violao.jpg" alt="Personagem de vestido amarelo toca violão em um banco da praça" /><br /><sub>Violão, com sete acordes</sub></td>
-    <td width="33%"><img src="docs/screenshots/bar.jpg" alt="Balcão do bar da esquina com a lista de preços" /><br /><sub>Bar da esquina</sub></td>
-    <td width="33%"><img src="docs/screenshots/entregas.jpg" alt="Celular do personagem com três entregas para escolher" /><br /><sub>Entregas, pelo celular</sub></td>
+    <td width="50%"><img src="docs/screenshots/roda.jpg" alt="Sete pessoas em roda na praça, com violão, cavaquinho, pandeiro, surdo, tamborim, cuíca e agogô" /><br /><sub>Roda de samba na Praça Frei Baraúna</sub></td>
+    <td width="50%"><img src="docs/screenshots/violao.jpg" alt="Personagem de vestido amarelo toca violão em um banco da praça" /><br /><sub>Violão, com sete acordes</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/bar.jpg" alt="Balcão do bar da esquina com a lista de preços" /><br /><sub>Bar da esquina</sub></td>
+    <td width="50%"><img src="docs/screenshots/entregas.jpg" alt="Celular do personagem com três entregas para escolher" /><br /><sub>Entregas, pelo celular</sub></td>
   </tr>
 </table>
 
 - **Sentar** em cerca de 200 bancos e cadeiras, ou no chão, pelos gestos.
 - **Comer e beber:** cinco lojas vendem café, caldo de cana, coxinha, picolé, flores e outras coisas. O copo vazio vai para a lixeira.
-- **Violão:** escolha-o em Personagem, Acessórios, Bolsa. São sete acordes, com batida ou dedilhado, e três músicas feitas para o jogo tocam sozinhas. Quem está por perto escuta.
+- **Roda de samba:** aperte G e escolha entre violão, cavaquinho, pandeiro, surdo, tamborim, cuíca e agogô. Os números tocam acordes ou batidas, e Q toca sozinho uma das músicas feitas para o jogo: três sambas e, no violão e no cavaquinho, mais três. Perto de quem já toca, Q entra na mesma música.
+- **Todos no mesmo ritmo:** pela rede viaja só o número da música, e cada jogo calcula as batidas pelo relógio do servidor. Por isso o atraso da conexão não atrapalha a roda. O que é tocado à mão chega com o atraso da rede. As músicas ficam em `shared/samba.ts`.
 - **Celular do personagem:** câmera com selfie (a foto é baixada), entregas pagas, com gorjeta para quem chega no prazo, chamar o carro para a rua mais próxima e a lista de lugares a conhecer.
 - **Gestos:** acenar, bater palmas e dançar.
 
@@ -116,11 +120,11 @@ Também foram feitos à mão a Praça Carlos de Campos, o Edifício Antares, o q
 | Espaço | Pular | Freio de mão |
 | E | Entrar no carro, pegar carona, sentar, comprar, entregar | Sair, com o carro quase parado |
 | T | Celular | |
-| G | Tocar ou guardar o violão | |
+| G | Pegar ou guardar um instrumento | |
 | B | Gestos | |
-| Q | Beber, comer ou, no violão, tocar sozinho | |
+| Q | Beber, comer ou, com um instrumento, entrar na roda e tocar sozinho | |
 | X | Largar o que está na mão | |
-| 1 a 9 | Escolher uma opção ou tocar um acorde (com Shift, dedilhado) | |
+| 1 a 9 | Escolher uma opção ou tocar um acorde ou uma batida (com Shift, dedilhado) | |
 | F | | Trocar de lugar, na carona |
 | H | | Buzina |
 | R | Voltar à rua mais próxima | Voltar à rua mais próxima |
@@ -222,7 +226,7 @@ flowchart LR
 ```
 
 - **Tudo é geometria e cor gerada por código:** não há modelos 3D, texturas nem sons em arquivo.
-- **A física roda em passo fixo** no navegador de cada pessoa, e o servidor repassa posições, conversa, gestos e acordes.
+- **A física roda em passo fixo** no navegador de cada pessoa, e o servidor repassa posições, conversa, gestos, acordes e batidas.
 - **Os testes simulam o jogo no mapa real:** andam, dirigem, sentam, compram e entregam, e conferem erros do mapa, como muros abertos, canteiros afundados e objetos dentro de outros.
 
 ## Como gerar o mapa
