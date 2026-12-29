@@ -11,10 +11,12 @@ beforeEach(async () => {
   ({ sim, run, playerAt } = await createHarness());
 });
 
+const groundAt = (p: { x: number; z: number }): number => sim.physics.terrain.heightAt(p.x, p.z);
+
 describe('on foot', () => {
   it('starts on the ground, out of buildings and next to the car', () => {
     run(1, {});
-    expect(playerAt().y).toBeCloseTo(PLAYER.halfHeight + PLAYER.radius, 1);
+    expect(playerAt().y - groundAt(playerAt())).toBeCloseTo(PLAYER.halfHeight + PLAYER.radius, 1);
     expect(insideBuilding(playerAt().x, playerAt().z)).toBeUndefined();
     expect(sim.canEnter).toBe(true);
   });
@@ -24,12 +26,21 @@ describe('on foot', () => {
     expect(sim.player.speed).toBeCloseTo(PLAYER.walkSpeed, 0);
     run(1, { forward: 1, run: true, cameraYaw: manifest.spawn.player.heading });
     expect(sim.player.speed).toBeCloseTo(PLAYER.runSpeed, 0);
-    const y = playerAt().y;
+    run(0.5, {});
+    const height = (): number => playerAt().y - groundAt(playerAt());
+    const standing = height();
     run(FIXED_STEP, { jump: true });
     run(0.3, {});
-    expect(playerAt().y).toBeGreaterThan(y + 0.6);
+    expect(height()).toBeGreaterThan(standing + 0.6);
     run(1, {});
-    expect(playerAt().y).toBeCloseTo(y, 1);
+    expect(height()).toBeCloseTo(standing, 1);
+  });
+
+  it('does not slide down a slope while standing', () => {
+    run(1, {});
+    const { x, z } = playerAt();
+    run(5, {});
+    expect(Math.hypot(playerAt().x - x, playerAt().z - z)).toBeLessThan(0.05);
   });
 
   it('stands on the roof of the car', () => {
@@ -39,7 +50,8 @@ describe('on foot', () => {
     const heading = sim.car.heading;
     sim.player.place(x + Math.sin(heading) * CAR.cabin.z, roof + 0.5, z + Math.cos(heading) * CAR.cabin.z, 0);
     run(1.5, {});
-    expect(playerAt().y - PLAYER.halfHeight - PLAYER.radius).toBeCloseTo(roof, 1);
+    // The car stands on a slope, so the roof is not level.
+    expect(Math.abs(playerAt().y - PLAYER.halfHeight - PLAYER.radius - roof)).toBeLessThan(0.15);
   });
 
   it('never enters a building or leaves the map', () => {

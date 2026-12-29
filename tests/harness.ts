@@ -6,7 +6,6 @@ import type { Intent } from '../src/core/simulation.ts';
 import { PhysicsWorld } from '../src/physics/physicsWorld.ts';
 import { insidePolygon } from '../src/world/polygon.ts';
 import { RoadIndex } from '../src/world/roadIndex.ts';
-import { placeTrees } from '../src/world/trees.ts';
 
 const read = <T>(file: string): T => JSON.parse(readFileSync(new URL(`../public/map/${file}`, import.meta.url), 'utf8')) as T;
 export const manifest = read<Manifest>('manifest.json');
@@ -15,7 +14,6 @@ const buildings: Building[] = tiles.flatMap((t) => t.buildings).filter((b) => b.
 
 export const roads = new RoadIndex();
 for (const t of tiles) roads.addTile(t);
-const trees = tiles.map((t) => placeTrees(t, tiles, roads));
 
 const idle: Intent = { right: 0, forward: 0, cameraYaw: 0, run: false, jump: false, throttle: 0, steer: 0, handbrake: false };
 export const insideBuilding = (x: number, z: number): string | undefined => buildings.find((b) => insidePolygon(x, z, b))?.id;
@@ -31,8 +29,8 @@ export function random(seed: number): () => number {
 
 /** A simulation on the real map, with shortcuts for the tests. */
 export async function createHarness() {
-  const physics = await PhysicsWorld.create(manifest.bounds);
-  tiles.forEach((t, i) => physics.addTile(t, trees[i]!));
+  const physics = await PhysicsWorld.create(manifest.bounds, manifest.terrain);
+  for (const t of tiles) physics.addTile(t);
   const sim = new Simulation(physics, roads, manifest.spawn);
   return {
     sim,

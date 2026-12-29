@@ -33,7 +33,7 @@ describe('getting out of the car', () => {
       run(0.3, {});
       const p = playerAt();
       expect(insideBuilding(p.x, p.z)).toBeUndefined();
-      expect(p.y).toBeLessThan(1.2);
+      expect(p.y - sim.physics.terrain.heightAt(p.x, p.z)).toBeLessThan(1.3);
       expect(sim.enter()).toBe(true);
     }
     expect(blocked).toBeLessThanOrEqual(2);

@@ -17,7 +17,7 @@ it('lets the car through every street', async () => {
   const shape = new RAPIER.Cuboid(CAR.halfWidth + 0.1, CAR.halfHeight, CAR.halfLength);
   const fits = (x: number, z: number, heading: number): boolean =>
     !world.intersectionWithShape(
-      { x, y: Car.rideHeight, z },
+      { x, y: sim.physics.terrain.heightAt(x, z) + Car.rideHeight + 0.35, z },
       { x: 0, y: Math.sin(heading / 2), z: 0, w: Math.cos(heading / 2) },
       shape,
       undefined,

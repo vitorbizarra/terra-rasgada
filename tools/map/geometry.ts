@@ -17,7 +17,7 @@ import {
 import type { Path64, Paths64, Rect64 } from 'clipper2-ts';
 import type { Bounds, Polygon, Vec3 } from '../../shared/mapFormat.ts';
 import type { OsmElement } from './osm.ts';
-import { elevationAt } from './projection.ts';
+import type { Terrain } from '../../shared/terrain.ts';
 import type { LatLon, PlanePoint, Projection } from './projection.ts';
 
 /**
@@ -46,17 +46,21 @@ export function rectPath(b: Bounds): Path64 {
   ]);
 }
 
-export function toVec3(path: Path64): Vec3[] {
+export function toVec3(path: Path64, terrain: Terrain): Vec3[] {
   return path.map((p) => {
     const x = p.x / CM;
     const z = p.y / CM;
-    return [x, elevationAt(x, z), z];
+    return [x, Math.round(terrain.heightAt(x, z) * CM) / CM, z];
   });
 }
 
-export function toPolygon(shape: Shape): Polygon {
-  return { outer: toVec3(shape.outer), holes: shape.holes.map(toVec3) };
+export function toPolygon(shape: Shape, terrain: Terrain): Polygon {
+  return { outer: toVec3(shape.outer, terrain), holes: shape.holes.map((h) => toVec3(h, terrain)) };
 }
+
+/** Grows closed paths by a distance in metres. */
+export const grow = (paths: Paths64, by: number): Paths64 =>
+  inflatePaths(paths, by * CM, JoinType.Miter, EndType.Polygon);
 
 /** Area in square metres, without holes. */
 export function shapeArea(shape: Shape): number {

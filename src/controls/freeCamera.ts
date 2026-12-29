@@ -1,6 +1,7 @@
 import { MathUtils, Vector3 } from 'three';
 import type { PerspectiveCamera } from 'three';
 import type { SpawnPoint } from '../../shared/mapFormat.ts';
+import type { Terrain } from '../../shared/terrain.ts';
 import { CAMERA, FREE_CAMERA as T } from '../config/tuning.ts';
 import type { Input } from './input.ts';
 
@@ -11,10 +12,12 @@ export class FreeCamera {
   yaw: number;
   pitch = T.startPitch;
   readonly position = new Vector3();
+  private readonly terrain: Terrain;
   private readonly velocity = new Vector3();
   private readonly target = new Vector3();
 
-  constructor(spawn: SpawnPoint) {
+  constructor(spawn: SpawnPoint, terrain: Terrain) {
+    this.terrain = terrain;
     const [x, y, z] = spawn.position;
     this.yaw = spawn.heading;
     this.position.set(x + Math.sin(this.yaw) * 60, y + T.startHeight, z + Math.cos(this.yaw) * 60);
@@ -37,7 +40,8 @@ export class FreeCamera {
     this.target.multiplyScalar(T.speed * (fast ? T.fastMultiplier : 1));
     this.velocity.lerp(this.target, 1 - Math.exp(-T.response * dt));
     this.position.addScaledVector(this.velocity, dt);
-    this.position.y = MathUtils.clamp(this.position.y, T.minHeight, T.maxHeight);
+    const ground = this.terrain.heightAt(this.position.x, this.position.z);
+    this.position.y = MathUtils.clamp(this.position.y, ground + T.minHeight, ground + T.maxHeight);
     camera.position.copy(this.position);
     camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
   }

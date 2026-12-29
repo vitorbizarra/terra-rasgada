@@ -1,37 +1,31 @@
 import {
-  BackSide,
-  Color,
   DirectionalLight,
   Fog,
   HemisphereLight,
   Mesh,
-  MeshLambertMaterial,
   PCFShadowMap,
   PerspectiveCamera,
-  Path,
   Scene,
-  ShaderMaterial,
-  Shape,
-  ShapeGeometry,
-  SphereGeometry,
-  Vector2,
   Vector3,
   WebGLRenderer,
 } from 'three';
-import type { Bounds, Tile } from '../../shared/mapFormat.ts';
+import type { Object3D } from 'three';
+import type { Manifest, Tile } from '../../shared/mapFormat.ts';
+import { Terrain } from '../../shared/terrain.ts';
 import { VIEW } from '../config/tuning.ts';
-import type { Tree } from '../world/trees.ts';
-import { addBox } from './frustumBox.ts';
-import { GeometryBuilder } from './geometryBuilder.ts';
-import { buildingMaterial, groundMaterial } from './materials.ts';
-import { EARTH, SKY } from './palette.ts';
-import { buildBuildings, buildGround } from './tileGeometry.ts';
-import { createTrees } from './trees.ts';
+import { buildBuildings } from './buildingGeometry.ts';
+import { buildGround } from './groundGeometry.ts';
+import { buildMarkings } from './markings.ts';
+import { buildingMaterial, groundMaterial, markingMaterial } from './materials.ts';
+import { SKY } from './palette.ts';
+import { Props, createWires } from './props.ts';
+import { SignPainter } from './signs.ts';
+import { createSky } from './sky.ts';
+import { createBarrier, createHorizon, createSkyline } from './surroundings.ts';
 
 /** Low sun in the west, as in the late afternoon. X is east and Z is south. */
 const SUN_DIRECTION = new Vector3(-0.78, 0.5, 0.34).normalize();
 const SUN_DISTANCE = 300;
-const BARRIER = { thickness: 0.8, height: 1.7, centre: 0.45 };
 
 /** Renderer, lights and everything in the scene that does not move by itself. */
 export class Stage {
@@ -40,11 +34,12 @@ export class Stage {
   readonly camera = new PerspectiveCamera(VIEW.fov, 1, VIEW.near, VIEW.far);
   private readonly sun = new DirectionalLight(0xffd9a8, 3);
   private readonly sky: Mesh;
+  private props: Props | null = null;
   private readonly right = new Vector3();
   private readonly up = new Vector3();
   private readonly focus = new Vector3();
 
-  constructor(canvas: HTMLCanvasElement, bounds: Bounds) {
+  constructor(canvas: HTMLCanvasElement) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
@@ -63,31 +58,48 @@ export class Stage {
     this.right.crossVectors(new Vector3(0, 1, 0), SUN_DIRECTION).normalize();
     this.up.crossVectors(SUN_DIRECTION, this.right);
 
-    this.sky = createSky();
-    this.scene.add(this.sky, createSurroundings(bounds), createBarrier(bounds));
+    this.sky = createSky(SUN_DIRECTION);
+    this.scene.add(this.sky);
 
     this.resize();
     addEventListener('resize', () => this.resize());
   }
 
-  addTile(tile: Tile, trees: Tree[]): void {
-    const ground = new Mesh(buildGround(tile), groundMaterial);
-    ground.receiveShadow = true;
-    this.addStatic(ground);
-    const buildings = buildBuildings(tile);
-    if (buildings) {
-      const mesh = new Mesh(buildings, buildingMaterial);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      this.addStatic(mesh);
+  addMap(manifest: Manifest, tiles: Tile[]): void {
+    const terrain = new Terrain(manifest.terrain);
+    const junctions = tiles.flatMap((t) => t.junctions);
+    const signs = new SignPainter(tiles);
+    for (const tile of tiles) {
+      const ground = new Mesh(buildGround(tile, terrain), groundMaterial);
+      ground.receiveShadow = true;
+      this.addStatic(ground);
+      const { geometries, labels } = buildBuildings(tile);
+      for (const geometry of geometries) {
+        const buildings = new Mesh(geometry, buildingMaterial);
+        buildings.castShadow = true;
+        buildings.receiveShadow = true;
+        this.addStatic(buildings);
+      }
+      const markings = buildMarkings(tile, junctions, terrain);
+      if (markings) {
+        const mesh = new Mesh(markings, markingMaterial);
+        mesh.receiveShadow = true;
+        this.addStatic(mesh);
+      }
+      const signMesh = signs.build(tile, labels);
+      if (signMesh) this.addStatic(signMesh);
     }
-    const treeMesh = createTrees(trees);
-    if (treeMesh) this.addStatic(treeMesh);
+    this.props = new Props(tiles);
+    this.addStatic(this.props.mesh);
+    this.addStatic(createWires(tiles));
+    this.addStatic(createHorizon(manifest));
+    this.addStatic(createSkyline(manifest));
+    this.addStatic(createBarrier(manifest.bounds, terrain));
   }
 
-  private addStatic(mesh: Mesh): void {
-    mesh.matrixAutoUpdate = false;
-    this.scene.add(mesh);
+  private addStatic(object: Object3D): void {
+    object.matrixAutoUpdate = false;
+    this.scene.add(object);
   }
 
   /** Centre of the area with shadows. */
@@ -105,6 +117,7 @@ export class Stage {
 
   render(): void {
     this.sky.position.copy(this.camera.position);
+    this.props?.update(this.camera.position.x, this.camera.position.z);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -116,79 +129,4 @@ export class Stage {
     this.camera.aspect = width / Math.max(1, height);
     this.camera.updateProjectionMatrix();
   }
-}
-
-/** Bare red earth from the edge of the map to the horizon, so that the city does not end in a void. */
-function createSurroundings(b: Bounds): Mesh {
-  const far = VIEW.far;
-  const rect = (x0: number, z0: number, x1: number, z1: number): Vector2[] =>
-    [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => new Vector2(x, z));
-  // The map is cut out. A plane below it would flicker through the streets in the distance.
-  const shape = new Shape(rect(b.minX - far, b.minZ - far, b.maxX + far, b.maxZ + far));
-  shape.holes.push(new Path(rect(b.minX, b.minZ, b.maxX, b.maxZ)));
-  const geometry = new ShapeGeometry(shape).rotateX(Math.PI / 2);
-  // The rotation that turns the plane into X and Z leaves the faces looking down.
-  const index = geometry.index!;
-  for (let i = 0; i < index.count; i += 3) {
-    const first = index.getX(i);
-    index.setX(i, index.getX(i + 1));
-    index.setX(i + 1, first);
-  }
-  geometry.computeVertexNormals();
-  return new Mesh(geometry, new MeshLambertMaterial({ color: EARTH }));
-}
-
-/** Low wall of rammed earth where the map ends. The collider is much taller. */
-function createBarrier(b: Bounds): Mesh {
-  const g = new GeometryBuilder();
-  const color = EARTH.clone().multiplyScalar(0.8);
-  const cx = (b.minX + b.maxX) / 2;
-  const width = b.maxX - b.minX + 2 * BARRIER.thickness;
-  const depth = b.maxZ - b.minZ;
-  const t = BARRIER.thickness;
-  for (const z of [b.minZ - t / 2, b.maxZ + t / 2]) addBox(g, [cx, BARRIER.centre, z], [width, BARRIER.height, t], color);
-  for (const x of [b.minX - t / 2, b.maxX + t / 2]) {
-    addBox(g, [x, BARRIER.centre, (b.minZ + b.maxZ) / 2], [t, BARRIER.height, depth], color);
-  }
-  const mesh = new Mesh(g.build(), groundMaterial);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  return mesh;
-}
-
-function createSky(): Mesh {
-  const material = new ShaderMaterial({
-    side: BackSide,
-    depthWrite: false,
-    uniforms: {
-      top: { value: SKY.top },
-      horizon: { value: new Color(SKY.horizon) },
-      sun: { value: SKY.sun },
-      direction: { value: SUN_DIRECTION },
-    },
-    vertexShader: `
-      varying vec3 vDirection;
-      void main() {
-        vDirection = position;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }`,
-    fragmentShader: `
-      uniform vec3 top;
-      uniform vec3 horizon;
-      uniform vec3 sun;
-      uniform vec3 direction;
-      varying vec3 vDirection;
-      void main() {
-        vec3 d = normalize(vDirection);
-        vec3 color = mix(horizon, top, smoothstep(0.02, 0.55, d.y));
-        float glow = max(0.0, dot(d, direction));
-        color += sun * (pow(glow, 8.0) * 0.18 + smoothstep(0.9985, 0.9992, glow));
-        gl_FragColor = vec4(color, 1.0);
-        #include <colorspace_fragment>
-      }`,
-  });
-  const sky = new Mesh(new SphereGeometry(2000, 24, 16), material);
-  sky.frustumCulled = false;
-  sky.renderOrder = -1;
-  return sky;
 }

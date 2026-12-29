@@ -81,7 +81,8 @@ export class Player {
     const response = 1 - Math.exp(-(this.grounded ? T.groundResponse : T.airResponse) * dt);
     v.x += (x - v.x) * response;
     v.z += (z - v.z) * response;
-    if (this.grounded) v.y = intent.jump ? T.jumpSpeed : -1;
+    // Snapping keeps the feet on the ground. A push downwards would slide along slopes.
+    if (this.grounded) v.y = intent.jump ? T.jumpSpeed : 0;
     else v.y -= T.gravity * dt;
 
     this.move.x = v.x * dt;

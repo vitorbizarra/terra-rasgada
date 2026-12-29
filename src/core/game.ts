@@ -5,7 +5,7 @@ import type { Input } from '../controls/input.ts';
 import { CarModel } from '../render/carModel.ts';
 import { PlayerModel } from '../render/playerModel.ts';
 import type { Stage } from '../render/stage.ts';
-import { KERB_HEIGHT } from '../render/tileGeometry.ts';
+import { KERB_HEIGHT } from '../render/groundGeometry.ts';
 import type { PhysicsWorld } from '../physics/physicsWorld.ts';
 import type { Ui } from '../ui/ui.ts';
 import { createRoadHit } from '../world/roadIndex.ts';
@@ -97,7 +97,7 @@ export class Game {
 
     const p = sim.mode === 'drive' ? sim.car.pose.position : sim.player.pose.position;
     // Most of the shadows on screen are ahead of the camera.
-    this.stage.setFocus(p.x - Math.sin(this.camera.yaw) * 70, 0, p.z - Math.cos(this.camera.yaw) * 70);
+    this.stage.setFocus(p.x - Math.sin(this.camera.yaw) * 70, p.y, p.z - Math.cos(this.camera.yaw) * 70);
     this.updateHud(p.x, p.z, time);
   }
 

@@ -40,8 +40,3 @@ export function createProjection(origin: LatLon): Projection {
     }),
   };
 }
-
-/** The only source of terrain height. Relief can be added here later. */
-export function elevationAt(_x: number, _z: number): number {
-  return 0;
-}

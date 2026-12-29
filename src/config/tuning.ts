@@ -91,4 +91,6 @@ export const VIEW = {
   shadowMapSize: 2048,
   /** Half of the side of the square around the player that has shadows. */
   shadowRadius: 130,
+  /** Beyond this, repeated objects use simpler models. */
+  propDetailDistance: 110,
 };

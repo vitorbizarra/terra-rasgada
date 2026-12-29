@@ -10,7 +10,6 @@ import { Ui } from './ui/ui.ts';
 import type { ControlList } from './ui/ui.ts';
 import { loadManifest, loadTile } from './world/mapLoader.ts';
 import { RoadIndex } from './world/roadIndex.ts';
-import { placeTrees } from './world/trees.ts';
 
 const CONTROLS: ControlList = [
   ['Mouse', 'Olhar em volta'],
@@ -35,24 +34,23 @@ async function main(): Promise<void> {
 
   try {
     const manifest = await loadManifest();
-    const stage = new Stage(canvas, manifest.bounds);
+    const stage = new Stage(canvas);
     const [physics, tiles] = await Promise.all([
-      PhysicsWorld.create(manifest.bounds),
+      PhysicsWorld.create(manifest.bounds, manifest.terrain),
       Promise.all(manifest.tiles.map((t) => loadTile(t.file))),
     ]);
     const roads = new RoadIndex();
-    for (const tile of tiles) roads.addTile(tile);
     for (const tile of tiles) {
-      const trees = placeTrees(tile, tiles, roads);
-      stage.addTile(tile, trees);
-      physics.addTile(tile, trees);
+      roads.addTile(tile);
+      physics.addTile(tile);
     }
+    stage.addMap(manifest, tiles);
 
     const game = new Game(stage, input, ui, roads, physics, manifest.spawn);
     const debug = query.has('debug') ? new DebugPanel(uiRoot) : null;
     const colliders = debug ? new ColliderView(physics.world, stage.scene) : null;
     // ?livre flies over the city instead of playing, for inspecting the map.
-    const free = query.has('livre') ? new FreeCamera(manifest.spawn.player) : null;
+    const free = query.has('livre') ? new FreeCamera(manifest.spawn.player, physics.terrain) : null;
     if (debug) Object.assign(window, { terra: { stage, game, input, colliders, free } });
 
     document.addEventListener('pointerlockchange', () => ui.setPlaying(input.locked));

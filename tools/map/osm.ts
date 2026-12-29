@@ -13,6 +13,9 @@ export interface OsmElement {
   type: 'node' | 'way' | 'relation';
   id: number;
   tags?: Tags;
+  /** Only on nodes. */
+  lat?: number;
+  lon?: number;
   geometry?: (LatLon | null)[];
   members?: OsmMember[];
 }
@@ -29,10 +32,13 @@ export function buildQuery(south: number, west: number, north: number, east: num
     'way["highway"]',
     'wr["building"]',
     'wr["place"="square"]',
-    'wr["leisure"~"^(park|garden|playground|pitch|recreation_ground)$"]',
-    'wr["landuse"~"^(grass|forest|meadow|recreation_ground|village_green|cemetery|flowerbed|basin|reservoir)$"]',
+    'wr["leisure"~"^(park|garden|playground|pitch|recreation_ground|sports_centre|stadium)$"]',
+    'wr["landuse"~"^(grass|forest|meadow|recreation_ground|village_green|cemetery|flowerbed|basin|reservoir|railway|construction|brownfield|greenfield)$"]',
     'wr["natural"~"^(wood|scrub|grassland|water)$"]',
     'way["waterway"]',
+    'way["railway"="rail"]',
+    'wr["amenity"~"^(parking|school|university|hospital|bus_station)$"]',
+    'node["highway"="traffic_signals"]',
   ];
   return `[out:json][timeout:90][bbox:${bbox}];\n(\n${selectors.map((s) => `  ${s};`).join('\n')}\n);\nout body geom;\n`;
 }

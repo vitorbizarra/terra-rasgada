@@ -24,6 +24,8 @@ const EXITS: [x: number, z: number][] = [
   [0, END], [0, -END],
 ];
 const EDGE_MARGIN = 3;
+/** The shape of the car is tested level, so on a slope its ends would touch the ground. */
+const SLOPE_CLEARANCE = 0.3;
 const NO_ROTATION = { x: 0, y: 0, z: 0, w: 1 };
 
 /** Game rules and physics, with no dependency on the screen. Always advances in fixed steps. */
@@ -60,7 +62,16 @@ export class Simulation {
     this.physics.world.step();
     if (this.mode === 'walk') this.player.pose.capture(this.player.body);
     this.car.pose.capture(this.car.body);
-    if (this.active.translation(this.a).y < -5) this.recover();
+    if (this.hasFallen()) this.recover();
+  }
+
+  private hasFallen(): boolean {
+    const p = this.active.translation(this.a);
+    return p.y < this.groundAt(p.x, p.z) - 3;
+  }
+
+  private groundAt(x: number, z: number): number {
+    return this.physics.terrain.heightAt(x, z);
   }
 
   private get active(): RAPIER.RigidBody {
@@ -110,16 +121,16 @@ export class Simulation {
       p.z,
       this.hit,
       (r) => !driving || r.use === 'vehicle',
-      (h) => this.physics.isInside(h.x, h.z, EDGE_MARGIN) && (driving ? this.carFits(h.x, h.z, h.heading) : this.canStand(h.x, 0, h.z)),
+      (h) => this.physics.isInside(h.x, h.z, EDGE_MARGIN) && (driving ? this.carFits(h.x, h.z, h.heading) : this.canStand(h.x, this.groundAt(h.x, h.z), h.z)),
     );
     if (!found) return false;
     const { x, z } = this.hit;
     if (driving) {
       // Of the two directions of the street, keep the one closest to the current heading.
       const same = Math.cos(this.hit.heading - this.car.heading) >= 0;
-      this.car.place(x, 0, z, this.hit.heading + (same ? 0 : Math.PI));
+      this.car.place(x, this.groundAt(x, z), z, this.hit.heading + (same ? 0 : Math.PI));
     } else {
-      this.player.place(x, 0, z, this.player.heading);
+      this.player.place(x, this.groundAt(x, z), z, this.player.heading);
     }
     return true;
   }
@@ -146,7 +157,7 @@ export class Simulation {
 
   private carFits(x: number, z: number, heading: number): boolean {
     const rotation = { x: 0, y: Math.sin(heading / 2), z: 0, w: Math.cos(heading / 2) };
-    const at = { x, y: Car.rideHeight, z };
+    const at = { x, y: this.groundAt(x, z) + Car.rideHeight + SLOPE_CLEARANCE, z };
     return !this.physics.world.intersectionWithShape(at, rotation, this.car.shape, undefined, GROUPS.car, undefined, this.car.body);
   }
 }

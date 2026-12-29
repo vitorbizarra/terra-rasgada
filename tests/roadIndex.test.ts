@@ -3,7 +3,7 @@ import type { Road, Tile } from '../shared/mapFormat.ts';
 import { RoadIndex, createRoadHit } from '../src/world/roadIndex.ts';
 
 const road = (name: string | null, line: Road['line']): Road => ({
-  id: name ?? 'x', name, kind: 'residential', use: 'vehicle', width: 7, line,
+  id: name ?? 'x', name, kind: 'residential', use: 'vehicle', width: 7, lanes: 2, oneway: false, line,
 });
 
 describe('RoadIndex', () => {

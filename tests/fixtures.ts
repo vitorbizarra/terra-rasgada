@@ -33,8 +33,13 @@ export const response = (...elements: OsmElement[]): OverpassResponse => ({
   elements: [street(), ...elements],
 });
 
+const flat = { minX: -200, minZ: -200, step: 200, cols: 3, rows: 3, heights: Array<number>(9).fill(0) };
+
 export const options = {
   origin: ORIGIN,
   bounds: { minX: -100, minZ: -100, maxX: 100, maxZ: 100 },
   tileSize: 100,
+  terrain: flat,
+  surroundings: flat,
+  fillEmptyLots: false,
 };

@@ -1,4 +1,4 @@
-import { MAP_FORMAT_VERSION, SURFACE_KINDS } from '../../shared/mapFormat.ts';
+import { MAP_FORMAT_VERSION, PROP_KINDS, SURFACE_KINDS } from '../../shared/mapFormat.ts';
 import type {
   Bounds,
   Building,
@@ -10,13 +10,16 @@ import type {
   Tile,
   TileInfo,
 } from '../../shared/mapFormat.ts';
-import { buildingHeight, hasSidewalk, parseLength, roadUse, roadWidth } from './attributes.ts';
+import { Terrain } from '../../shared/terrain.ts';
+import type { TerrainGrid } from '../../shared/terrain.ts';
+import { buildingHeight, hash01, hasSidewalk, parseLength, roadUse, roadWidth } from './attributes.ts';
 import {
   bufferLine,
   centroid,
   cleanRings,
   clipLine,
   clipToBounds,
+  grow,
   overlapArea,
   readOutline,
   shapeArea,
@@ -28,13 +31,19 @@ import {
   unite,
 } from './geometry.ts';
 import type { Path, Paths, Shape } from './geometry.ts';
+import { fillLots, isCommercial } from './lots.ts';
 import type { OsmElement, OverpassResponse, Tags } from './osm.ts';
-import { createProjection, elevationAt } from './projection.ts';
+import { createProjection } from './projection.ts';
 import type { LatLon, PlanePoint, Projection } from './projection.ts';
+import { pick } from './random.ts';
+import { placeProps } from './props.ts';
+import { Raster } from './raster.ts';
+import { SIDEWALK_WIDTH, findCrosswalks, findJunctions, placeSigns, round } from './streets.ts';
+import type { RoadShape } from './streets.ts';
 import { contains, createTileCells, tileFileName } from './tiles.ts';
+import { COMMON_TRADES, buildingUse, tradeOf } from './uses.ts';
 
 const MIN_BUILDING_AREA = 2;
-const SIDEWALK_WIDTH = 2.2;
 const CANOPY_THICKNESS = 0.4;
 const STREAM_WIDTH: Record<string, number> = { river: 12, canal: 6, stream: 3, drain: 1.5, ditch: 1.5 };
 /** Overlaps smaller than this come from the default street widths and are harmless. */
@@ -44,6 +53,11 @@ export interface ConvertOptions {
   origin: LatLon;
   bounds: Bounds;
   tileSize: number;
+  /** Heights relative to the origin. */
+  terrain: TerrainGrid;
+  surroundings: TerrainGrid;
+  /** Fill empty lots with buildings that are not in OpenStreetMap. */
+  fillEmptyLots: boolean;
 }
 
 export interface Report {
@@ -52,6 +66,7 @@ export interface Report {
   repaired: number;
   /** Reason to ids of the elements that were dropped. */
   discarded: Record<string, string[]>;
+  generated: number;
   outsideMap: number;
   roads: number;
   unnamedVehicleRoads: number;
@@ -68,16 +83,7 @@ interface BuildingShape {
   data: Building;
   shape: Shape;
   centre: PlanePoint;
-}
-
-interface RoadShape {
-  id: string;
-  name: string | null;
-  kind: string;
-  width: number;
-  use: 'vehicle' | 'pedestrian';
-  line: Path;
-  area: Paths;
+  tags: Tags;
 }
 
 const elementId = (el: OsmElement): string => `${el.type[0]}${el.id}`;
@@ -94,25 +100,92 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
     heightSources: { height: 0, levels: 0, default: 0 },
     repaired: 0,
     discarded: {},
+    generated: 0,
     outsideMap: 0,
     roads: 0,
     unnamedVehicleRoads: 0,
     roadsThroughBuildings: [],
   };
 
-  const buildings = readBuildings(osm.elements, projection, options.bounds, report);
+  const terrain = new Terrain(options.terrain);
+  const { bounds } = options;
+  const buildings = readBuildings(osm.elements, projection, options, terrain, report);
   const roads = readRoads(osm.elements, projection, report);
   const layers = buildLayers(osm.elements, roads, projection, report);
   findOverlaps(roads, buildings, report);
 
-  const cells = createTileCells(options.bounds, options.tileSize);
+  const around = { minX: bounds.minX - 10, minZ: bounds.minZ - 10, maxX: bounds.maxX + 10, maxZ: bounds.maxZ + 10 };
+  const rasterOf = (...groups: Paths[]): Raster => {
+    const raster = new Raster(around);
+    for (const paths of groups) raster.fill(paths);
+    return raster;
+  };
+  const open = rasterOf(layers.road, layers.sidewalk, layers.plaza);
+  const built = new Raster(around);
+  for (const b of buildings) built.fill(shapePaths([b.shape]));
+
+  if (options.fillEmptyLots) {
+    const taken = rasterOf(layers.road, layers.sidewalk, layers.plaza, layers.water, layers.green);
+    for (const b of buildings) taken.fill(unite(grow(shapePaths([b.shape]), 0.3)));
+    for (const paths of readKeepFree(osm.elements, projection)) taken.fill(paths);
+    for (const lot of fillLots(roads, taken, (p) => contains(bounds, p))) {
+      const shape = { outer: lot.ring, holes: [] };
+      const centre = centroid(shape);
+      if (!contains(bounds, centre)) continue;
+      report.generated++;
+      built.fill([lot.ring]);
+      buildings.push({
+        shape,
+        centre,
+        tags: {},
+        data: {
+          id: lot.id,
+          level: levelOf(shape, terrain),
+          base: 0,
+          height: lot.height,
+          heightSource: 'default',
+          use: lot.use,
+          ...(lot.trade ? { trade: lot.trade } : {}),
+          fronts: [],
+          generated: true,
+          ...toPolygon(shape, terrain),
+        },
+      });
+    }
+  }
+  for (const b of buildings) describeBuilding(b, roads, open, built);
+
+  const junctions = findJunctions(roads);
+  const crosswalks = findCrosswalks(junctions, terrain);
+  const spawn = findSpawn(roads, buildings, terrain);
+  const carriageway = rasterOf(layers.road);
+  const obstacles = rasterOf(layers.road);
+  for (const b of buildings) obstacles.fill(shapePaths([b.shape]));
+  const signs = placeSigns(junctions, obstacles, terrain);
+  const { props, wires } = placeProps({
+    roads,
+    junctions,
+    terrain,
+    built,
+    carriageway,
+    green: rasterOf(layers.green),
+    plaza: rasterOf(layers.plaza),
+    reserved: rasterOf(...readKeepFree(osm.elements, projection)),
+    signals: osm.elements
+      .filter((e) => e.type === 'node' && e.tags?.['highway'] === 'traffic_signals')
+      .map((e) => projection.toPlane({ lat: e.lat!, lon: e.lon! })),
+    keepFree: [spawn.car, spawn.player].map((p) => ({ x: p.position[0], z: p.position[2] })),
+    half: bounds.maxX,
+  });
+
   const tiles: Tile[] = [];
   const infos: TileInfo[] = [];
-  for (const cell of cells) {
+  for (const cell of createTileCells(bounds, options.tileSize)) {
+    const inCell = ([x, , z]: readonly number[]): boolean => contains(cell.bounds, { x: x!, z: z! });
     const own = buildings.filter((b) => contains(cell.bounds, b.centre));
     const surfaces = {} as Tile['surfaces'];
     for (const kind of SURFACE_KINDS) {
-      surfaces[kind] = clipToBounds(layers[kind], cell.bounds).map(toPolygon);
+      surfaces[kind] = clipToBounds(layers[kind], cell.bounds).map((s) => toPolygon(s, terrain));
     }
     tiles.push({
       version: MAP_FORMAT_VERSION,
@@ -120,28 +193,30 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
       row: cell.row,
       bounds: cell.bounds,
       buildings: own.map((b) => b.data),
-      roads: roads.flatMap((r) =>
-        clipLine(r.line, cell.bounds)
+      roads: roads.flatMap(({ line: whole, area: _, ...road }) =>
+        clipLine(whole, cell.bounds)
           .filter((line) => line.length >= 2)
-          .map((line): Road => ({
-            id: r.id,
-            name: r.name,
-            kind: r.kind,
-            use: r.use,
-            width: r.width,
-            line: toVec3(line),
-          })),
+          .map((line): Road => ({ ...road, line: toVec3(line, terrain) })),
       ),
       surfaces,
+      junctions: junctions
+        .filter((j) => contains(cell.bounds, j))
+        .map((j) => ({ x: j.x, z: j.z, radius: round(j.radius) })),
+      crosswalks: crosswalks.filter((c) => inCell(c.position)),
+      signs: signs.filter((s) => inCell(s.position)),
+      props: Object.fromEntries(PROP_KINDS.map((k) => [k, props[k].filter(inCell)])) as Tile['props'],
+      wires: wires.filter(([from]) => inCell(from)),
     });
-    const built = own.reduce((sum, b) => sum + shapeArea(b.shape), 0);
+    const real = own.filter((b) => !b.data.generated);
+    const area = real.reduce((sum, b) => sum + shapeArea(b.shape), 0);
     infos.push({
       file: tileFileName(cell),
       col: cell.col,
       row: cell.row,
       bounds: cell.bounds,
-      buildingCount: own.length,
-      buildingCoverage: Number((built / options.tileSize ** 2).toFixed(3)),
+      buildingCount: real.length,
+      generatedCount: own.length - real.length,
+      buildingCoverage: Number((area / options.tileSize ** 2).toFixed(3)),
     });
   }
 
@@ -152,14 +227,96 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
       version: MAP_FORMAT_VERSION,
       origin: options.origin,
       tileSize: options.tileSize,
-      bounds: options.bounds,
+      bounds,
       dataTimestamp: osm.osm3s.timestamp_osm_base,
       attribution: '© colaboradores do OpenStreetMap',
       license: 'ODbL-1.0',
-      spawn: findSpawn(roads, buildings),
+      spawn,
+      terrain: options.terrain,
+      surroundings: options.surroundings,
       tiles: infos,
     },
   };
+}
+
+/** Average ground under the outline, so that a building on a slope is half cut and half fill. */
+function levelOf(shape: Shape, terrain: Terrain): number {
+  const heights = toVec3(shape.outer, terrain).map((p) => p[1]);
+  return round(heights.reduce((sum, h) => sum + h, 0) / heights.length);
+}
+
+/** Areas that look empty on the map but are not empty lots. */
+function readKeepFree(elements: OsmElement[], projection: Projection): Paths[] {
+  const result: Paths[] = [];
+  for (const el of elements) {
+    const t = el.tags;
+    if (!t || t['building'] || el.type === 'node') continue;
+    if (t['railway'] === 'rail') {
+      const points = (el.geometry ?? []).filter((p): p is LatLon => p !== null);
+      if (points.length >= 2) result.push(bufferLine(toPath(points.map(projection.toPlane)), 9));
+    } else if (/^(parking|school|university|hospital|bus_station)$/.test(t['amenity'] ?? '') || t['landuse'] === 'railway') {
+      const outline = readOutline(el, projection);
+      if (outline) result.push(shapePaths(cleanRings(outline.outers, outline.inners, 1)));
+    }
+  }
+  return result;
+}
+
+const FRONT_REACH = 7;
+const MIN_FRONT = 2.4;
+
+/** Finds the walls that face a street and decides what the building is. */
+function describeBuilding(b: BuildingShape, roads: RoadShape[], open: Raster, built: Raster): void {
+  const ring = b.data.outer;
+  const clockwise = signedArea(ring) > 0;
+  ring.forEach((p, i) => {
+    const q = ring[(i + 1) % ring.length]!;
+    const length = Math.hypot(q[0] - p[0], q[2] - p[2]);
+    if (length < MIN_FRONT) return;
+    const sign = clockwise ? 1 : -1;
+    const nx = ((q[2] - p[2]) / length) * sign;
+    const nz = (-(q[0] - p[0]) / length) * sign;
+    const x = (p[0] + q[0]) / 2;
+    const z = (p[2] + q[2]) / 2;
+    for (let d = 0.8; d <= FRONT_REACH; d += 0.5) {
+      if (built.isTaken(x + nx * d, z + nz * d)) return;
+      if (open.isTaken(x + nx * d, z + nz * d)) {
+        b.data.fronts.push(i);
+        return;
+      }
+    }
+  });
+  if (b.data.generated) return;
+  const street = b.data.fronts.length ? closestRoad(roads, b.centre) : null;
+  b.data.use = buildingUse(b.tags, b.data.height, street !== null && (isCommercial(street) || street.kind === 'pedestrian'), hash01(`use/${b.data.id}`));
+  const trade = tradeOf(b.tags) ?? (b.data.use === 'shop' ? pick(COMMON_TRADES, hash01(`trade/${b.data.id}`)) : undefined);
+  if (trade) b.data.trade = trade;
+}
+
+function signedArea(ring: readonly (readonly number[])[]): number {
+  return ring.reduce((sum, p, i) => {
+    const q = ring[(i + 1) % ring.length]!;
+    return sum + p[0]! * q[2]! - q[0]! * p[2]!;
+  }, 0);
+}
+
+function closestRoad(roads: RoadShape[], p: PlanePoint): RoadShape | null {
+  let best = Infinity;
+  let result: RoadShape | null = null;
+  for (const r of roads) {
+    if (r.kind !== 'pedestrian' && !hasSidewalk(r.kind)) continue;
+    for (let i = 1; i < r.line.length; i++) {
+      const ax = r.line[i - 1]!.x / 100, az = r.line[i - 1]!.y / 100;
+      const dx = r.line[i]!.x / 100 - ax, dz = r.line[i]!.y / 100 - az;
+      const t = Math.min(1, Math.max(0, ((p.x - ax) * dx + (p.z - az) * dz) / (dx * dx + dz * dz)));
+      const d = Math.hypot(p.x - ax - dx * t, p.z - az - dz * t);
+      if (d < best) {
+        best = d;
+        result = r;
+      }
+    }
+  }
+  return result;
 }
 
 function discard(report: Report, reason: string, el: OsmElement): void {
@@ -169,7 +326,8 @@ function discard(report: Report, reason: string, el: OsmElement): void {
 function readBuildings(
   elements: OsmElement[],
   projection: Projection,
-  bounds: Bounds,
+  { bounds }: ConvertOptions,
+  terrain: Terrain,
   report: Report,
 ): BuildingShape[] {
   const candidates = elements.filter((el) => {
@@ -216,20 +374,22 @@ function readBuildings(
       result.push({
         shape,
         centre,
+        tags,
         data: {
           id: i === 0 ? id : `${id}-${i}`,
+          level: levelOf(shape, terrain),
           base: round(base),
           height: round(height),
           heightSource: source,
-          ...toPolygon(shape),
+          use: 'house',
+          fronts: [],
+          ...toPolygon(shape, terrain),
         },
       });
     });
   }
   return result;
 }
-
-const round = (n: number): number => Math.round(n * 100) / 100;
 
 function readRoads(elements: OsmElement[], projection: Projection, report: Report): RoadShape[] {
   const roads: RoadShape[] = [];
@@ -251,7 +411,9 @@ function readRoads(elements: OsmElement[], projection: Projection, report: Repor
     const name = tags['name'] ?? null;
     report.roads++;
     if (!name && use === 'vehicle') report.unnamedVehicleRoads++;
-    roads.push({ id: elementId(el), name, kind, use, width, line, area: bufferLine(line, width) });
+    const lanes = Math.max(1, Math.round(parseLength(tags['lanes']) ?? (width >= 6 ? 2 : 1)));
+    const oneway = tags['oneway'] === 'yes' || tags['oneway'] === '-1' || tags['junction'] === 'roundabout';
+    roads.push({ id: elementId(el), name, kind, use, width, lanes, oneway, line, area: bufferLine(line, width) });
   }
   return roads;
 }
@@ -270,7 +432,7 @@ function buildLayers(
 
   for (const el of elements) {
     const t = el.tags;
-    if (!t || t['building'] || isUnderground(t)) continue;
+    if (!t || el.type === 'node' || t['building'] || isUnderground(t)) continue;
     if (t['waterway'] && el.type === 'way') {
       const width = parseLength(t['width']) ?? STREAM_WIDTH[t['waterway']];
       const points = (el.geometry ?? []).filter((p): p is LatLon => p !== null);
@@ -332,6 +494,7 @@ function areaTarget(
   if (t['highway']) return t['area'] === 'yes' ? to.squares : null;
   // Most squares in the centre are tagged as parks, but they are mainly paved.
   if (t['place'] === 'square' || /^(praça|largo)\b/i.test(t['name'] ?? '')) return to.squares;
+  if (/^(railway|construction|brownfield|greenfield)$/.test(t['landuse'] ?? '')) return null;
   if (t['natural'] || t['landuse']) return to.vegetation;
   return t['leisure'] ? to.parks : null;
 }
@@ -369,7 +532,7 @@ function box(path: Path): { x0: number; y0: number; x1: number; y1: number } {
 }
 
 /** Car at the kerb of the closest clear street to the origin, player on the sidewalk beside it. */
-function findSpawn(roads: RoadShape[], buildings: BuildingShape[]): Manifest['spawn'] {
+function findSpawn(roads: RoadShape[], buildings: BuildingShape[], terrain: Terrain): Manifest['spawn'] {
   let best: { distance: number; spawn: Manifest['spawn'] } | null = null;
   const solid = shapePaths(buildings.map((b) => b.shape));
   for (const r of roads) {
@@ -392,7 +555,7 @@ function findSpawn(roads: RoadShape[], buildings: BuildingShape[]): Manifest['sp
       if (overlapArea(clearance, solid) > 0) continue;
       const heading = Math.round(Math.atan2(-dx, -dz) * 1000) / 1000;
       const point = (p: PlanePoint): SpawnPoint => ({
-        position: [round(p.x), elevationAt(p.x, p.z), round(p.z)],
+        position: [round(p.x), round(terrain.heightAt(p.x, p.z)), round(p.z)],
         heading,
       });
       best = { distance, spawn: { player: point(player), car: point(car) } };

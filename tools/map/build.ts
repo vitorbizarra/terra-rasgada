@@ -2,19 +2,25 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Manifest } from '../../shared/mapFormat.ts';
+import { Terrain } from '../../shared/terrain.ts';
 import {
   CACHE_FILE,
+  ELEVATION_CACHE_FILE,
   LOW_COVERAGE,
   MAP_BOUNDS,
   ORIGIN,
   ORIGIN_FEATURE_NAME,
   ORIGIN_TOLERANCE_M,
   OUTPUT_DIR,
+  SURROUNDINGS,
+  TERRAIN,
   TILES_PER_SIDE,
   TILE_SIZE,
 } from './config.ts';
 import { convert, distanceToFeature } from './convert.ts';
 import type { Report } from './convert.ts';
+import { lower, smooth } from './elevation.ts';
+import type { ElevationCache } from './elevation.ts';
 import { validateResponse } from './osm.ts';
 import { tileFileName } from './tiles.ts';
 
@@ -23,6 +29,9 @@ function printReport(report: Report, manifest: Manifest, bytes: number): void {
   console.log(`\nDados do OSM de ${manifest.dataTimestamp}`);
   console.log(`Prédios: ${report.buildings} (fora do mapa: ${report.outsideMap}, corrigidos: ${report.repaired})`);
   console.log(`  altura: ${h.height} por height, ${h.levels} por andares, ${h.default} estimada`);
+  console.log(`Prédios gerados para preencher lotes vazios: ${report.generated}`);
+  const heights = manifest.terrain.heights;
+  console.log(`Relevo: ${(Math.max(...heights) - Math.min(...heights)).toFixed(0)} m entre o ponto mais baixo e o mais alto`);
   console.log(`Ruas: ${report.roads} trechos, ${report.unnamedVehicleRoads} de veículos sem nome`);
 
   const discarded = Object.entries(report.discarded);
@@ -33,7 +42,7 @@ function printReport(report: Report, manifest: Manifest, bytes: number): void {
   console.log(`Prédios sobre a pista: ${overlaps.length}`);
   for (const o of overlaps.slice(0, 10)) console.log(`  ${o.road} x ${o.building}: ${o.area} m²`);
 
-  console.log('\nÁrea construída por bloco (norte em cima; * = podem faltar prédios no OSM):');
+  console.log('\nÁrea construída no OSM por bloco (norte em cima; * = podem faltar prédios no OSM):');
   for (let row = 0; row < TILES_PER_SIDE; row++) {
     const line = manifest.tiles
       .filter((t) => t.row === row)
@@ -49,7 +58,7 @@ function printReport(report: Report, manifest: Manifest, bytes: number): void {
 }
 
 async function main(): Promise<void> {
-  if (!existsSync(CACHE_FILE)) throw new Error('Cache não encontrado. Rode "npm run map:fetch" primeiro.');
+  if (!existsSync(CACHE_FILE) || !existsSync(ELEVATION_CACHE_FILE)) throw new Error('Cache não encontrado. Rode "npm run map:fetch" primeiro.');
   const osm = validateResponse(JSON.parse(await readFile(CACHE_FILE, 'utf8')));
 
   const offset = distanceToFeature(osm, ORIGIN_FEATURE_NAME, ORIGIN);
@@ -59,7 +68,14 @@ async function main(): Promise<void> {
   }
   console.log(`Origem confirmada: a ${offset.toFixed(1)} m do centro de "${ORIGIN_FEATURE_NAME}"`);
 
+  const elevation = JSON.parse(await readFile(ELEVATION_CACHE_FILE, 'utf8')) as ElevationCache;
+  const ground = smooth(elevation.terrain, TERRAIN.smoothing);
+  const zero = new Terrain(ground).heightAt(0, 0);
+
   const { tiles, manifest, report } = convert(osm, {
+    terrain: lower(ground, zero),
+    surroundings: lower(smooth(elevation.surroundings, SURROUNDINGS.step), zero),
+    fillEmptyLots: !process.argv.includes('--only-osm'),
     origin: ORIGIN,
     bounds: MAP_BOUNDS,
     tileSize: TILE_SIZE,
