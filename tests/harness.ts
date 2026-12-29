@@ -10,7 +10,7 @@ import { placeTrees } from '../src/world/trees.ts';
 
 const read = <T>(file: string): T => JSON.parse(readFileSync(new URL(`../public/map/${file}`, import.meta.url), 'utf8')) as T;
 export const manifest = read<Manifest>('manifest.json');
-const tiles = readdirSync(new URL('../public/map/', import.meta.url)).filter((f) => f.startsWith('tile_')).map((f) => read<Tile>(f));
+export const tiles = readdirSync(new URL('../public/map/', import.meta.url)).filter((f) => f.startsWith('tile_')).map((f) => read<Tile>(f));
 const buildings: Building[] = tiles.flatMap((t) => t.buildings).filter((b) => b.base === 0);
 
 export const roads = new RoadIndex();
