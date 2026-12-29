@@ -74,7 +74,7 @@ export type PropPlacement = [x: number, y: number, z: number, heading: number, s
 export const LANDMARK_KINDS = [
   'churchFront', 'monasteryFront', 'oldHouseFront', 'yellowHouseFront', 'founderStatue', 'bust', 'flagpoles', 'planter',
   'obelisk', 'forumFront', 'cathedralFront', 'pergola', 'kiosk', 'marketFront', 'clockColumn', 'libraryFront', 'palaceCorner', 'stationFront',
-  'cornerBar', 'muralWall', 'flowerKiosk', 'barTables', 'billiardGarage',
+  'cornerBar', 'muralWall', 'flowerKiosk', 'barTables', 'umbrellaTable', 'graffitiWall', 'billiardGarage',
 ] as const;
 export type LandmarkKind = (typeof LANDMARK_KINDS)[number];
 

@@ -1,4 +1,4 @@
-import { SUNK, arch, beam, box, ellipse, plate, rect, round, sheet, triangle, windowPane } from './parts.ts';
+import { SUNK, arch, beam, box, ellipse, plate, rect, round, sheet, triangle, turned, windowPane } from './parts.ts';
 import type { LandmarkModel, P2, Part, Prism } from './parts.ts';
 
 const RED = 0xd3232a;
@@ -29,25 +29,65 @@ function widen(ring: P2[], by: number): P2[] {
   });
 }
 
-/** Red plastic table with four chairs. */
-function tableSet(x: number, z: number, y = 0): Part[] {
+/** Plastic table with four chairs. */
+function tableSet(x: number, z: number, y = 0, chair = RED): Part[] {
+  const legs = chair === RED ? DARK_RED : BLACK;
   const parts: Part[] = [
     box(x, z, y + 0.68, y + 0.73, 0.78, 0.78, RED, { under: true }),
     box(x, z, y, y + 0.68, 0.5, 0.5, DARK_RED, { top: [1.3, 1.3], solid: 'post' }),
+    ...drinks(x, z, y + 0.73),
   ];
   for (const [dx, dz] of [[0, 1], [1, 0], [0, -1], [-1, 0]] as const) {
     const cx = x + dx * 0.72;
     const cz = z + dz * 0.72;
     parts.push(
-      box(cx, cz, y, y + 0.42, 0.36, 0.36, DARK_RED, { solid: 'post' }),
-      box(cx, cz, y + 0.42, y + 0.46, 0.44, 0.44, RED),
-      box(cx + dx * 0.2, cz + dz * 0.2, y + 0.46, y + 0.88, dx ? 0.05 : 0.42, dz ? 0.05 : 0.42, RED),
+      box(cx, cz, y, y + 0.42, 0.36, 0.36, legs, { solid: 'post' }),
+      box(cx, cz, y + 0.42, y + 0.46, 0.44, 0.44, chair),
+      box(cx + dx * 0.2, cz + dz * 0.2, y + 0.46, y + 0.88, dx ? 0.05 : 0.42, dz ? 0.05 : 0.42, chair),
     );
   }
   return parts;
 }
 
-export const barTables = (): LandmarkModel => ({ parts: tableSet(0, 0) });
+/** Bottle in a cooler sleeve and two cups. */
+const drinks = (x: number, z: number, y: number): Part[] => [
+  round(x + 0.1, z - 0.08, y, y + 0.2, 0.07, 0.07, 0xe8e2d8, 7),
+  round(x + 0.1, z - 0.08, y + 0.2, y + 0.36, 0.035, 0.018, 0x4a2a16, 6),
+  round(x - 0.16, z + 0.1, y, y + 0.12, 0.035, 0.045, 0xf07a2a, 6),
+  round(x + 0.05, z + 0.2, y, y + 0.12, 0.035, 0.045, 0xf07a2a, 6),
+];
+
+/** Folding table of varnished wood with two folding chairs. */
+function woodenSet(x: number, z: number, y: number): Part[] {
+  const varnish = 0xc06a2c;
+  const cross = (cx: number, cz: number, w: number, h: number, d: number): Part[] => [-d, d].flatMap((o) => [
+    beam([cx - w, y], [cx + w, y + h], 0.05, cz + o - 0.02, cz + o + 0.02, WOOD),
+    beam([cx - w, y + h], [cx + w, y], 0.05, cz + o - 0.02, cz + o + 0.02, WOOD),
+  ]);
+  return [
+    box(x, z, y + 0.7, y + 0.74, 1.25, 0.75, varnish, { under: true }),
+    box(x, z, y + 0.1, y + 0.7, 0.9, 0.5, WOOD, { solid: 'post', top: [0.02, 0.02] }),
+    ...cross(x, z, 0.5, 0.7, 0.3),
+    ...drinks(x, z, y + 0.74),
+    ...[-1, 1].flatMap((side) => [
+      box(x + side * 0.95, z, y + 0.42, y + 0.46, 0.4, 0.42, varnish, { under: true, solid: 'post' }),
+      ...cross(x + side * 0.95, z, 0.18, 0.42, 0.18),
+      box(x + side * 1.14, z, y + 0.46, y + 0.88, 0.04, 0.42, varnish),
+    ]),
+  ];
+}
+
+export const barTables = (): LandmarkModel => ({ parts: tableSet(0, 0, 0, BLACK) });
+
+/** Table under a red parasol. */
+export const umbrellaTable = (): LandmarkModel => ({
+  parts: [
+    ...tableSet(0, 0),
+    round(0, 0, 0.73, 2.75, 0.03, 0.03, 0xd8d8d4, 6),
+    round(0, 0, 2.25, 2.72, 1.5, 0.08, 0xd8434a, 8, { under: true }),
+    round(0, 0, 2.1, 2.25, 1.5, 1.5, 0xb8323a, 8, { under: true }),
+  ],
+});
 
 function plant(x: number, z: number, y: number, r: number): Part[] {
   return Array.from({ length: 7 }, (_, i) => {
@@ -69,16 +109,19 @@ const pot = (x: number, z: number, size = 1): Part[] => [
  */
 export function cornerBar(): LandmarkModel {
   const room: P2[] = [[-4.25, 0], [6.25, 0], [7.77, -7.34], [-4.73, -7.34], [-5.84, -1.96], [-5.55, -0.55]];
+  /** Bands go around the two streets and stop at the painted wall, on the right. */
+  const slant = (7.77 - 6.25) / 7.34;
+  const band = (by: number): P2[] => widen(room, by).map((p, i): P2 => (i === 1 || i === 2 ? [6.27 - p[1] * slant, p[1]] : p));
   const floor = 0.22;
   const shutters = { frame: 0xb8b2a2, pane: 0x3a4043, grid: [1, 5] as P2, border: 0.16 };
   const parts: Part[] = [
     block(widen(room, 0.05), SUNK, floor, 0xcdbf9f, { solid: 'wall' }),
     // Red band over the openings. Its underside is the ceiling.
-    block(widen(room, 0.18), 2.85, 3.95, RED, { solid: 'wall', under: true }),
-    block(widen(room, 0.75), 3.95, 4.15, DARK_GREY, { under: true }),
+    block(band(0.18), 2.85, 3.95, RED, { solid: 'wall', under: true }),
+    block(band(0.75), 3.95, 4.15, DARK_GREY, { under: true }),
     block(room, 4.15, 10.5, GREY, { solid: 'wall' }),
-    block(widen(room, 0.3), 7.2, 7.4, DARK_GREY, { under: true }),
-    block(widen(room, 0.35), 10.5, 10.8, DARK_GREY, { under: true }),
+    block(band(0.3), 7.2, 7.4, DARK_GREY, { under: true }),
+    block(band(0.35), 10.5, 10.8, DARK_GREY, { under: true }),
     ...[-2.2, 1.4, 4.6].flatMap((x) => [...windowPane(x, 4.9, 6.4, 1.7, 0, shutters), ...windowPane(x, 8, 9.5, 1.7, 0, shutters)]),
     // Pillars, with the corner open on both sides.
     ...([[-5.35, -2.1, 0.55], [-3.9, -0.3, 0.6], [0.1, -0.3, 0.6], [3.2, -0.3, 0.55], [5.95, -0.3, 0.55]] as const)
@@ -136,7 +179,50 @@ export function muralWall(): LandmarkModel {
       // Graffiti, only shapes.
       ...([[-4.6, 1.4, 0x5fa3c4], [-2.9, 1.2, 0xf1ece0], [1.4, 1.5, 0x6b4a86], [3.1, 1.3, 0x5fa3c4], [7.6, 1.4, 0xf1ece0]] as const)
         .map(([x, y, c]) => blob(x, y, 0.65, 0.4, c)),
-      box(-3.8, 0.12, 0, 3.4, 0.12, 0.12, 0xe6e2d8),
+      // Barred window under a small metal awning, and two pipes. The street is on the left.
+      ...windowPane(-6.6, 2.3, 3.7, 0.9, 0.07, { frame: 0x6a5a52, pane: BLACK, grid: [4, 1], border: 0.08 }),
+      sheet([[-7.9, 4.5, 0.07], [-5.3, 4.5, 0.07], [-5.3, 3.85, 1.1], [-7.9, 3.85, 1.1]], 0x8c8780),
+      ...[-7.8, -5.4].map((x) => box(x, 0.55, 3.8, 3.86, 0.05, 1, DARK_GREY)),
+      box(-5, 0.14, 0, 4.4, 0.14, 0.14, 0xe6e2d8),
+      box(-2.4, 0.14, 0, 3.2, 0.14, 0.14, 0xe6e2d8),
+      plate(rect(-8.6, 1.7, 2.5, 0.6), 0.06, 0.1, 0xe6d8cc),
+    ],
+  };
+}
+
+/** Wall behind the garden, painted all over. The bar is on its left. */
+export function graffitiWall(): LandmarkModel {
+  const pink = 0xe0489a;
+  const ink = 0x2a2c30;
+  /** Tag in one jagged line. It spells nothing. */
+  const tag = (x: number, y: number, count: number, size: number, color: number): Part[] => {
+    const heights = [0, 1, 0.35, 1.15, -0.1, 0.8, 0.45, 1, 0.1, 0.65, 0.2, 1.2];
+    const at = (i: number): P2 => [x + i * size * 0.34, y + size * heights[(i + count) % heights.length]!];
+    const line = Array.from({ length: count }, (_, i) => beam(at(i), at(i + 1), size * 0.1, 0.16, 0.18, color));
+    return [...line, beam([x - 0.1, y - size * 0.25], [x + count * size * 0.34, y - size * 0.1], size * 0.08, 0.16, 0.18, color)];
+  };
+  const swell = (x: number, y: number, rx: number, ry: number, color: number): Part[] => [
+    plate(ellipse(x, y, rx + 0.07, ry + 0.07, 9), 0.15, 0.165, ink),
+    plate(ellipse(x, y, rx, ry, 9), 0.165, 0.18, color),
+  ];
+  return {
+    parts: [
+      box(-7.5, 0, SUNK, 7.2, 7, 0.3, 0xdccdc4, { solid: 'wall' }),
+      box(0, 0, SUNK, 5, 8, 0.3, 0xe2ddd4, { solid: 'wall' }),
+      box(7.5, 0, SUNK, 3.4, 7, 0.3, 0xdedad0, { solid: 'wall' }),
+      box(-7.5, 0, 7.2, 7.35, 7.1, 0.45, 0xa89a90), box(0, 0, 5, 5.15, 8.1, 0.45, 0xa89a90),
+      plate(rect(-7.5, SUNK, 3, 6.9), 0.15, 0.16, 0xc9665c),
+      plate(ellipse(-5.6, 5.8, 1.1, 0.5, 7), 0.15, 0.16, 0xc4b0a6),
+      ...tag(-10.3, 1.5, 14, 0.75, 0xf1ece0), ...tag(-6.2, 1.2, 8, 0.6, 0x3a5a8a),
+      ...tag(-3.6, 2.6, 13, 0.65, ink), ...tag(-3.5, 1.2, 9, 0.6, 0x3a5a8a), ...tag(1.4, 2.5, 10, 0.6, ink), ...tag(5, 2.4, 16, 0.55, 0x3a6a4a),
+      // Pink heart with a grin.
+      plate(ellipse(-0.45, 1.75, 0.52, 0.5, 10), 0.15, 0.17, pink), plate(ellipse(0.45, 1.75, 0.52, 0.5, 10), 0.15, 0.17, pink),
+      plate([[0, 0.55], [0.93, 1.6], [0, 1.95], [-0.93, 1.6]], 0.15, 0.17, pink),
+      plate(rect(0, 1.25, 1.5, 0.9), 0.17, 0.18, 0x7a2458),
+      ...series(5, -0.34, 0.34).map((x) => plate(rect(x, 1.29, 1.46, 0.12), 0.18, 0.185, 0xf1ece0)),
+      ...[-0.36, 0.36].map((x) => plate(ellipse(x, 1.8, 0.1, 0.13, 7), 0.17, 0.18, ink)),
+      ...swell(2.4, 1.2, 0.6, 0.65, 0xf1ece0), ...swell(3.4, 1.25, 0.55, 0.7, 0xf0c52e), ...swell(4.4, 1.2, 0.6, 0.65, 0xf1ece0),
+      ...swell(6.6, 1.3, 0.7, 0.6, 0x6fae7a), ...swell(7.8, 1.25, 0.6, 0.65, 0x5fa3c4), ...swell(8.9, 1.3, 0.6, 0.6, pink),
     ],
   };
 }
@@ -168,65 +254,133 @@ export function flowerKiosk(): LandmarkModel {
   };
 }
 
-function poolTable(x: number, z: number): Part[] {
+interface PoolColors {
+  body: number;
+  rim: number;
+}
+
+/** Pool table along the walls, on a floor at `y`. */
+function poolTable(x: number, z: number, y: number, { body, rim }: PoolColors): Part[] {
   const balls = [0xf1ece0, RED, YELLOW, 0x2c5c9c, 0x1e2022, 0xe8762c];
-  return [
-    ...[-1, 1].flatMap((sx) => [-1, 1].map((sz) => box(x + sx * 0.95, z + sz * 0.45, 0, 0.62, 0.16, 0.16, 0x4d2a18))),
-    box(x, z, 0, 0.62, 2.1, 1.05, 0x4d2a18, { top: [1.1, 1.15], solid: 'wall' }),
-    box(x, z, 0.62, 0.84, 2.5, 1.4, WOOD, { under: true, solid: 'wall' }),
-    box(x, z, 0.84, 0.85, 2.2, 1.1, FELT),
-    ...[-1.08, 0, 1.08].flatMap((dx) => [-0.53, 0.53].map((dz) => round(x + dx, z + dz, 0.85, 0.86, 0.075, 0.075, BLACK, 7))),
-    ...balls.map((c, i) => round(x - 0.7 + ((i * 7) % 5) * 0.32, z - 0.3 + ((i * 3) % 4) * 0.19, 0.85, 0.91, 0.035, 0.025, c, 6)),
-    // Cue on the table and the lamp above it.
-    beam([x - 0.5, 0.87], [x + 0.8, 0.87], 0.025, z + 0.2, z + 0.225, CREAM),
-    box(x, z, 2.05, 2.25, 1.5, 0.5, 0x2a5a3c, { top: [0.85, 0.5], under: true }),
-    box(x, z, 2.03, 2.05, 1.35, 0.4, 0xfff0c0, { under: true }),
-    ...[-0.5, 0.5].map((d) => box(x + d, z, 2.25, 3, 0.02, 0.02, BLACK)),
-  ];
+  return turned([
+    ...[-1, 1].flatMap((sx) => [-1, 1].map((sz) => box(x + sx * 1, z + sz * 0.48, y, y + 0.6, 0.22, 0.22, body, { solid: 'post' }))),
+    box(x, z, y + 0.42, y + 0.62, 2.2, 1.15, body, { under: true }),
+    box(x, z, y + 0.62, y + 0.82, 2.5, 1.4, rim, { under: true, solid: 'post' }),
+    box(x, z, y + 0.82, y + 0.83, 2.2, 1.1, FELT),
+    ...[-1.08, 0, 1.08].flatMap((dx) => [-0.53, 0.53].map((dz) => round(x + dx, z + dz, y + 0.83, y + 0.84, 0.075, 0.075, BLACK, 7))),
+    ...balls.map((c, i) => round(x - 0.7 + ((i * 7) % 5) * 0.32, z - 0.3 + ((i * 3) % 4) * 0.19, y + 0.83, y + 0.89, 0.035, 0.025, c, 6)),
+    beam([x - 0.5, y + 0.85], [x + 0.8, y + 0.85], 0.025, z + 0.2, z + 0.225, CREAM),
+  ], x, z, Math.PI / 2);
 }
 
 /**
- * Garage of the bar: a walled yard behind a barred gate, with tables in front
- * and the pool tables under a metal roof at the back. The origin is on the gate.
+ * Garage of the bar: a long yard of cracked concrete, open to the sky, with low
+ * metal roofs along both walls. The gate is at the origin and the lot goes back
+ * from there. The garden of the flower stand is on the left.
  */
 export function billiardGarage(): LandmarkModel {
-  const half = 5.7;
-  const depth = 17;
-  const shed = -8;
-  const concrete = 0xa9a49a;
-  const wall = 0xb3aa9c;
+  const half = 7.2;
+  const depth = 30;
   const floor = 0.1;
-  const bars = (x: number, z: number, width: number, along: boolean): Part[] => [
-    box(x, z, 0.1, 2.5, along ? width : 0.05, along ? 0.05 : width, BLACK, { solid: 'wall', top: [1, 1] }),
+  const outside = 0xb3aa9c;
+  const white = 0xe6e9e6;
+  /** Bluish, because the light from below is warm. */
+  const metal = 0x93a6b4;
+  const steel = 0xb4b8ba;
+  /** Both roofs run from here to the back wall. */
+  const start = -3;
+  const length = depth + start;
+  const left = -3.4;
+  const right = 1.7;
+
+  /** Corrugated roof that goes up from a to b, seen from the front. */
+  const roof = (a: P2, b: P2): Part[] => [
+    { ...beam(a, b, 0.06, -depth, start, metal), solid: 'wall' },
+    ...series(Math.round(length / 0.9), -depth + 0.3, start - 0.18).map((z) => beam([a[0], a[1] + 0.06], [b[0], b[1] + 0.06], 0.04, z - 0.18, z + 0.18, 0x9aa0a3)),
+  ];
+  /** Posts along the yard, with braces to the beam they hold. */
+  const posts = (x: number, top: number, count: number): Part[] => series(count, start - 0.2, -depth + 1).flatMap((z, i) => [
+    box(x, z, SUNK, top, 0.14, 0.14, i % 2 ? steel : DARK_GREY, { solid: 'post' }),
+    ...turned([beam([x, top - 0.7], [x + 0.6, top - 0.05], 0.06, z - 0.03, z + 0.03, steel)], x, z, Math.PI / 2),
+  ]);
+  const bays = 27;
+  /** Lattice girder under the edge of the roof on the left. */
+  const girder = turned([
+    beam([left, 2.28], [left + length, 2.28], 0.05, start - 0.03, start + 0.03, DARK_GREY),
+    beam([left, 2.54], [left + length, 2.54], 0.05, start - 0.03, start + 0.03, DARK_GREY),
+    ...Array.from({ length: bays }, (_, i) => {
+      const x = left + (i * length) / bays;
+      return beam([x, i % 2 ? 2.54 : 2.32], [x + length / bays, i % 2 ? 2.32 : 2.54], 0.03, start - 0.02, start + 0.02, DARK_GREY);
+    }),
+  ], left, start, Math.PI / 2);
+  /** Rack for the cues: a narrow wooden frame on the wall. */
+  const rack = (z: number): Part[] => [
+    ...[-0.2, 0.2].map((d) => box(-half + 0.2, z + d, 0.95, 2.35, 0.08, 0.05, 0xb98a4e)),
+    box(-half + 0.2, z, 2.3, 2.36, 0.1, 0.45, 0xb98a4e),
+    box(-half + 0.2, z, 0.9, 1.15, 0.12, 0.45, DARK_GREY),
+    ...[-0.08, 0.06].map((d) => box(-half + 0.2, z + d, 1.1, 2.3, 0.03, 0.03, CREAM)),
+  ];
+  const tube = (x: number, y: number, z: number): Part => box(x, z, y, y + 0.06, 0.12, 1.2, 0xf6fbff, { under: true });
+  const weeds = (x: number, z: number, r: number): Part[] => [
+    round(x, z, floor, floor + 0.015, r, r * 0.8, 0x6f8a4a, 7),
+    ...plant(x + 0.1, z, floor, 0.28),
+  ];
+  const crack = (x: number, z: number, l: number, angle: number): Part[] =>
+    turned([box(x, z, floor, floor + 0.006, l, 0.05, 0x6e6b66)], x, z, angle);
+  const barrel = (x: number, z: number): Part[] => [
+    round(x, z, SUNK, floor + 0.88, 0.3, 0.3, 0x2456a0, 10, { solid: 'post' }),
+    round(x, z, floor + 0.28, floor + 0.33, 0.32, 0.32, 0x1c4684, 10), round(x, z, floor + 0.6, floor + 0.65, 0.32, 0.32, 0x1c4684, 10),
   ];
   return {
     parts: [
       // The lot slopes down to the back, so the floor is solid.
-      box(0, -depth / 2, SUNK, floor, 2 * half, depth, concrete, { solid: 'wall' }),
+      box(0, -depth / 2, SUNK, floor, 2 * half, depth, 0x9b978f, { solid: 'wall' }),
       // Front: dark walls on both sides of the open gate.
-      box(-4.45, 0, SUNK, 2.5, 2.5, 0.25, DARK_GREY, { solid: 'wall' }),
-      box(4.2, 0, SUNK, 2.8, 3, 0.25, DARK_GREY, { solid: 'wall' }),
-      plate(arch(4.7, 0, 2.3, 1.1), 0.125, 0.14, BLACK),
+      box(-5.18, 0, SUNK, 2.5, 4.05, 0.25, DARK_GREY, { solid: 'wall' }),
+      box(4.93, 0, SUNK, 3, 4.55, 0.25, DARK_GREY, { solid: 'wall' }),
+      plate(arch(5.9, 0, 2.3, 1.1), 0.125, 0.14, BLACK),
       ...[-3.15, 2.65].map((x) => box(x, 0, SUNK, 2.8, 0.16, 0.16, BLACK, { solid: 'post' })),
       box(-0.25, 0, 2.7, 2.8, 5.9, 0.1, BLACK, { under: true }),
-      ...bars(-3.15, -1.45, 2.7, false), ...bars(2.65, -1.45, 2.7, false),
-      ...[-half, half].map((x) => box(x, -depth / 2, SUNK, 2.6, 0.22, depth, wall, { solid: 'wall' })),
-      box(0, -depth, SUNK, 3.4, 2 * half, 0.22, wall, { solid: 'wall' }),
-      // Roof at the back.
-      ...[-half + 0.35, 0, half - 0.35].map((x) => round(x, shed, SUNK, 3.05, 0.08, 0.08, DARK_GREY, 6, { solid: 'post' })),
-      box(0, (shed - depth) / 2, 3.05, 3.2, 2 * half + 0.3, depth + shed + 0.8, 0x9aa0a3, { under: true, solid: 'wall' }),
-      ...series(12, -half, half).map((x) => box(x, (shed - depth) / 2, 3.2, 3.26, 0.12, depth + shed + 0.8, 0x868c90)),
-      ...poolTable(-2.7, -11), ...poolTable(2.6, -11), ...poolTable(-2.7, -14.4),
-      ...tableSet(2.8, -14.6, floor), ...tableSet(-3.4, -5.2, floor), ...tableSet(0, -6.3, floor), ...tableSet(3.6, -4.8, floor),
-      // Rack with cues and a drinks poster on the back wall.
-      box(0, -16.8, 0.9, 1.05, 1.6, 0.12, WOOD), box(0, -16.8, 1.9, 2.05, 1.6, 0.12, WOOD),
-      ...series(6, -0.65, 0.65).map((x) => box(x, -16.74, 0.6, 2.2, 0.035, 0.035, CREAM)),
-      // Strings of lamps over the yard.
-      ...[-3.6, -6.4].flatMap((z) => [
-        box(0, z, 2.62, 2.64, 2 * half, 0.02, BLACK, { under: true }),
-        ...series(9, -5, 5).map((x) => round(x, z, 2.48, 2.62, 0.06, 0.03, 0xffe08a, 5, { under: true })),
+      ...[-3.15, 2.65].flatMap((x) => [
+        ...[0.2, 1.3, 2.4].map((y) => box(x, -1.45, y, y + 0.06, 0.06, 2.7, BLACK, { under: true })),
+        ...series(10, -0.15, -2.75).map((z) => box(x, z, 0.2, 2.45, 0.04, 0.04, BLACK)),
+        box(x, -1.45, 0.2, 2.4, 0.04, 2.7, BLACK, { solid: 'post', top: [0.01, 1] }),
       ]),
+      // Walls, painted white inside.
+      ...[-1, 1].flatMap((side) => {
+        const top = side < 0 ? 2.98 : 3.4;
+        return [
+          box(side * half, -depth / 2, SUNK, top, 0.22, depth, outside, { solid: 'wall' }),
+          box(side * (half - 0.13), -depth / 2, floor, top - 0.05, 0.05, depth - 0.3, white),
+        ];
+      }),
+      box(0, -depth, SUNK, 3.3, 2 * half, 0.22, outside, { solid: 'wall' }),
+      box(0, -depth + 0.13, floor, 3.2, 2 * half - 0.3, 0.05, white),
+      // Bare bricks where the paint is gone.
+      ...([[-6, 0.5, 2.4], [-15, 0.45, 3.2], [-24, 0.6, 2]] as const).map(([z, y, l]) => box(-half + 0.17, z, floor, floor + y, 0.03, l, 0xc9c6bf)),
+      ...roof([-half - 0.1, 2.98], [left + 0.3, 2.62]),
+      ...posts(left, 2.6, 8),
+      ...girder,
+      ...roof([right - 0.35, 2.72], [half + 0.1, 3.4]),
+      ...posts(right, 2.66, 7),
+      box(right, start - length / 2, 2.52, 2.7, 0.14, length, steel, { under: true }),
+      ...series(5, start - 1, -depth + 1).map((z) => beam([right, 2.62], [half, 3.28], 0.08, z - 0.05, z + 0.05, steel)),
+      ...[-5, -11, -17, -23, -28].flatMap((z) => [tube(-5.2, 2.62, z), tube(4.4, 2.88, z)]),
+      // Pool tables, each from a different set.
+      ...poolTable(-5.3, -7.2, floor, { body: BLACK, rim: 0x2c2e30 }),
+      ...poolTable(-5.3, -13.6, floor, { body: 0xa82848, rim: 0xc43a5c }),
+      ...poolTable(-5.3, -20, floor, { body: 0xd9d9d4, rim: 0xeceae4 }),
+      ...poolTable(-5.3, -26.6, floor, { body: WOOD, rim: 0x9a6236 }),
+      ...poolTable(4.7, -9, floor, { body: 0xd9d9d4, rim: 0xe6dcc6 }),
+      ...[-7.2, -13.6, -20, -26.6].flatMap(rack),
+      ...woodenSet(-5.4, -10.4, floor), ...woodenSet(4.6, -12.6, floor), ...woodenSet(4.6, -21.4, floor),
+      ...tableSet(-5, -4.6, floor), ...tableSet(-5, -16.8, floor, BLACK), ...tableSet(-5.2, -23.2, floor),
+      ...tableSet(4.4, -5.4, floor), ...tableSet(4.2, -16.6, floor, BLACK), ...tableSet(4.4, -25.4, floor),
+      // Barrels and a closed parasol by the street.
+      ...barrel(-6.5, -1), ...barrel(-5.6, -1.1), ...barrel(-4.4, -0.9),
+      round(-6.4, -2.4, floor, 2.3, 0.03, 0.03, steel, 6), round(-6.4, -2.4, 0.9, 2.2, 0.2, 0.04, 0xe2532f, 7, { under: true, solid: 'post' }),
+      ...weeds(0.4, -8.4, 0.7), ...weeds(-2.2, -14.6, 0.55), ...weeds(0.7, -19.5, 0.8), ...weeds(-2, -25.5, 0.6),
+      ...crack(-0.8, -5.6, 4, 0.5), ...crack(-0.4, -11.6, 4.4, -0.35), ...crack(-1, -17.3, 3.8, 0.8), ...crack(-0.6, -23, 4.2, -0.2),
     ],
-    texts: [{ text: 'SINUCA', x: -4.45, y: 1.75, z: 0.14, width: 1.7, height: 0.45, background: '#d3232a', ink: '#ffffff' }],
   };
 }

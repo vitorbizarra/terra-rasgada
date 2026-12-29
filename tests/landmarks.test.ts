@@ -100,12 +100,20 @@ describe('on foot', () => {
     expect(left).toBeLessThan(0.8);
   });
 
-  it('walks through the gate to the pool tables', async () => {
+  it('walks through the gate to the back of the garage', async () => {
     const garage = find('billiardGarage');
-    const { left, up } = await walk(garage, [-1.4, 1.5], [-0.5, -16.5], 8);
+    const { left, up } = await walk(garage, [-0.9, 1.5], [-0.9, -29.5], 11);
     expect(left).toBeLessThan(0.8);
     // Feet on the concrete, although the ground below it slopes down.
     expect(up).toBeGreaterThan(0.95);
+  });
+
+  it('walks from the yard to the tables under the roof', async () => {
+    const garage = find('billiardGarage');
+    const { left, up } = await walk(garage, [-1, -18.4], [-6.7, -18.4], 4);
+    expect(left).toBeLessThan(0.8);
+    // On the floor, not on the roof or on a table.
+    expect(up).toBeLessThan(1.2);
   });
 
   it('stops at the walls of the garage', async () => {

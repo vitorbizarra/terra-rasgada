@@ -134,8 +134,11 @@ const barSide = (along: number, back: number): XZ => {
 };
 const BAR = { front: 12.5, room: 7.5, depth: 21 };
 const barHeading = headingTo([0, 0], [-alongSquare[1], alongSquare[0]]);
-const barTables: XZ[] = [[15.6, 1.6], [18.4, 1], [16.6, 4.6], [19.2, 5.4], [28.6, 1.6], [29.4, 5], [32.4, 2.8]];
-const barGarden: Ring = [lot(BAR.front, -0.2), lot(41.2, -0.2), lot(41.2, 21), barSide(BAR.front, BAR.depth)];
+const barTables: XZ[] = [[14.9, 1.6], [15.4, 4.2], [28.6, 1.6], [33.8, 4.6]];
+const umbrellaTables: XZ[] = [[18.3, 1.6], [19.2, 5.4], [30.6, 4.6], [34.4, 1.4]];
+/** Garage: from the garden to the register office, and back into the block. */
+const GARAGE = { from: 38.8, to: 53.2, depth: 30 };
+const barGarden: Ring = [lot(BAR.front, -0.2), lot(GARAGE.from, -0.2), lot(GARAGE.from, 21), barSide(BAR.front, BAR.depth)];
 
 export const PLACES: Places = {
   buildings: {
@@ -212,10 +215,10 @@ export const PLACES: Places = {
     strip([-321, 336.7], [-295, 318.6], 6),
     // Pavement around the flower stand, the floor of the bar and the yard of the garage.
     // They reach under the sidewalk, which wins, so that no earth shows in between.
-    [lot(BAR.front, -1.6), lot(41.2, -1.6), lot(41.2, 7), barSide(BAR.front, 8)],
+    [lot(BAR.front, -1.6), lot(GARAGE.from, -1.6), lot(GARAGE.from, 7), barSide(BAR.front, 8)],
     strip(lot(26.5, 6), lot(33, 19), 2.4),
     [lot(-1.4, -1.6), lot(BAR.front, -1.6), barSide(BAR.front, BAR.room), barSide(-1.4, BAR.room)],
-    [lot(41.2, -1.6), lot(53.2, -1.6), lot(53.2, 17.5), lot(41.2, 17.5)],
+    [lot(GARAGE.from, -1.6), lot(GARAGE.to, -1.6), lot(GARAGE.to, GARAGE.depth), lot(GARAGE.from, GARAGE.depth)],
     // Small triangle beside the market.
     [[-212, -216], [-194, -222], [-180, -224], [-170, -214], [-160, -205], [-201, -199]],
     // Approaches of the cathedral.
@@ -245,7 +248,8 @@ export const PLACES: Places = {
 
   designed: [
     barGarden,
-    [lot(0, -0.2), lot(53.2, -0.2), lot(53.2, 17.5), lot(0, 17.5)],
+    [lot(0, -0.2), lot(GARAGE.from, -0.2), lot(GARAGE.from, 17.5), lot(0, 17.5)],
+    [lot(GARAGE.from - 1, -0.2), lot(GARAGE.to + 1, -0.2), lot(GARAGE.to + 1, GARAGE.depth + 1), lot(GARAGE.from - 1, GARAGE.depth + 1)],
     bentoSquare,
     ...bentoPaths,
     strip([-337, 291], [-311, 325], 7),
@@ -262,7 +266,9 @@ export const PLACES: Places = {
     onWall('muralWall', barSide(BAR.front, 0), barSide(BAR.front, BAR.depth), lot(6, 6)),
     landmark('flowerKiosk', lot(23.8, 4.8), barHeading),
     ...barTables.map(([s, d], i) => landmark('barTables', lot(s, d), barHeading + (i % 3) * 0.3)),
-    landmark('billiardGarage', lot(47.3, 0.2), barHeading),
+    ...umbrellaTables.map(([s, d], i) => landmark('umbrellaTable', lot(s, d), barHeading + i * 0.3)),
+    onWall('graffitiWall', barSide(BAR.front, BAR.depth), lot(GARAGE.from, 21), lot(27, 30)),
+    landmark('billiardGarage', lot((GARAGE.from + GARAGE.to) / 2, 0.2), barHeading),
 
     onWall('churchFront', BENTO.west, BENTO.gap, BENTO.inside),
     onWall('monasteryFront', BENTO.gap, BENTO.east, BENTO.inside),
@@ -293,7 +299,7 @@ export const PLACES: Places = {
 
   props: [
     // Garden behind the flower stand.
-    ...([['tree', 28.6, 11, 1.7], ['palm', 21.5, 13.5, 0.95], ['tree', 36.5, 13, 1.2], ['tree', 33.5, 18.5, 1.4], ['palm', 38.8, 8.6, 0.5], ['tree', 17, 12.5, 0.6],
+    ...([['tree', 28.6, 11, 1.7], ['palm', 21.5, 13.5, 0.95], ['tree', 36.5, 13, 1.2], ['tree', 33.5, 18.5, 1.4], ['palm', 36.6, 8.8, 0.5], ['tree', 17, 12.5, 0.6],
       ['lamp', 19.6, 8.2, 1.1], ['lamp', 31.4, 8.2, 1.1]] as const).map(([kind, s, d, scale]) => {
       const [x, z] = lot(s, d);
       return { kind, x, z, scale };

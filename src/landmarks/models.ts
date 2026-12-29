@@ -1,5 +1,5 @@
 import type { LandmarkKind } from '../../shared/mapFormat.ts';
-import { barTables, billiardGarage, cornerBar, flowerKiosk, muralWall } from './barModels.ts';
+import { barTables, billiardGarage, cornerBar, flowerKiosk, graffitiWall, muralWall, umbrellaTable } from './barModels.ts';
 import { SUNK, arch, beam, box, cross, dome, ellipse, plate, rect, round, sheet, stairs, triangle, turned, windowPane } from './parts.ts';
 import type { LandmarkModel, P2, Part, WindowStyle } from './parts.ts';
 
@@ -501,6 +501,8 @@ const MODELS: Record<LandmarkKind, () => LandmarkModel> = {
   muralWall,
   flowerKiosk,
   barTables,
+  umbrellaTable,
+  graffitiWall,
   billiardGarage,
 };
 
