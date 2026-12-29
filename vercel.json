@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "buildCommand": "MULTIPLAYER_URL=/api/multiplayer npm run build",
+  "regions": ["gru1"],
+  "functions": { "api/multiplayer.ts": { "maxDuration": 300 } }
+}
