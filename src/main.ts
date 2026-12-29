@@ -67,7 +67,7 @@ async function main(): Promise<void> {
         free?.update(frameTime, input, stage.camera);
         input.endFrame();
         colliders?.update();
-        stage.render();
+        stage.render(frameTime);
         debug?.update(frameTime, stage.renderer, stage.camera.position.x, stage.camera.position.z);
       },
     });

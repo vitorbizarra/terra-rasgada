@@ -19,6 +19,7 @@ import { buildMarkings } from './markings.ts';
 import { buildingMaterial, groundMaterial, markingMaterial } from './materials.ts';
 import { SKY } from './palette.ts';
 import { Props, createWires } from './props.ts';
+import { ResolutionScaler } from './resolutionScaler.ts';
 import { SignPainter } from './signs.ts';
 import { createSky } from './sky.ts';
 import { createBarrier, createHorizon, createSkyline } from './surroundings.ts';
@@ -35,6 +36,8 @@ export class Stage {
   private readonly sun = new DirectionalLight(0xffd9a8, 3);
   private readonly sky: Mesh;
   private props: Props | null = null;
+  private readonly scaler = new ResolutionScaler();
+  private oddFrame = false;
   private readonly right = new Vector3();
   private readonly up = new Vector3();
   private readonly focus = new Vector3();
@@ -43,6 +46,7 @@ export class Stage {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
 
     this.scene.fog = new Fog(SKY.horizon, 150, 1150);
     this.scene.add(new HemisphereLight(0xd3d6e6, 0xcf9a7c, 2.3));
@@ -115,7 +119,11 @@ export class Stage {
     this.sun.position.copy(f).addScaledVector(SUN_DIRECTION, SUN_DISTANCE);
   }
 
-  render(): void {
+  render(frameTime: number): void {
+    if (this.scaler.update(frameTime)) this.resize();
+    // Shadows are a third of the work, and nobody notices them being one frame late.
+    this.oddFrame = !this.oddFrame;
+    this.renderer.shadowMap.needsUpdate = this.oddFrame;
     this.sky.position.copy(this.camera.position);
     this.props?.update(this.camera.position.x, this.camera.position.z);
     this.renderer.render(this.scene, this.camera);
@@ -124,7 +132,7 @@ export class Stage {
   /** Sizes the drawing buffer to the window, within the pixel budget. */
   resize(width = innerWidth, height = innerHeight): void {
     const budget = Math.sqrt(VIEW.maxPixels / Math.max(1, width * height));
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, VIEW.maxPixelRatio, budget));
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, VIEW.maxPixelRatio, budget) * this.scaler.scale);
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / Math.max(1, height);
     this.camera.updateProjectionMatrix();
