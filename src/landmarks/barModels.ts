@@ -320,6 +320,16 @@ export function billiardGarage(): LandmarkModel {
     box(-half + 0.2, z, 0.9, 1.15, 0.12, 0.45, DARK_GREY),
     ...[-0.08, 0.06].map((d) => box(-half + 0.2, z + d, 1.1, 2.3, 0.03, 0.03, CREAM)),
   ];
+  /** Iron bars from x0 to x1, with an invisible collider. */
+  const railing = (x0: number, x1: number, bottom: number): Part[] => {
+    const x = (x0 + x1) / 2;
+    const width = x1 - x0;
+    return [
+      ...[bottom, 1.45, 2.4].map((y) => box(x, 0, y, y + 0.05, width, 0.05, BLACK, { under: true })),
+      ...series(Math.round(width / 0.2) + 1, x0 + 0.02, x1 - 0.02).map((at) => box(at, 0, bottom, 2.45, 0.03, 0.03, BLACK)),
+      { shape: 'ramp', x0, x1, color: BLACK, solid: 'post', back: { z: -0.04, y: 2.45 }, front: { z: 0.04, y: 2.45 } },
+    ];
+  };
   const tube = (x: number, y: number, z: number): Part => box(x, z, y, y + 0.06, 0.12, 1.2, 0xf6fbff, { under: true });
   const weeds = (x: number, z: number, r: number): Part[] => [
     round(x, z, floor, floor + 0.015, r, r * 0.8, 0x6f8a4a, 7),
@@ -335,17 +345,18 @@ export function billiardGarage(): LandmarkModel {
     parts: [
       // The lot slopes down to the back, so the floor is solid.
       box(0, -depth / 2, SUNK, floor, 2 * half, depth, 0x9b978f, { solid: 'wall' }),
-      // Front: dark walls on both sides of the open gate.
-      box(-5.18, 0, SUNK, 2.5, 4.05, 0.25, DARK_GREY, { solid: 'wall' }),
-      box(4.93, 0, SUNK, 3, 4.55, 0.25, DARK_GREY, { solid: 'wall' }),
-      plate(arch(5.9, 0, 2.3, 1.1), 0.125, 0.14, BLACK),
-      ...[-3.15, 2.65].map((x) => box(x, 0, SUNK, 2.8, 0.16, 0.16, BLACK, { solid: 'post' })),
-      box(-0.25, 0, 2.7, 2.8, 5.9, 0.1, BLACK, { under: true }),
+      // Front: railings and an open gate, all of them see-through.
+      box(-5.18, 0, SUNK, 0.4, 4.05, 0.2, DARK_GREY, { solid: 'post' }),
+      box(3.93, 0, SUNK, 0.4, 2.55, 0.2, DARK_GREY, { solid: 'post' }),
+      ...railing(-7.2, -3.15, 0.4),
+      ...railing(2.65, 5.2, 0.4),
       ...[-3.15, 2.65].flatMap((x) => [
-        ...[0.2, 1.3, 2.4].map((y) => box(x, -1.45, y, y + 0.06, 0.06, 2.7, BLACK, { under: true })),
-        ...series(10, -0.15, -2.75).map((z) => box(x, z, 0.2, 2.45, 0.04, 0.04, BLACK)),
-        box(x, -1.45, 0.2, 2.4, 0.04, 2.7, BLACK, { solid: 'post', top: [0.01, 1] }),
+        box(x, 0, SUNK, 2.6, 0.12, 0.12, BLACK, { solid: 'post' }),
+        ...turned(railing(x, x + 2.8, 0.18), x, 0, Math.PI / 2),
       ]),
+      // Entrance of the register office, next door.
+      box(6.2, 0, SUNK, 3, 2, 0.25, DARK_GREY, { solid: 'wall' }),
+      plate(arch(6.2, 0, 2.3, 1.1), 0.125, 0.14, BLACK),
       // Walls, painted white inside.
       ...[-1, 1].flatMap((side) => {
         const top = side < 0 ? 2.98 : 3.4;

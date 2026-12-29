@@ -116,7 +116,7 @@ describe('on foot', () => {
     expect(up).toBeLessThan(1.2);
   });
 
-  it('stops at the walls of the garage', async () => {
+  it('stops at the railings of the garage', async () => {
     const { left } = await walk(find('billiardGarage'), [-4.45, 1.5], [-4.45, -4], 5);
     expect(left).toBeGreaterThan(3.5);
   });
