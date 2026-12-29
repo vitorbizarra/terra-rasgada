@@ -1,0 +1,149 @@
+import RAPIER from '@dimforge/rapier3d-compat';
+import type { Manifest, SpawnPoint } from '../../shared/mapFormat.ts';
+import { CAR, PLAYER } from '../config/tuning.ts';
+import { Car, PARKED } from '../physics/car.ts';
+import type { DriveIntent } from '../physics/car.ts';
+import { GROUPS } from '../physics/physicsWorld.ts';
+import type { PhysicsWorld } from '../physics/physicsWorld.ts';
+import { Player } from '../physics/player.ts';
+import type { WalkIntent } from '../physics/player.ts';
+import { createRoadHit } from '../world/roadIndex.ts';
+import type { RoadIndex } from '../world/roadIndex.ts';
+
+export type Mode = 'walk' | 'drive';
+export type ExitResult = 'ok' | 'too-fast' | 'blocked';
+
+export interface Intent extends WalkIntent, DriveIntent {}
+
+const SIDE = CAR.halfWidth + PLAYER.radius + 0.2;
+const END = CAR.halfLength + PLAYER.radius + 0.25;
+/** Places to get out, relative to the car: driver side first, then the other side, then the ends. */
+const EXITS: [x: number, z: number][] = [
+  [-SIDE, -0.2], [-SIDE, 1.1], [-SIDE, -1.3],
+  [SIDE, -0.2], [SIDE, 1.1], [SIDE, -1.3],
+  [0, END], [0, -END],
+];
+const EDGE_MARGIN = 3;
+const NO_ROTATION = { x: 0, y: 0, z: 0, w: 1 };
+
+/** Game rules and physics, with no dependency on the screen. Always advances in fixed steps. */
+export class Simulation {
+  mode: Mode = 'walk';
+  readonly player: Player;
+  readonly car: Car;
+  readonly physics: PhysicsWorld;
+  private readonly roads: RoadIndex;
+  private readonly hit = createRoadHit();
+
+  constructor(physics: PhysicsWorld, roads: RoadIndex, spawn: Manifest['spawn']) {
+    this.physics = physics;
+    this.roads = roads;
+    this.player = new Player(physics);
+    this.car = new Car(physics);
+    const place = (who: Player | Car, s: SpawnPoint): void => who.place(...s.position, s.heading);
+    place(this.player, spawn.player);
+    place(this.car, spawn.car);
+    // Queries only see colliders after the first step.
+    physics.world.step();
+  }
+
+  step(dt: number, intent: Intent): void {
+    if (this.mode === 'walk') {
+      this.player.step(dt, intent);
+      this.car.step(dt, PARKED);
+    } else {
+      this.car.step(dt, intent);
+    }
+    this.physics.world.step();
+    if (this.mode === 'walk') this.player.pose.capture(this.player.body);
+    this.car.pose.capture(this.car.body);
+    if (this.active.translation().y < -5) this.recover();
+  }
+
+  private get active(): RAPIER.RigidBody {
+    return this.mode === 'walk' ? this.player.body : this.car.body;
+  }
+
+  get canEnter(): boolean {
+    if (this.mode !== 'walk') return false;
+    const p = this.player.body.translation();
+    const c = this.car.body.translation();
+    return Math.hypot(p.x - c.x, p.y - c.y, p.z - c.z) < PLAYER.enterRange;
+  }
+
+  enter(): boolean {
+    if (!this.canEnter) return false;
+    this.player.setEnabled(false);
+    this.mode = 'drive';
+    return true;
+  }
+
+  exit(): ExitResult {
+    if (this.mode !== 'drive') return 'blocked';
+    if (Math.abs(this.car.speed) > CAR.maxExitSpeed) return 'too-fast';
+    const c = this.car.body.translation();
+    const heading = this.car.heading;
+    const sin = Math.sin(heading);
+    const cos = Math.cos(heading);
+    for (const [x, z] of EXITS) {
+      const px = c.x + cos * x + sin * z;
+      const pz = c.z - sin * x + cos * z;
+      const ground = this.groundBelow(px, c.y + 1, pz);
+      if (ground === null || !this.canStand(px, ground, pz, c)) continue;
+      this.player.setEnabled(true);
+      this.player.place(px, ground, pz, heading);
+      this.mode = 'walk';
+      return 'ok';
+    }
+    return 'blocked';
+  }
+
+  /** Puts the player or the car back on the closest street with enough room. */
+  recover(): boolean {
+    const p = this.active.translation();
+    const driving = this.mode === 'drive';
+    const found = this.roads.nearestClear(
+      p.x,
+      p.z,
+      this.hit,
+      (r) => !driving || r.use === 'vehicle',
+      (h) => this.physics.isInside(h.x, h.z, EDGE_MARGIN) && (driving ? this.carFits(h.x, h.z, h.heading) : this.canStand(h.x, 0, h.z)),
+    );
+    if (!found) return false;
+    const { x, z } = this.hit;
+    if (driving) {
+      // Of the two directions of the street, keep the one closest to the current heading.
+      const same = Math.cos(this.hit.heading - this.car.heading) >= 0;
+      this.car.place(x, 0, z, this.hit.heading + (same ? 0 : Math.PI));
+    } else {
+      this.player.place(x, 0, z, this.player.heading);
+    }
+    return true;
+  }
+
+  private groundBelow(x: number, y: number, z: number): number | null {
+    const ray = new RAPIER.Ray({ x, y, z }, { x: 0, y: -1, z: 0 });
+    // Not solid: a ray that starts inside a building must not count as ground.
+    const hit = this.physics.world.castRay(ray, 6, true, undefined, GROUPS.wheels);
+    return hit && hit.timeOfImpact > 0 ? y - hit.timeOfImpact : null;
+  }
+
+  /** Room for the player to stand, and no wall between that place and the given point. */
+  private canStand(x: number, ground: number, z: number, from?: { x: number; y: number; z: number }): boolean {
+    if (!this.physics.isInside(x, z, PLAYER.radius + 0.1)) return false;
+    const { world } = this.physics;
+    const at = { x, y: ground - Player.feet + 0.03, z };
+    const own = this.player.body;
+    if (world.intersectionWithShape(at, NO_ROTATION, this.player.shape, undefined, GROUPS.player, undefined, own)) return false;
+    if (!from) return true;
+    const path = { x: at.x - from.x, y: at.y - from.y, z: at.z - from.z };
+    const ray = new RAPIER.Ray(from, path);
+    return !world.castRay(ray, 1, true, undefined, GROUPS.camera, undefined, this.car.body);
+  }
+
+  private carFits(x: number, z: number, heading: number): boolean {
+    const rotation = { x: 0, y: Math.sin(heading / 2), z: 0, w: Math.cos(heading / 2) };
+    const at = { x, y: Car.rideHeight, z };
+    return !this.physics.world.intersectionWithShape(at, rotation, this.car.shape, undefined, GROUPS.car, undefined, this.car.body);
+  }
+}

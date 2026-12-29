@@ -1,7 +1,7 @@
 import { MathUtils, Vector3 } from 'three';
 import type { PerspectiveCamera } from 'three';
 import type { SpawnPoint } from '../../shared/mapFormat.ts';
-import { FREE_CAMERA as T } from '../config/tuning.ts';
+import { CAMERA, FREE_CAMERA as T } from '../config/tuning.ts';
 import type { Input } from './input.ts';
 
 const MAX_PITCH = Math.PI / 2 - 0.02;
@@ -21,8 +21,8 @@ export class FreeCamera {
   }
 
   update(dt: number, input: Input, camera: PerspectiveCamera): void {
-    this.yaw -= input.mouseX * T.mouseSensitivity;
-    this.pitch = MathUtils.clamp(this.pitch - input.mouseY * T.mouseSensitivity, -MAX_PITCH, MAX_PITCH);
+    this.yaw -= input.mouseX * CAMERA.mouseSensitivity;
+    this.pitch = MathUtils.clamp(this.pitch - input.mouseY * CAMERA.mouseSensitivity, -MAX_PITCH, MAX_PITCH);
     const forward = input.axis('KeyS', 'KeyW');
     const side = input.axis('KeyA', 'KeyD');
     const lift = input.axis('KeyQ', 'KeyE');

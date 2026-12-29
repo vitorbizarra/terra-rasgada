@@ -1,0 +1,54 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { CAR, PLAYER } from '../src/config/tuning.ts';
+import { FIXED_STEP } from '../src/core/loop.ts';
+import { createHarness, insideBuilding, manifest, random } from './harness.ts';
+import type { Harness } from './harness.ts';
+
+let sim: Harness['sim'];
+let run: Harness['run'];
+let playerAt: Harness['playerAt'];
+beforeEach(async () => {
+  ({ sim, run, playerAt } = await createHarness());
+});
+
+describe('on foot', () => {
+  it('starts on the ground, out of buildings and next to the car', () => {
+    run(1, {});
+    expect(playerAt().y).toBeCloseTo(PLAYER.halfHeight + PLAYER.radius, 1);
+    expect(insideBuilding(playerAt().x, playerAt().z)).toBeUndefined();
+    expect(sim.canEnter).toBe(true);
+  });
+
+  it('walks, runs and jumps', () => {
+    run(1, { forward: 1, cameraYaw: manifest.spawn.player.heading });
+    expect(sim.player.speed).toBeCloseTo(PLAYER.walkSpeed, 0);
+    run(1, { forward: 1, run: true, cameraYaw: manifest.spawn.player.heading });
+    expect(sim.player.speed).toBeCloseTo(PLAYER.runSpeed, 0);
+    const y = playerAt().y;
+    run(FIXED_STEP, { jump: true });
+    run(0.3, {});
+    expect(playerAt().y).toBeGreaterThan(y + 0.6);
+    run(1, {});
+    expect(playerAt().y).toBeCloseTo(y, 1);
+  });
+
+  it('stands on the roof of the car', () => {
+    run(1, {});
+    const { x, y, z } = sim.car.body.translation();
+    const roof = y + CAR.cabin.y + CAR.cabin.halfHeight;
+    const heading = sim.car.heading;
+    sim.player.place(x + Math.sin(heading) * CAR.cabin.z, roof + 0.5, z + Math.cos(heading) * CAR.cabin.z, 0);
+    run(1.5, {});
+    expect(playerAt().y - PLAYER.halfHeight - PLAYER.radius).toBeCloseTo(roof, 1);
+  });
+
+  it('never enters a building or leaves the map', () => {
+    const next = random(7);
+    for (let i = 0; i < 150; i++) {
+      run(1.2, { forward: 1, run: true, jump: next() < 0.3, cameraYaw: next() * Math.PI * 2 });
+      const p = playerAt();
+      expect(insideBuilding(p.x, p.z)).toBeUndefined();
+      expect(sim.physics.isInside(p.x, p.z, 0)).toBe(true);
+    }
+  });
+});
