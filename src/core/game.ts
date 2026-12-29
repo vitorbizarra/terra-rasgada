@@ -3,8 +3,11 @@ import type { Manifest, Road } from '../../shared/mapFormat.ts';
 import { FollowCamera } from '../controls/followCamera.ts';
 import type { Input } from '../controls/input.ts';
 import { DEFAULT_LOOK } from '../../shared/look.ts';
-import type { Look } from '../../shared/look.ts';
+import type { Look, LookGroup } from '../../shared/look.ts';
 import { Player } from '../physics/player.ts';
+import { STATE_LENGTH } from '../../shared/protocol.ts';
+import type { NetState } from '../../shared/protocol.ts';
+import { PortraitCamera } from '../controls/portraitCamera.ts';
 import { CarModel, createCarState } from '../render/carModel.ts';
 import { PlayerModel } from '../render/playerModel.ts';
 import type { WalkState } from '../render/playerModel.ts';
@@ -33,6 +36,8 @@ export class Game {
   /** As they are drawn. Reused in every frame. */
   readonly walker: WalkState = { x: 0, y: 0, z: 0, heading: 0, speed: 0, grounded: true };
   readonly vehicle = createCarState();
+  private readonly state: NetState = Array<number>(STATE_LENGTH).fill(0);
+  private readonly portrait: PortraitCamera;
   private readonly hit = createRoadHit();
   private playerDrop = 0;
   private carDrop = KERB_HEIGHT;
@@ -53,6 +58,7 @@ export class Game {
     this.roads = roads;
     this.sim = new Simulation(physics, roads, spawn);
     this.camera = new FollowCamera(this.sim);
+    this.portrait = new PortraitCamera(this.sim);
     stage.scene.add(this.playerModel.root, this.carModel.root);
   }
 
@@ -92,8 +98,15 @@ export class Game {
     this.noticeTime = NOTICE_TIME;
   }
 
-  /** While paused, only the picture is refreshed. */
-  render(dt: number, alpha: number, paused: boolean): void {
+  /** What the others need to know, as it is drawn. Reused. */
+  readState(): NetState {
+    const { sim, walker: w, vehicle: { position: p, rotation: r, steer, braking }, state } = this;
+    [sim.mode === 'drive' ? 1 : 0, w.x, w.y, w.z, w.heading, w.grounded ? 0 : 1, p.x, p.y, p.z, r.x, r.y, r.z, r.w, steer, braking ? 1 : 0].forEach((v, i) => (state[i] = v));
+    return state;
+  }
+
+  /** While paused, only the picture is refreshed. `preview` is what is being customized. */
+  render(dt: number, alpha: number, paused: boolean, preview: LookGroup | null, covered: number): void {
     const { sim } = this;
     const time = paused ? 0 : dt;
     sim.car.pose.interpolate(paused ? 1 : alpha);
@@ -101,8 +114,9 @@ export class Game {
 
     this.playerDrop = this.kerbDrop(sim.player.pose.position, this.playerDrop, time);
     this.carDrop = this.kerbDrop(sim.car.pose.position, this.carDrop, time);
-    this.updateModels(time);
+    this.updateModels(preview ? dt : time, preview !== null);
     this.camera.update(time, this.input, this.stage.camera);
+    this.portrait.update(dt, preview, this.stage.camera, covered);
 
     const p = sim.mode === 'drive' ? sim.car.pose.position : sim.player.pose.position;
     // Most of the shadows on screen are ahead of the camera.
@@ -110,7 +124,7 @@ export class Game {
     this.updateHud(p.x, p.z, time);
   }
 
-  private updateModels(dt: number): void {
+  private updateModels(dt: number, still: boolean): void {
     const { sim, walker, vehicle, playerModel, carModel, stage } = this;
     const { player, car } = sim;
     vehicle.position.copy(car.pose.position);
@@ -127,8 +141,9 @@ export class Game {
     walker.y = p.y + Player.feet - this.playerDrop;
     walker.z = p.z;
     walker.heading = player.heading;
-    walker.speed = player.speed;
-    walker.grounded = player.grounded;
+    // Nobody poses for a portrait running or in the air.
+    walker.speed = still ? 0 : player.speed;
+    walker.grounded = still || player.grounded;
     // The driver is part of the car.
     const parent = sim.mode === 'drive' ? carModel.root : stage.scene;
     if (playerModel.root.parent !== parent) parent.add(playerModel.root);

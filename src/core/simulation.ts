@@ -24,6 +24,9 @@ const EXITS: [x: number, z: number][] = [
   [0, END], [0, -END],
 ];
 const EDGE_MARGIN = 3;
+/** Length of a parked car with room to leave. */
+const CAR_PLACE = 5.2;
+const CLEAR_VIEW = 5.5;
 /** The shape of the car is tested level, so on a slope its ends would touch the ground. */
 const SLOPE_CLEARANCE = 0.3;
 const NO_ROTATION = { x: 0, y: 0, z: 0, w: 1 };
@@ -50,6 +53,32 @@ export class Simulation {
     place(this.car, spawn.car);
     // Queries only see colliders after the first step.
     physics.world.step();
+  }
+
+  /**
+   * Players that start together would be inside each other, so each slot has its own place
+   * around the start, and its car the next free place along the street.
+   */
+  spread(slot: number): void {
+    if (slot <= 0 || this.mode !== 'walk') return;
+    const p = this.player.body.translation(), { heading } = this.player;
+    const angle = slot * 2.4, away = 0.9 * Math.sqrt(slot);
+    const x = p.x + Math.cos(angle) * away, z = p.z + Math.sin(angle) * away;
+    if (this.canStand(x, this.groundAt(x, z), z)) this.player.place(x, this.groundAt(x, z), z, heading);
+
+    const c = this.car.body.translation(), way = this.car.heading;
+    const kerb = this.roads.nearest(c.x, c.z, this.hit, (r) => r.use === 'vehicle') ? this.hit.distance : Infinity;
+    for (let k = 1, left = slot; k <= 24; k++) {
+      const s = CAR_PLACE * (k % 2 ? -(k + 1) / 2 : k / 2);
+      const cx = c.x - Math.sin(way) * s, cz = c.z - Math.cos(way) * s;
+      // Only while the street goes straight.
+      if (!this.roads.nearest(cx, cz, this.hit, (r) => r.use === 'vehicle') || Math.abs(this.hit.distance - kerb) > 0.8) continue;
+      // Not behind the players either, where it would cover their view.
+      if (Math.hypot(cx - p.x, cz - p.z) < CLEAR_VIEW) continue;
+      if (!this.physics.isInside(cx, cz, EDGE_MARGIN) || !this.carFits(cx, cz, way) || --left > 0) continue;
+      this.car.place(cx, this.groundAt(cx, cz), cz, way);
+      return;
+    }
   }
 
   step(dt: number, intent: Intent): void {
