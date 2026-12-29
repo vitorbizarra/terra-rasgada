@@ -1,6 +1,6 @@
-import { coil, swell, tag } from './barModels.ts';
-import { SUNK, beam, box, ellipse, plate, rect, round, series, sheet, windowPane } from './parts.ts';
-import type { LandmarkModel, Part, WindowStyle } from './parts.ts';
+import { coil, plant, swell, tag } from './barModels.ts';
+import { SUNK, box, ellipse, plate, rect, round, series, sheet, windowPane } from './parts.ts';
+import type { EngravedText, LandmarkModel, Part, Turn, WindowStyle } from './parts.ts';
 
 /* Fronts of the buildings around Praça Frei Baraúna. The wall itself is at Z 0. */
 
@@ -28,17 +28,70 @@ const airConditioner = (x: number, y: number): Part[] => [
   box(x, 0.2, y, y + 0.55, 0.8, 0.35, 0xe2e2dc, { under: true }), plate(ellipse(x - 0.12, y + 0.28, 0.2, 0.2, 10), 0.375, 0.385, 0x9aa0a3),
 ];
 
-/** Convenience store behind its parking lot: red and yellow band under a slanted roof. */
+/**
+ * Convenience store at the corner: grey walls, a red and yellow band all around it, green
+ * glass above and a wide tiled roof. The long side, on the left, has a bed behind stones.
+ */
 export function convenienceStore(): LandmarkModel {
+  const w = 10.2, depth = 24.5, half = w / 2;
+  const wall = 0x6c7276, red = 0xc8262c, yellow = 0xf0b52e, poster = 0xd8402e, paper = 0xf3dfb0;
+  const sign = '24 HORAS';
+  /** Poster with a pale picture in the middle. */
+  const ad = (x: number, y0: number, y1: number, width: number, z: number): Part[] => [
+    plate(rect(x, y0, y1, width), z, z + 0.02, poster), plate(ellipse(x, (y0 + y1) / 2 - 0.1, width * 0.34, (y1 - y0) * 0.2, 9), z + 0.02, z + 0.03, paper), plate(rect(x, y1 - 0.35, y1 - 0.18, width * 0.7), z + 0.02, z + 0.03, WHITE),
+  ];
+  const pane = (x: number, y0: number, y1: number, width: number): Part[] => [plate(rect(x, y0, y1, width), 0.03, 0.05, DARK), plate(rect(x, y0 + 0.08, y1 - 0.08, width - 0.16), 0.05, 0.06, 0x7f9aa2)];
+  /** Red sign in a yellow frame, over the band. */
+  const board = (x: number): Part[] => [plate(rect(x, 3.45, 5.35, 2.9), 0.32, 0.5, yellow, { back: true }), plate(rect(x, 3.62, 5.05, 2.7), 0.5, 0.52, WHITE), plate(rect(x, 3.68, 4.99, 2.58), 0.52, 0.53, red)];
+  const label = (x: number, turn?: Turn): EngravedText => ({ text: sign, x, y: 4.33, z: 0.54, width: 2.3, height: 0.72, background: '#c8262c', ink: '#ffffff', ...(turn ? { turn } : {}) });
+  /** The side along the street, from the back to the front. */
+  const side: Turn = { x: -half, z: -depth, angle: -Math.PI / 2 };
+  const onSide = (parts: Part[]): Part[] => parts.map((p) => ({ ...p, turn: side }));
+  const s = (fromCorner: number): number => -half + depth - fromCorner;
+  const lane = -depth / 2;
+  const sidePlates = (parts: Part[]): Part[] => onSide(parts.map((p) => (p.shape === 'plate' ? { ...p, z0: p.z0 - depth, z1: p.z1 - depth } : p)));
+  const lot = { a: [half - 0.1, -2.6] as const, b: [7.55, 1.95] as const };
+  const l = Math.hypot(lot.b[0] - lot.a[0], lot.b[1] - lot.a[1]);
+  const wallTurn: Turn = { x: lot.a[0], z: lot.a[1], angle: Math.atan2(lot.a[1] - lot.b[1], lot.b[0] - lot.a[0]) };
+  const [ax, az] = lot.a;
   return {
     parts: [
-      plate(rect(0, 0, 2.8, 11.6), 0, 0.04, DARK), ...series(6, -4.75, 4.75).map((x) => plate(rect(x, 0.1, 2.7, 1.7), 0.04, 0.06, 0x6f8f98)),
-      box(0, 0.25, 2.8, 4.1, 12.6, 0.5, 0xc8262c, { under: true }), box(0, 0.28, 2.75, 3.05, 12.62, 0.5, 0xf0c52e, { under: true }),
-      plate(rect(0, 4.1, 5.2, 12.2), 0.02, 0.05, 0x3f9a7a), ...series(6, -5, 5).map((x) => plate(rect(x, 4.1, 5.2, 0.08), 0.05, 0.08, DARK)),
-      { ...beam([-7, 5.25], [7, 5.9], 0.12, -2, 2.6, 0x70777b) },
-      box(6.6, 1, SUNK, 7.4, 0.35, 1.3, 0xc8262c, { solid: 'post' }), box(6.6, 1, 6.2, 6.7, 0.37, 1.32, 0xf0c52e),
+      // Ground floor: door on the left, windows with posters.
+      plate(rect(0, SUNK, 3.05, w), 0, 0.03, wall),
+      ...pane(-4.15, 0.35, 2.5, 1.5), ...ad(-4.15, 0.45, 2.4, 1.1, 0.06), plate(rect(-2.1, 0, 2.6, 2.2), 0.03, 0.05, DARK), ...[-2.6, -1.6].map((x) => plate(rect(x, 0.08, 2.5, 0.92), 0.05, 0.06, 0x86a0a6)), ...ad(-0.45, 0.9, 2.3, 0.7, 0.03),
+      ...pane(1.45, 0.35, 2.5, 1.4), ...ad(1.45, 0.9, 2.4, 1.2, 0.06), ...pane(3.6, 0.35, 2.5, 1.8), ...ad(3.6, 1, 2.4, 1.6, 0.06),
+      ...sidePlates([
+        plate(rect(s(depth / 2), SUNK, 3.05, depth), 0, 0.03, wall), ...pane(s(1.2), 0.9, 2.5, 1.5), ...ad(s(1.2), 1, 2.4, 1.2, 0.06), ...ad(s(3.3), 0.9, 2.8, 0.8, 0.03), ...ad(s(4.7), 0.9, 2.8, 0.8, 0.03),
+        ...pane(s(8), 0.9, 2.4, 2.4), ...ad(s(11), 0.9, 2.8, 0.8, 0.03), ...pane(s(15), 0.9, 2.4, 2.4),
+      ]),
+      // Awning over the window of the side.
+      sheet([[-half, 2.75, -9.4], [-half, 2.75, -6.6], [-half - 0.95, 2.3, -6.6], [-half - 0.95, 2.3, -9.4]], 0xd9a648),
+      // Band: yellow below, red above, with thicker panels.
+      box(0, lane + 0.12, 3.05, 3.55, w + 0.5, depth + 0.25, yellow, { under: true }), box(0, lane + 0.1, 3.55, 3.68, w + 0.36, depth + 0.2, 0x8d9294), box(0, lane + 0.12, 3.68, 4.95, w + 0.42, depth + 0.25, 0xb8232a, { under: true }),
+      ...[[-4.2, 2.2], [1.9, 3.4]].map(([x, width]) => box(x!, 0.15, 3.68, 5.1, width!, 0.44, red, { under: true })), box(-half - 0.15, -1, 3.68, 5.1, 0.44, 2.6, red, { under: true }), box(-half - 0.15, -9, 3.68, 5.1, 0.44, 5, red, { under: true }),
+      ...board(-1.6), ...sidePlates(board(s(4.4))),
+      // Upper floor: green glass at the corner, small windows on the side.
+      plate(rect(0.3, 5, 6.6, w - 0.8), 0.02, 0.05, 0x2f9a6a), ...series(7, -4.6, 5).map((x) => plate(rect(x, 5, 6.6, 0.07), 0.05, 0.08, DARK)),
+      ...sidePlates([6, 9, 14, 19].map((d) => plate(rect(s(d), 5.3, 6.3, 1.5), 0.02, 0.04, GLASS))),
+      // Eaves all around, under the roof.
+      box(0, lane, 6.72, 6.86, w + 2.6, depth + 2.6, 0x5a5f62, { under: true }), box(0, lane, 6.86, 7.3, w + 2.7, depth + 2.7, 0xb97a55, { tiles: true, top: [0.86, 0.94] }),
+      // Bed along the street, behind a wall of rough stone, and the low one at the corner.
+      box(-half - 0.85, -11.5, SUNK, 0.95, 1.5, 15, 0x8f8d86, { solid: 'wall' }), box(-half - 0.85, -11.5, 0.95, 1, 1.2, 14.7, 0x5f7a3c),
+      ...series(27, -18.7, -4.3).flatMap((z, i) => [0.2, 0.62].map((y, k) => box(-half - 1.61, z + k * 0.25, y, y + 0.3, 0.05, 0.42, (i + k) % 2 ? 0x7b7972 : 0xa3a19a))),
+      { shape: 'prism', ring: [[-half - 1.6, -4], [-half, -4], [-half, 0.1], [-half + 0.6, 1.4], [-half - 0.6, 2.4], [-half - 1.6, 1]], y0: SUNK, y1: 0.5, top: [1, 1], under: false, tiles: false, color: 0x85898a, solid: 'wall' },
+      { shape: 'prism', ring: [[-half - 1.45, -3.9], [-half, -3.9], [-half, 0], [-half + 0.4, 1.3], [-half - 0.6, 2.15], [-half - 1.45, 0.9]], y0: 0.5, y1: 0.56, top: [1, 1], under: false, tiles: false, color: 0x7f9a4a },
+      ...[-3, -1.4, 0.6].flatMap((z, i) => plant(-half - 0.7, z, 0.5, 0.45 + i * 0.05)), ...[-6, -10, -13, -16].flatMap((z) => plant(-half - 0.85, z, 0.95, 0.6)),
+      // Yellow posts in front of the door and the windows.
+      ...[-3.4, -0.7, 0.5, 2.5, 4.8].flatMap((x, i) => [round(x, 1.15, SUNK, 1.05, 0.07, 0.07, yellow, 7, { solid: 'post' }), ...(i % 2 ? [] : [plate(rect(x, 0.85, 1.25, 0.34), 1.24, 1.26, red)])]),
+      // Grey wall of the parking lot, with posters, razor wire and a door at the back.
+      ...[
+        box(ax + l / 2, az, SUNK, 3.7, l, 0.24, 0x5f6569, { solid: 'wall' }), plate(rect(ax + 0.7, 0, 2.3, 0.9), az + 0.12, az + 0.15, BLACK), ...ad(ax + 2, 0.9, 3, 1, az + 0.12), ...ad(ax + 3.8, 1.1, 3.4, 1.7, az + 0.12),
+        ...coil(ax + 0.2, ax + l - 0.1, 3.95, az),
+      ].map((p) => ({ ...p, turn: wallTurn })),
+      // Sign on its black pole.
+      round(6.5, 2.6, SUNK, 6.6, 0.1, 0.1, BLACK, 8, { solid: 'post' }), box(7.65, 2.6, 5.1, 6.5, 2.1, 0.3, yellow, { under: true }), box(7.65, 2.6, 5.25, 6.2, 1.96, 0.34, red, { under: true }),
     ],
-    texts: [{ text: 'CONVENIÊNCIA', x: -1, y: 3.55, z: 0.52, width: 4.6, height: 0.7, background: '#c8262c', ink: '#ffffff' }],
+    texts: [label(-1.6), { ...label(s(4.4), side), z: 0.54 - depth }, { text: sign, x: 7.65, y: 5.72, z: 2.785, width: 1.7, height: 0.6, background: '#c8262c', ink: '#ffffff' }],
   };
 }
 

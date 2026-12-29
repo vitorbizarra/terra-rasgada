@@ -52,7 +52,7 @@ export const LOOKS: Record<BuildingLook, { wall: Color; roof: Color; windows: 'n
   mint: { wall: c(0xb5cf8a), roof: c(0xa64b2e), windows: 'none' },
   lilac: { wall: c(0x8c9cc8), roof: c(0xa79c90), windows: 'house' },
   slate: { wall: c(0x8d9196), roof: c(0x9b9891), windows: 'none' },
-  store: { wall: c(0xb9bdbc), roof: c(0x6a7074), windows: 'none' },
+  store: { wall: c(0x74797c), roof: c(0xb97a55), windows: 'none' },
   rose: { wall: c(0xc9b3a8), roof: c(0x9b9891), windows: 'none' },
   concrete: { wall: c(0xb9b2a6), roof: c(0xd9d5cc), windows: 'none' },
   whiteHouse: { wall: c(0xf1ece0), roof: c(0xb65a38), windows: 'house' },

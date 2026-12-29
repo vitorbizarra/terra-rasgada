@@ -144,7 +144,9 @@ for (let row = -5; row <= 6; row++) {
 const MOTA_FRONT = -51.4;
 const motaLot = (from: number, to: number, depth: number): Ring =>
   [at(from, MOTA_FRONT), at(to, MOTA_FRONT), at(to, MOTA_FRONT - depth), at(from, MOTA_FRONT - depth)];
-const store: Ring = [at(-11.4, -61), at(1.2, -61), at(1.2, -69), at(-11.4, -69)];
+/** Convenience store at the corner: `x` runs along its short front, and `z` from it to the parking lot. */
+const inStore = (x: number, z: number): XZ => [cm(-377.55 + 0.955 * x + 0.297 * z), cm(242.7 - 0.297 * x + 0.955 * z)];
+const store: Ring = [inStore(-5.1, 0), inStore(5.1, 0), inStore(5.1, -24.5), inStore(-5.1, -24.5)];
 const bazaar: XZ[] = [[-396.6, 257.8], [-399.55, 248.4], [-411.4, 252.1], [-408.45, 261.5]];
 const greenHouse: XZ[] = [[-369.41, 342.69], [-366.77, 350.23], [-373.94, 352.74], [-376.58, 345.2]];
 /** Corner of the register office where its parking lot starts. */
@@ -154,12 +156,14 @@ const beside = (along: number, back: number): XZ =>
 /** Walls of its yard, at the back and on the side of the garden. */
 const REGISTRY_WALL: XZ[] = [beside(0, 19), beside(17.6, 19), beside(17.6, 0)];
 const registryYard: Ring = [beside(0, -1), beside(17.6, -1), beside(17.6, 19), beside(0, 19)];
-const storeYard: Ring = [at(-15, -50.6), at(1.2, -50.2), at(1.2, -61), at(-11.8, -61)];
+const storeYard: Ring = [inStore(-5.1, 0), inStore(5.1, 0), inStore(5, -2.6), inStore(7.5, 1.9), at(-2.4, -50.2), at(-15.6, -50.4), inStore(-5.7, 2.4)];
+/** Reaches under the sidewalks and the neighbours, so that no earth shows. */
+const storeGround: Ring = [inStore(-7.6, -24.5), inStore(5.5, -24.5), at(3.6, -58), at(3.6, -49.8), at(-17, -49.6), inStore(-7.6, 5)];
 const officeYard: Ring = [at(30.6, -50), at(38.6, -50), at(38.6, -58), at(30.6, -58)];
 
 const fronts: PlacedLandmark[] = [
   // Rua Cesário Mota.
-  onWall('convenienceStore', store[0]!, store[1]!, at(-5, -65)),
+  onWall('convenienceStore', store[0]!, store[1]!, inStore(0, -5)),
   landmark('paintedGate', at(0.2, MOTA_FRONT), TO_FORUM),
   landmark('blueFlats', at(10.9, MOTA_FRONT), TO_FORUM),
   landmark('greyShop', at(21.5, MOTA_FRONT), TO_FORUM),
@@ -207,7 +211,11 @@ const paving: PlacedPaving[] = [
   })).filter(([a, b]) => paths.every(([from, to, width]) => away(mid(a!, b!), from, to) > width / 2))
     .map(([a, b]): PlacedPaving => ({ ring: strip(a!, b!, 0.26), color: 'white' })),
   { ring: forecourt, color: 'grey' },
-  { ring: storeYard, color: 'grey' },
+  { ring: storeYard, color: 'asphalt' },
+  { ring: [inStore(-5.7, 2.4), at(-15.6, -50.4), at(-17, -49.6), inStore(-7.6, 5), inStore(-7.6, 0), inStore(-6.7, 0)], color: 'beige' },
+  // Parking spaces of the store, and the sidewalk beside its long side.
+  ...[-3.9, -1, 1.9, 4.8].map((x): PlacedPaving => ({ ring: strip(inStore(x, 1.7), inStore(x + 0.9, 5.6), 0.1), color: 'yellow' })),
+  mosaic('mosaicWalk', [[-390.55, 229], [-385.5, 245.4], 2.3]),
   { ring: registryYard, color: 'grey' },
   mosaic('mosaicWalk', [west(-37, 4.7), west(46, 4.7), 1.9]),
   mosaic('loops', [east(-14, 4.75), east(46, 4.75), 1.9]),
@@ -245,7 +253,7 @@ export const BARAUNA = {
   } satisfies Places['buildings'],
 
   extraBuildings: [
-    { id: 'x-store', ring: store, height: 5.2, use: 'public', look: 'store' },
+    { id: 'x-store', floorAt: inStore(0, 1), ring: store, height: 6.9, use: 'public', look: 'store' },
     { id: 'x-blue-flats', ring: motaLot(3.4, 18.4, 14), height: 13.2, use: 'public', look: 'lilac' },
     { id: 'x-grey-shop', ring: motaLot(18.45, 24.55, 14), height: 10, use: 'public', look: 'slate' },
     { id: 'x-slatted-office', ring: motaLot(24.7, 30.1, 12), height: 4.6, use: 'public', look: 'ivory' },
@@ -258,10 +266,10 @@ export const BARAUNA = {
   plazas: [
     circle(OBELISK, PLAZA_RADIUS, 36),
     ...paths.map(longer),
-    forecourt, registryYard, storeYard, officeYard,
+    forecourt, registryYard, storeGround, officeYard,
   ],
 
-  designed: [garden, registryYard, storeYard, officeYard],
+  designed: [garden, registryYard, storeGround, officeYard],
 
   landmarks: [landmark('obelisk', OBELISK, TO_MOTA), ...beds, ...furniture, ...greatTrees, ...fronts],
 
@@ -269,7 +277,7 @@ export const BARAUNA = {
     ...palms, ...seats, ...grove,
     // Parking lots of the register office and of the store.
     ...[[2, 17], [9, 17.6], [15.6, 16]].map(([s, d], i) => prop('palm', beside(s!, d!), 1.1 + i * 0.1)),
-    prop('palm', at(-13.6, -52), 1.05),
+    prop('palm', inStore(-6, -5.4), 1), prop('sibipiruna', [-379.7, 250.4], 1.25),
   ],
 
   paving,
