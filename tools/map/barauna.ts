@@ -226,9 +226,9 @@ export const BARAUNA = {
   streets: { w265346281: { bays: false }, w265346283: { bays: false }, w1087576038: { lanes: 3 }, w274710507: { lanes: 3 } } satisfies Places['streets'],
 
   spawn: {
-    // On one side of the promenade, with the obelisk ahead and the car at the kerb behind.
+    // On one side of the promenade, with the obelisk ahead. The car is at the kerb, out of the way of the camera.
     player: { x: START[0], z: START[1], heading: headingTo(START, OBELISK) },
-    car: { x: at(-3.5, -41.7)[0], z: at(-3.5, -41.7)[1], heading: facing(1, 0) },
+    car: { x: at(1.8, -41.7)[0], z: at(1.8, -41.7)[1], heading: facing(1, 0) },
   },
 
   buildings: {
