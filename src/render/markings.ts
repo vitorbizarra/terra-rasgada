@@ -1,10 +1,11 @@
 import type { BufferGeometry, Color } from 'three';
 import type { Junction, Road, Tile } from '../../shared/mapFormat.ts';
 import type { Terrain } from '../../shared/terrain.ts';
+import { drapePolygon } from '../world/drape.ts';
 import { GeometryBuilder } from './geometryBuilder.ts';
 import type { Point } from './geometryBuilder.ts';
-import { KERB_HEIGHT } from './groundGeometry.ts';
-import { PAINT_WHITE, PAINT_YELLOW } from './palette.ts';
+import { KERB_HEIGHT, signedArea } from './groundGeometry.ts';
+import { PAINT_WHITE, PAINT_YELLOW, PAVING } from './palette.ts';
 
 const LIFT = 0.015;
 const DASH = { length: 2, gap: 3, width: 0.13 };
@@ -30,6 +31,13 @@ export function buildMarkings(tile: Tile, junctions: Junction[], terrain: Terrai
     };
     g.face([at(along0, across0), at(along0, across1), at(along1, across1), at(along1, across0)], color);
   };
+
+  for (const p of tile.paving) {
+    const ring = signedArea(p.ring) > 0 ? [...p.ring].reverse() : p.ring;
+    drapePolygon(ring.map(([x, , z]): [number, number] => [x, z]), terrain, (piece) => {
+      g.face(piece.map(([x, z]): Point => [x, terrain.heightAt(x, z) + LIFT, z]), PAVING[p.color]);
+    });
+  }
 
   for (const c of tile.crosswalks) {
     const [x, , z] = c.position;

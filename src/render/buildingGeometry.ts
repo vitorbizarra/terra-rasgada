@@ -1,12 +1,13 @@
 import type { BufferGeometry, Color } from 'three';
-import type { Building, Tile, Vec3 } from '../../shared/mapFormat.ts';
+import type { Building, Landmark, Tile, Vec3 } from '../../shared/mapFormat.ts';
 import { insidePolygon } from '../world/polygon.ts';
 import { GeometryBuilder } from './geometryBuilder.ts';
 import type { Extra, Point } from './geometryBuilder.ts';
 import { signedArea } from './groundGeometry.ts';
+import { addLandmark } from './landmarks.ts';
 import { FACADE } from './materials.ts';
 import {
-  AWNINGS, CONCRETE, EARTH, FLAT_ROOFS, METAL, PUBLIC_WALLS, SLAB, STRIPE, TILE_ROOFS, TOWERS, WALLS, WATER_TANK,
+  AWNINGS, CONCRETE, EARTH, FLAT_ROOFS, LOOKS, METAL, PUBLIC_WALLS, SLAB, STRIPE, TILE_ROOFS, TOWERS, WALLS, WATER_TANK,
 } from './palette.ts';
 import { PLATE } from './signs.ts';
 import type { Label } from './signs.ts';
@@ -42,6 +43,8 @@ interface Wall {
   nx: number;
   nz: number;
   front: boolean;
+  /** A landmark model covers it. */
+  modelled: boolean;
   /** Height of the ground floor. It follows the street, which may be steep. */
   floor: number;
   floors: number;
@@ -67,22 +70,24 @@ export function buildBuildings(tile: Tile): { geometries: BufferGeometry[]; labe
   };
   const labels: Label[] = [];
   const trades = [...new Set(tile.buildings.map((b) => b.trade).filter((t) => t !== undefined))];
-  for (const b of tile.buildings) addBuilding(pieceAt(b.outer[0]!), b, trades, labels);
+  for (const b of tile.buildings) addBuilding(pieceAt(b.outer[0]!), b, tile.landmarks, trades, labels);
+  for (const l of tile.landmarks) addLandmark(pieceAt(l.position), l, labels);
   for (const s of tile.signs) addPost(pieceAt(s.position), ...s.position, 0.04, PLATE.y + 0.25);
   return { geometries: pieces.filter((g) => !g.empty).map((g) => g.build()), labels };
 }
 
-function addBuilding(g: GeometryBuilder, b: Building, trades: string[], labels: Label[]): void {
+function addBuilding(g: GeometryBuilder, b: Building, landmarks: Landmark[], trades: string[], labels: Label[]): void {
   const h = hash(b.id);
   const shade = 0.94 + ((h >>> 8) % 100) * 0.0011;
   const palette = b.height >= TOWER_HEIGHT ? TOWERS : isPublic(b) ? PUBLIC_WALLS : WALLS;
-  const wall = choose(palette, h >>> 3).clone().multiplyScalar(shade);
+  const known = b.look ? LOOKS[b.look] : null;
+  const wall = known?.wall ?? choose(palette, h >>> 3).clone().multiplyScalar(shade);
   const pitched = (b.use === 'house' || b.use === 'public' || b.use === 'warehouse' || b.use === 'cathedral' || b.use === 'church')
-    && b.height < 13 && b.holes.length === 0 && b.outer.length === 4;
+    && (b.height < 13 || b.look !== undefined) && b.holes.length === 0 && b.outer.length === 4;
   const look: Look = {
     wall,
     stained: wall.clone().lerp(EARTH, 0.5),
-    roof: choose(pitched ? TILE_ROOFS : FLAT_ROOFS, h >>> 5).clone().multiplyScalar(shade),
+    roof: known?.roof ?? choose(pitched ? TILE_ROOFS : FLAT_ROOFS, h >>> 5).clone().multiplyScalar(shade),
     accent: choose(AWNINGS, h >>> 7),
     seed: h % 97,
     h,
@@ -92,7 +97,7 @@ function addBuilding(g: GeometryBuilder, b: Building, trades: string[], labels: 
     addCanopy(g, b, look);
     return;
   }
-  const walls = wallsOf(b);
+  const walls = wallsOf(b, b.look ? landmarks : []);
   for (const w of walls) addWall(g, b, w, look);
   if (b.use === 'wall') {
     g.horizontal(b, b.level + b.height, look.wall, true, PLAIN);
@@ -103,7 +108,7 @@ function addBuilding(g: GeometryBuilder, b: Building, trades: string[], labels: 
   if (!roofed) {
     g.horizontal(b, b.level + b.height, look.roof, true, PLAIN);
     for (const w of walls) addParapet(g, b, w, look.wall);
-    addRoofThings(g, b, look);
+    if (!known) addRoofThings(g, b, look);
   }
   let shops = 0;
   for (const w of walls) {
@@ -117,7 +122,17 @@ function addBuilding(g: GeometryBuilder, b: Building, trades: string[], labels: 
 
 const isPublic = (b: Building): boolean => b.use === 'public' || b.use === 'church' || b.use === 'cathedral';
 
-function wallsOf(b: Building): Wall[] {
+const NEAR_WALL = 60;
+
+/** Whether the wall lies on the front of a landmark. */
+function isModelled(from: Vec3, to: Vec3, landmarks: Landmark[]): boolean {
+  return landmarks.some((l) => [from, to].every((p) => {
+    const dx = p[0] - l.position[0], dz = p[2] - l.position[2];
+    return Math.abs(dx * Math.sin(l.heading) + dz * Math.cos(l.heading)) < 0.8 && Math.hypot(dx, dz) < NEAR_WALL;
+  }));
+}
+
+function wallsOf(b: Building, landmarks: Landmark[] = []): Wall[] {
   const walls: Wall[] = [];
   for (const ring of [b.outer, ...b.holes]) {
     const outer = ring === b.outer;
@@ -131,7 +146,8 @@ function wallsOf(b: Building): Wall[] {
       const length = Math.hypot(dx, dz);
       if (length < 0.01) return;
       const front = outer && b.fronts.includes(i);
-      const pieces = front && b.height < TOWER_HEIGHT && b.use !== 'wall' ? Math.ceil(length / MAX_FRONT) : 1;
+      const modelled = isModelled(from, to, landmarks);
+      const pieces = front && !modelled && b.height < TOWER_HEIGHT && b.use !== 'wall' ? Math.ceil(length / MAX_FRONT) : 1;
       const at = (t: number): Vec3 => [from[0] + dx * t, from[1] + (to[1] - from[1]) * t, from[2] + dz * t];
       for (let k = 0; k < pieces; k++) {
         const a = at(k / pieces);
@@ -139,10 +155,10 @@ function wallsOf(b: Building): Wall[] {
         const ground = (a[1] + c[1]) / 2;
         const floor = front ? ground : Math.max(b.level, ground);
         const height = Math.max(1, b.level + b.height - floor);
-        const floors = Math.max(1, Math.round(height / (b.use === 'shop' ? 3.6 : FLOOR_HEIGHT)));
+        const floors = Math.max(1, Math.round(height / ((b.look && LOOKS[b.look].floor) ?? (b.use === 'shop' ? 3.6 : FLOOR_HEIGHT))));
         walls.push({
           from: a, to: c, length: length / pieces, nx: -dz / length, nz: dx / length,
-          front, floor, floors, floorHeight: height / floors,
+          front, modelled, floor, floors, floorHeight: height / floors,
         });
       }
     });
@@ -151,6 +167,12 @@ function wallsOf(b: Building): Wall[] {
 }
 
 function styleOf(b: Building, w: Wall): number {
+  if (b.look) {
+    const { windows } = LOOKS[b.look];
+    // The front has its own model.
+    if (windows === 'none' || w.length < 2.2 || w.modelled) return FACADE.plain;
+    return windows === 'church' ? FACADE.church : FACADE.house;
+  }
   if (b.use === 'wall' || b.use === 'warehouse' || w.length < 2.2) return FACADE.plain;
   if (b.use === 'apartments') return FACADE.apartments;
   if (b.use === 'office') return FACADE.office;
@@ -162,7 +184,7 @@ function styleOf(b: Building, w: Wall): number {
 
 function addWall(g: GeometryBuilder, b: Building, w: Wall, look: Look): void {
   const style = styleOf(b, w);
-  const bays = Math.max(1, Math.round(w.length / (b.use === 'shop' ? SHOP_BAY_WIDTH : BAY_WIDTH)));
+  const bays = Math.max(1, Math.round(w.length / ((b.look && LOOKS[b.look].bay) ?? (b.use === 'shop' ? SHOP_BAY_WIDTH : BAY_WIDTH))));
   const top = b.level + b.height;
   const bottom = Math.min(b.level, w.from[1], w.to[1]) - FOUNDATION;
   // The stain follows the ground on both ends.

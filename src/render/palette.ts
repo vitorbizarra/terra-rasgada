@@ -1,5 +1,5 @@
 import { Color } from 'three';
-import type { SurfaceKind } from '../../shared/mapFormat.ts';
+import type { BuildingLook, PavingColor, SurfaceKind } from '../../shared/mapFormat.ts';
 
 const c = (hex: number): Color => new Color(hex);
 const list = (...hex: number[]): Color[] => hex.map(c);
@@ -24,6 +24,23 @@ export const WALLS = list(
 );
 export const TOWERS = list(0xe9e2d3, 0xd4cdc0, 0xd8bfa4, 0xc9b39c, 0xdfd9cf);
 export const PUBLIC_WALLS = list(0xe8cf8c, 0xe3b48c, 0xf0e2c8);
+/** Real places, with colours taken by eye from photos. */
+export const LOOKS: Record<BuildingLook, { wall: Color; roof: Color; windows: 'none' | 'house' | 'church'; floor?: number; bay?: number }> = {
+  church: { wall: c(0xf1ece0), roof: c(0xb98a68), windows: 'none' },
+  monastery: { wall: c(0xb5ada0), roof: c(0x93694f), windows: 'none' },
+  oldHouse: { wall: c(0xf3ead6), roof: c(0xb65a38), windows: 'none' },
+  yellowHouse: { wall: c(0xeec35a), roof: c(0xb65a38), windows: 'none' },
+  forum: { wall: c(0xe9e4d8), roof: c(0xb65a38), windows: 'house' },
+  cathedral: { wall: c(0xdfb055), roof: c(0xcbbfa9), windows: 'church', floor: 6.5, bay: 5 },
+  market: { wall: c(0xd98a6d), roof: c(0x77726c), windows: 'house' },
+  library: { wall: c(0xf1e6cf), roof: c(0xa64b2e), windows: 'house' },
+  palace: { wall: c(0xc99a52), roof: c(0xa64b2e), windows: 'house' },
+  station: { wall: c(0xf1ece0), roof: c(0x77726c), windows: 'house' },
+  warehouse: { wall: c(0xecc163), roof: c(0xc26d45), windows: 'house' },
+  beigeHouse: { wall: c(0xe6d3b0), roof: c(0xb65a38), windows: 'house' },
+  reading: { wall: c(0xeadcbc), roof: c(0xb65a38), windows: 'house' },
+};
+export const PAVING: Record<PavingColor, Color> = { white: c(0xece8dd), red: c(0xb4533c), blue: c(0x5f86a6), grey: c(0xa9a59d) };
 export const TILE_ROOFS = list(0xb65a38, 0xa64b2e, 0xc26d45, 0x9c5236);
 export const FLAT_ROOFS = list(0xb9aea0, 0xa79c90, 0xc7b8a3, 0x9b9891);
 export const AWNINGS = list(0xc0392b, 0x2f6f9f, 0x2e8b57, 0xe08a1e, 0x7a4a8c);

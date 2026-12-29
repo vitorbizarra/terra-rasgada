@@ -4,7 +4,7 @@ import type { TerrainGrid } from './terrain.ts';
  * Format of the files in public/map. Written by tools/map, read by the game.
  * Units are metres on a local plane: X points east, Z points south, Y is elevation.
  */
-export const MAP_FORMAT_VERSION = 2;
+export const MAP_FORMAT_VERSION = 3;
 
 export type Vec3 = [x: number, y: number, z: number];
 
@@ -21,6 +21,12 @@ export const BUILDING_USES = [
 ] as const;
 export type BuildingUse = (typeof BUILDING_USES)[number];
 
+/** Colours and roof of real places, chosen by hand from photos. */
+export const BUILDING_LOOKS = [
+  'church', 'monastery', 'oldHouse', 'yellowHouse', 'forum', 'cathedral', 'market', 'library', 'palace', 'station', 'warehouse', 'beigeHouse', 'reading',
+] as const;
+export type BuildingLook = (typeof BUILDING_LOOKS)[number];
+
 export interface Building extends Polygon {
   id: string;
   /** Elevation of the floor. The ground around it can be higher or lower. */
@@ -34,6 +40,7 @@ export interface Building extends Polygon {
   trade?: string;
   /** Edges of the outer ring that face a street, as the index of their first point. */
   fronts: number[];
+  look?: BuildingLook;
   /** Not in OpenStreetMap: fills an empty lot. */
   generated?: true;
 }
@@ -62,6 +69,29 @@ export type PropKind = (typeof PROP_KINDS)[number];
 
 /** Heading is a rotation around Y; 0 faces -Z. */
 export type PropPlacement = [x: number, y: number, z: number, heading: number, scale: number];
+
+/** Monuments and façades modelled by hand. The models are in src/landmarks. */
+export const LANDMARK_KINDS = [
+  'churchFront', 'monasteryFront', 'oldHouseFront', 'yellowHouseFront', 'founderStatue', 'bust', 'flagpoles', 'planter',
+  'obelisk', 'forumFront', 'cathedralFront', 'pergola', 'kiosk', 'marketFront', 'clockColumn', 'libraryFront', 'palaceCorner', 'stationFront',
+] as const;
+export type LandmarkKind = (typeof LANDMARK_KINDS)[number];
+
+export interface Landmark {
+  kind: LandmarkKind;
+  position: Vec3;
+  /** The front faces this way. 0 faces -Z. */
+  heading: number;
+}
+
+export const PAVING_COLORS = ['white', 'red', 'blue', 'grey'] as const;
+export type PavingColor = (typeof PAVING_COLORS)[number];
+
+/** Convex piece of coloured floor, drawn over the surfaces. */
+export interface Paving {
+  ring: Vec3[];
+  color: PavingColor;
+}
 
 export interface Junction {
   x: number;
@@ -102,6 +132,8 @@ export interface Tile {
   crosswalks: Crosswalk[];
   signs: StreetSign[];
   props: Record<PropKind, PropPlacement[]>;
+  landmarks: Landmark[];
+  paving: Paving[];
   /** Pairs of pole tops joined by power lines. */
   wires: [Vec3, Vec3][];
 }

@@ -1,11 +1,14 @@
 import { BufferAttribute, BufferGeometry, Mesh, MeshLambertMaterial } from 'three';
 import type { Tile } from '../../shared/mapFormat.ts';
+import { landmarkModel } from '../landmarks/models.ts';
 import type { AtlasStyle } from './textAtlas.ts';
 import { TextAtlas } from './textAtlas.ts';
 
 /** Flat text: centre, direction that it faces (unit vector) and size. */
 export interface Label {
   text: string;
+  /** Letters on a white wall instead of a shop sign. */
+  engraved?: true;
   x: number;
   y: number;
   z: number;
@@ -23,6 +26,7 @@ const SHOP_STYLES: AtlasStyle[] = [
   { background: '#f4ead6', color: '#a8482a' },
   { background: '#3a2a4f', color: '#ffd978' },
 ];
+const ENGRAVED_STYLE: AtlasStyle = { background: '#f1ece0', color: '#7d7668' };
 const STREET_STYLE: AtlasStyle = { background: '#17478f', color: '#ffffff' };
 
 export const PLATE = { width: 1.5, height: 0.32, y: 2.75 };
@@ -39,7 +43,9 @@ export class SignPainter {
   constructor(tiles: Tile[]) {
     const trades = new Set(tiles.flatMap((t) => t.buildings.map((b) => b.trade)).filter((t) => t !== undefined));
     const streets = new Set(tiles.flatMap((t) => t.signs.flatMap((s) => s.plates.map((p) => p.name))));
+    const engraved = new Set(tiles.flatMap((t) => t.landmarks.flatMap((l) => landmarkModel(l.kind).texts ?? [])).map((t) => t.text));
     this.atlas = new TextAtlas([
+      ...[...engraved].map((text) => ({ key: `engraved/${text}`, text, style: ENGRAVED_STYLE })),
       ...[...trades].map((text, i) => ({ key: `shop/${text}`, text, style: SHOP_STYLES[i % SHOP_STYLES.length]! })),
       ...[...streets].map((text) => ({ key: `street/${text}`, text: short(text), style: STREET_STYLE })),
     ]);
@@ -64,7 +70,7 @@ export class SignPainter {
       }
       index.push(first, first + 1, first + 2, first, first + 2, first + 3);
     };
-    for (const s of shops) add(`shop/${s.text}`, s);
+    for (const s of shops) add(`${s.engraved ? 'engraved' : 'shop'}/${s.text}`, s);
     for (const s of tile.signs) {
       s.plates.forEach((p, i) => {
         const y = s.position[1] + PLATE.y - i * (PLATE.height + 0.04);

@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest';
+import { LANDMARK_KINDS } from '../shared/mapFormat.ts';
+import type { Landmark, LandmarkKind, Polygon } from '../shared/mapFormat.ts';
+import { landmarkModel } from '../src/landmarks/models.ts';
+import { corners, placer } from '../src/landmarks/placement.ts';
+import { insidePolygon } from '../src/world/polygon.ts';
+import { PLACES } from '../tools/map/places.ts';
+import { createHarness, insideBuilding, tiles } from './harness.ts';
+
+const landmarks = tiles.flatMap((t) => t.landmarks);
+const find = (kind: LandmarkKind): Landmark => landmarks.find((l) => l.kind === kind)!;
+const world = (l: Landmark, x: number, z: number): [number, number, number] => placer(l)([x, 0, z]);
+const polygon = (ring: readonly (readonly [number, number])[]): Polygon => ({ outer: ring.map(([x, z]) => [x, 0, z]), holes: [] });
+
+describe('real places', () => {
+  it('are all on the map', () => {
+    expect(new Set(landmarks.map((l) => l.kind))).toEqual(new Set(LANDMARK_KINDS));
+    expect(landmarks).toHaveLength(PLACES.landmarks.length);
+  });
+
+  it('keep invented buildings out of their squares and gardens', () => {
+    const areas = [...PLACES.plazas, ...PLACES.greens].map(polygon);
+    const invented = tiles.flatMap((t) => t.buildings).filter((b) => b.id.startsWith('g'));
+    expect(invented.length).toBeGreaterThan(1000);
+    const inside = invented.filter((b) => {
+      const x = b.outer.reduce((s, p) => s + p[0], 0) / b.outer.length;
+      const z = b.outer.reduce((s, p) => s + p[2], 0) / b.outer.length;
+      return areas.some((a) => insidePolygon(x, z, a));
+    });
+    expect(inside.map((b) => b.id)).toEqual([]);
+  });
+
+  it('leave the streets free', () => {
+    const streets = tiles.flatMap((t) => t.surfaces.road);
+    for (const l of landmarks) {
+      for (const part of landmarkModel(l.kind).parts) {
+        if (!part.solid) continue;
+        for (const [x, , z] of corners(part).map(placer(l, part.turn))) {
+          // With estimated widths, a few streets run into real buildings. Models may not add to that.
+          if (insideBuilding(x, z)) continue;
+          expect(streets.some((s) => insidePolygon(x, z, s)), `${l.kind} at ${x.toFixed(1)}, ${z.toFixed(1)}`).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('refer to buildings that exist in OpenStreetMap', () => {
+    const ids = new Set(tiles.flatMap((t) => t.buildings).map((b) => b.id));
+    expect(Object.keys(PLACES.buildings).filter((id) => !ids.has(id))).toEqual([]);
+  });
+
+  it('have valid pieces', () => {
+    for (const kind of LANDMARK_KINDS) {
+      for (const part of landmarkModel(kind).parts) {
+        const points = corners(part);
+        expect(points.flat().every(Number.isFinite), kind).toBe(true);
+        if (part.shape !== 'plate') continue;
+        const area = part.ring.reduce((sum, p, i) => {
+          const q = part.ring[(i + 1) % part.ring.length]!;
+          const same = Math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-6;
+          expect(same, `${kind} repeats a point`).toBe(false);
+          return sum + p[0] * q[1] - q[0] * p[1];
+        }, 0);
+        // Clockwise plates would only be visible from inside the wall.
+        expect(area, `${kind} has an inverted plate`).toBeGreaterThan(0);
+        expect(part.z1).toBeGreaterThan(part.z0);
+      }
+    }
+  });
+});
+
+describe('on foot', () => {
+  /** Walks from one point of a landmark towards another, both seen from its front. */
+  const walk = async (l: Landmark, from: [number, number], to: [number, number], seconds: number) => {
+    const { sim, run, playerAt } = await createHarness();
+    const a = world(l, ...from);
+    const b = world(l, ...to);
+    sim.player.place(a[0], sim.physics.terrain.heightAt(a[0], a[2]), a[2], 0);
+    run(0.5, {});
+    run(seconds, { forward: 1, cameraYaw: Math.atan2(a[0] - b[0], a[2] - b[2]) });
+    const p = playerAt();
+    return { p, left: Math.hypot(p.x - b[0], p.z - b[2]), up: p.y - l.position[1] };
+  };
+
+  it('climbs the stairs of the Fórum and stops at the door', async () => {
+    const forum = find('forumFront');
+    const { left, up } = await walk(forum, [0, 8.5], [0, 0], 8);
+    expect(left).toBeLessThan(0.8);
+    expect(up).toBeGreaterThan(1.8);
+  });
+
+  it('climbs the stairs of the cathedral', async () => {
+    const { up } = await walk(find('cathedralFront'), [0, 7], [0, 0], 8);
+    expect(up).toBeGreaterThan(1.8);
+  });
+
+  it('cannot walk through the obelisk', async () => {
+    const { left } = await walk(find('obelisk'), [0, 8], [0, -8], 10);
+    expect(left).toBeGreaterThan(8);
+  });
+});

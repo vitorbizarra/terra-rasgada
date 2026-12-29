@@ -10,6 +10,14 @@ import type { JunctionData, RoadShape } from './streets.ts';
 
 export type Props = Record<PropKind, PropPlacement[]>;
 
+export interface PlacedProp {
+  kind: PropKind;
+  x: number;
+  z: number;
+  heading?: number;
+  scale?: number;
+}
+
 export interface PropInput {
   roads: RoadShape[];
   junctions: JunctionData[];
@@ -22,6 +30,12 @@ export interface PropInput {
   plaza: Raster;
   /** Railways, car parks and the like: no trees. */
   reserved: Raster;
+  /** Squares laid out by hand: nothing is scattered on them. */
+  designed: Raster;
+  /** Old gardens with large trees close together. */
+  woods: Raster;
+  /** Objects put in place by hand. */
+  placed: PlacedProp[];
   signals: PlanePoint[];
   /** No parked cars around these points. */
   keepFree: PlanePoint[];
@@ -34,6 +48,7 @@ const WIRE_REACH = 48;
 const PARKED = { slot: 6.2, minRoad: 6.6, halfWidth: 0.95, gap: 0.25, halfLength: 2.2 };
 const STREET_TREES: readonly PropKind[] = ['tree', 'tree', 'ipeYellow', 'ipePink', 'tree'];
 const PARK_TREES: readonly PropKind[] = ['tree', 'tree', 'ipeYellow', 'ipePink', 'palm', 'tree'];
+const WOOD_TREES: readonly PropKind[] = ['tree', 'tree', 'tree', 'tree', 'tree', 'tree', 'palm', 'ipeYellow', 'ipePink'];
 const YARD_TREES: readonly PropKind[] = ['tree', 'tree', 'tree', 'tree', 'palm', 'ipeYellow', 'ipePink'];
 
 /**
@@ -94,6 +109,7 @@ export function placeProps(input: PropInput): { props: Props; wires: [Vec3, Vec3
     }
   }
 
+  for (const p of input.placed) add(p.kind, p.x, p.z, p.heading, p.scale);
   scatter(input, add);
   for (const s of input.signals) placeSignal(s, input, onSidewalk, add);
   return { props, wires };
@@ -101,19 +117,21 @@ export function placeProps(input: PropInput): { props: Props; wires: [Vec3, Vec3
 
 type Add = (kind: PropKind, x: number, z: number, heading?: number, scale?: number) => void;
 
-function scatter({ green, plaza, reserved, built, carriageway, half }: PropInput, add: Add): void {
+function scatter({ green, plaza, designed, woods, reserved, built, carriageway, half }: PropInput, add: Add): void {
   const each = (area: Raster, spacing: number, key: string, place: (x: number, z: number, r: (n: string) => number) => void): void => {
     for (let gx = -half + spacing / 2; gx < half; gx += spacing) {
       for (let gz = -half + spacing / 2; gz < half; gz += spacing) {
         const r = (n: string): number => hash01(`${key}/${gx}/${gz}/${n}`);
         const x = gx + (r('x') - 0.5) * spacing * 0.7;
         const z = gz + (r('z') - 0.5) * spacing * 0.7;
-        if (area.isTaken(x, z) && built.isClear(x, z, 2.4) && carriageway.isClear(x, z, 1.6)) place(x, z, r);
+        if (area.isTaken(x, z) && designed.isClear(x, z, 1) && built.isClear(x, z, 2.4) && carriageway.isClear(x, z, 1.6)) place(x, z, r);
       }
     }
   };
   each(green, 8.5, 'green', (x, z, r) => {
-    if (r('p') < 0.78) add(pick(PARK_TREES, r('k')), x, z, r('h') * 6.28, 0.8 + r('s') * 0.5);
+    if (woods.isTaken(x, z)) {
+      if (r('p') < 0.86) add(pick(WOOD_TREES, r('k')), x, z, r('h') * 6.28, 1.25 + r('s') * 0.75);
+    } else if (r('p') < 0.78) add(pick(PARK_TREES, r('k')), x, z, r('h') * 6.28, 0.8 + r('s') * 0.5);
   });
   // Backyards and empty lots.
   for (let x = -half + 5; x < half; x += 10) {
@@ -122,7 +140,7 @@ function scatter({ green, plaza, reserved, built, carriageway, half }: PropInput
       const px = x + (r('x') - 0.5) * 8;
       const pz = z + (r('z') - 0.5) * 8;
       if (r('p') > 0.5 || !built.isClear(px, pz, 2.2) || !carriageway.isClear(px, pz, 5.5)) continue;
-      if (![green, plaza, reserved].every((area) => area.isClear(px, pz, 1))) continue;
+      if (![green, plaza, designed, reserved].every((area) => area.isClear(px, pz, 1))) continue;
       add(pick(YARD_TREES, r('k')), px, pz, r('h') * 6.28, 0.6 + r('s') * 0.4);
     }
   }

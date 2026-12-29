@@ -21,6 +21,7 @@ import { convert, distanceToFeature } from './convert.ts';
 import type { Report } from './convert.ts';
 import { lower, smooth } from './elevation.ts';
 import type { ElevationCache } from './elevation.ts';
+import { PLACES } from './places.ts';
 import { validateResponse } from './osm.ts';
 import { tileFileName } from './tiles.ts';
 
@@ -76,6 +77,7 @@ async function main(): Promise<void> {
     terrain: lower(ground, zero),
     surroundings: lower(smooth(elevation.surroundings, SURROUNDINGS.step), zero),
     fillEmptyLots: !process.argv.includes('--only-osm'),
+    places: PLACES,
     origin: ORIGIN,
     bounds: MAP_BOUNDS,
     tileSize: TILE_SIZE,

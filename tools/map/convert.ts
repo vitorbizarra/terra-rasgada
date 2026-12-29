@@ -36,6 +36,7 @@ import type { OsmElement, OverpassResponse, Tags } from './osm.ts';
 import { createProjection } from './projection.ts';
 import type { LatLon, PlanePoint, Projection } from './projection.ts';
 import { pick } from './random.ts';
+import type { Places, Ring } from './places.ts';
 import { placeProps } from './props.ts';
 import { Raster } from './raster.ts';
 import { SIDEWALK_WIDTH, findCrosswalks, findJunctions, placeSigns, round } from './streets.ts';
@@ -58,6 +59,8 @@ export interface ConvertOptions {
   surroundings: TerrainGrid;
   /** Fill empty lots with buildings that are not in OpenStreetMap. */
   fillEmptyLots: boolean;
+  /** Real places detailed by hand. */
+  places?: Places;
 }
 
 export interface Report {
@@ -86,6 +89,19 @@ interface BuildingShape {
   tags: Tags;
 }
 
+const NO_PLACES: Places = {
+  buildings: {}, extraBuildings: [], greenSquares: [], plazas: [], greens: [], woods: [], designed: [], props: [], landmarks: [], paving: [],
+};
+
+/** All rings go the same way round, or overlapping ones would cancel each other. */
+function ringOf(ring: Ring): Path {
+  const path = toPath(ring.map(([x, z]) => ({ x, z })));
+  const area = path.reduce((sum, p, i) => sum + p.x * path[(i + 1) % path.length]!.y - path[(i + 1) % path.length]!.x * p.y, 0);
+  return area < 0 ? path.reverse() : path;
+}
+
+const joined = (rings: readonly Ring[]): Paths => unite(rings.map(ringOf));
+
 const elementId = (el: OsmElement): string => `${el.type[0]}${el.id}`;
 
 const isUnderground = (t: Tags): boolean =>
@@ -109,9 +125,23 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
 
   const terrain = new Terrain(options.terrain);
   const { bounds } = options;
+  const places = options.places ?? NO_PLACES;
   const buildings = readBuildings(osm.elements, projection, options, terrain, report);
   const roads = readRoads(osm.elements, projection, report);
-  const layers = buildLayers(osm.elements, roads, projection, report);
+  for (const extra of options.fillEmptyLots ? places.extraBuildings : []) {
+    const shape = { outer: ringOf(extra.ring), holes: [] };
+    buildings.push({
+      shape,
+      centre: centroid(shape),
+      tags: {},
+      data: {
+        id: extra.id, level: levelOf(shape, terrain), base: 0, height: extra.height, heightSource: 'default',
+        use: extra.use, look: extra.look, fronts: [], generated: true, ...toPolygon(shape, terrain),
+      },
+    });
+    report.generated++;
+  }
+  const layers = buildLayers(osm.elements, roads, projection, places, report);
   findOverlaps(roads, buildings, report);
 
   const around = { minX: bounds.minX - 10, minZ: bounds.minZ - 10, maxX: bounds.maxX + 10, maxZ: bounds.maxZ + 10 };
@@ -170,6 +200,9 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
     carriageway,
     green: rasterOf(layers.green),
     plaza: rasterOf(layers.plaza),
+    designed: rasterOf(joined(places.designed)),
+    woods: rasterOf(joined(places.woods)),
+    placed: places.props,
     reserved: rasterOf(...readKeepFree(osm.elements, projection)),
     signals: osm.elements
       .filter((e) => e.type === 'node' && e.tags?.['highway'] === 'traffic_signals')
@@ -205,6 +238,12 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
       crosswalks: crosswalks.filter((c) => inCell(c.position)),
       signs: signs.filter((s) => inCell(s.position)),
       props: Object.fromEntries(PROP_KINDS.map((k) => [k, props[k].filter(inCell)])) as Tile['props'],
+      landmarks: places.landmarks
+        .filter((l) => contains(cell.bounds, l))
+        .map((l) => ({ kind: l.kind, position: [l.x, round(terrain.heightAt(l.x, l.z)), l.z], heading: round(l.heading, 1000) })),
+      paving: places.paving
+        .map((p) => ({ ring: toVec3(ringOf(p.ring), terrain), color: p.color }))
+        .filter((p) => inCell(p.ring[0]!)),
       wires: wires.filter(([from]) => inCell(from)),
     });
     const real = own.filter((b) => !b.data.generated);
@@ -286,7 +325,7 @@ function describeBuilding(b: BuildingShape, roads: RoadShape[], open: Raster, bu
       }
     }
   });
-  if (b.data.generated) return;
+  if (b.data.generated || b.data.look) return;
   const street = b.data.fronts.length ? closestRoad(roads, b.centre) : null;
   b.data.use = buildingUse(b.tags, b.data.height, street !== null && (isCommercial(street) || street.kind === 'pedestrian'), hash01(`use/${b.data.id}`));
   const trade = tradeOf(b.tags) ?? (b.data.use === 'shop' ? pick(COMMON_TRADES, hash01(`trade/${b.data.id}`)) : undefined);
@@ -326,7 +365,7 @@ function discard(report: Report, reason: string, el: OsmElement): void {
 function readBuildings(
   elements: OsmElement[],
   projection: Projection,
-  { bounds }: ConvertOptions,
+  { bounds, places = NO_PLACES }: ConvertOptions,
   terrain: Terrain,
   report: Report,
 ): BuildingShape[] {
@@ -349,16 +388,19 @@ function readBuildings(
       discard(report, 'contorno aberto ou incompleto', el);
       continue;
     }
-    const shapes = cleanRings(outline.outers, outline.inners, MIN_BUILDING_AREA);
+    const id = elementId(el);
+    const known = places.buildings[id];
+    const shapes = known?.parts
+      ? known.parts.map((part) => ({ outer: ringOf(part.ring), holes: [] }))
+      : cleanRings(outline.outers, outline.inners, MIN_BUILDING_AREA);
     if (!shapes.length) {
       discard(report, 'área nula ou menor que 2 m²', el);
       continue;
     }
-    if (shapes.length !== outline.outers.length) report.repaired++;
+    if (!known?.parts && shapes.length !== outline.outers.length) report.repaired++;
 
     const tags = el.tags!;
-    const id = elementId(el);
-    const { height, source } = buildingHeight(tags, id);
+    const { height, source } = known?.height ? { height: known.height, source: 'default' as const } : buildingHeight(tags, id);
     const canopy = tags['building'] === 'roof' || tags['building'] === 'carport';
     const minHeight = canopy ? height - CANOPY_THICKNESS : (parseLength(tags['min_height']) ?? 0);
     const base = Math.min(Math.max(0, minHeight), height - 0.3);
@@ -369,19 +411,24 @@ function readBuildings(
         report.outsideMap++;
         return;
       }
-      report.buildings++;
-      report.heightSources[source]++;
+      const part = known?.parts?.[i];
+      const look = part?.look ?? known?.look;
+      if (i === 0) {
+        report.buildings++;
+        report.heightSources[source]++;
+      }
       result.push({
         shape,
         centre,
         tags,
         data: {
           id: i === 0 ? id : `${id}-${i}`,
-          level: levelOf(shape, terrain),
+          level: known?.floorAt ? round(terrain.heightAt(...known.floorAt)) : levelOf(shape, terrain),
           base: round(base),
-          height: round(height),
+          height: round(part?.height ?? height),
           heightSource: source,
-          use: 'house',
+          use: look ? 'public' : 'house',
+          ...(look ? { look } : {}),
           fronts: [],
           ...toPolygon(shape, terrain),
         },
@@ -423,6 +470,7 @@ function buildLayers(
   elements: OsmElement[],
   roads: RoadShape[],
   projection: Projection,
+  places: Places,
   report: Report,
 ): Record<SurfaceKind, Paths> {
   const water: Paths = [];
@@ -441,7 +489,7 @@ function buildLayers(
       }
       continue;
     }
-    const target = areaTarget(t, { water, vegetation, squares, parks });
+    const target = places.greenSquares.includes(elementId(el)) ? parks : areaTarget(t, { water, vegetation, squares, parks });
     if (!target) continue;
     const outline = readOutline(el, projection);
     const shapes = outline ? cleanRings(outline.outers, outline.inners, 1) : [];
@@ -465,9 +513,9 @@ function buildLayers(
   };
   const road = claim(areaOf((r) => r.use === 'vehicle'));
   const sidewalk = claim([...kerbs, ...areaOf((r) => r.use === 'pedestrian' && r.kind !== 'pedestrian')]);
-  const promenade = claim(areaOf((r) => r.kind === 'pedestrian'));
+  const promenade = claim([...areaOf((r) => r.kind === 'pedestrian'), ...joined(places.plazas)]);
   const waterArea = claim(water);
-  const vegetationArea = claim(vegetation);
+  const vegetationArea = claim([...joined(places.greens), ...vegetation]);
   const squareArea = claim(squares);
   const parkArea = claim(parks);
   const everything = toPath([

@@ -3,6 +3,8 @@ import type { Bounds, PropKind, Tile } from '../../shared/mapFormat.ts';
 import { Terrain } from '../../shared/terrain.ts';
 import type { TerrainGrid } from '../../shared/terrain.ts';
 import { FIXED_STEP } from '../core/loop.ts';
+import { landmarkModel } from '../landmarks/models.ts';
+import { corners, placer } from '../landmarks/placement.ts';
 import { convexParts } from '../world/polygon.ts';
 
 /** Collision layers. */
@@ -104,9 +106,16 @@ export class PhysicsWorld {
         solid.addHull(points);
       }
     }
+    const props = new ShapeGroup();
+    for (const l of tile.landmarks) {
+      for (const part of landmarkModel(l.kind).parts) {
+        if (!part.solid) continue;
+        const points = new Float32Array(corners(part).flatMap(placer(l, part.turn)));
+        (part.solid === 'wall' ? solid : props).addHull(points);
+      }
+    }
     solid.addTo(this.world, SOLID);
 
-    const props = new ShapeGroup();
     const post = (x: number, y: number, z: number, radius: number): void =>
       props.add(new RAPIER.Cylinder(POST_HALF_HEIGHT, radius), x, y + POST_HALF_HEIGHT - 0.3, z);
     for (const [kind, radius] of Object.entries(POSTS) as [PropKind, number][]) {
