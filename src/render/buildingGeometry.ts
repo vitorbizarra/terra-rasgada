@@ -3,7 +3,7 @@ import type { Building, Landmark, Tile, Vec3 } from '../../shared/mapFormat.ts';
 import { insidePolygon } from '../world/polygon.ts';
 import { GeometryBuilder } from './geometryBuilder.ts';
 import type { Extra, Point } from './geometryBuilder.ts';
-import { signedArea } from './groundGeometry.ts';
+import { signedArea } from '../world/river.ts';
 import { addLandmark } from './landmarks.ts';
 import { FACADE } from './materials.ts';
 import {

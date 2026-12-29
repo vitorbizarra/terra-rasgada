@@ -29,7 +29,7 @@ const NOISE = `
  * First component of the attribute of the ground: which pattern to draw. The
  * mosaics also use the others: position along and across, and half of the width.
  */
-export const GROUND_PATTERN = { road: 1, sidewalk: 2, plaza: 3, water: 4, green: 5, earth: 6, promenade: 7, mosaicWalk: 8, rosette: 9, squareTiles: 10, loops: 11 } as const;
+export const GROUND_PATTERN = { road: 1, sidewalk: 2, plaza: 3, water: 4, green: 5, earth: 6, promenade: 7, mosaicWalk: 8, rosette: 9, squareTiles: 10, loops: 11, river: 12 } as const;
 
 const paintGround = paintWith(
   'ground',
@@ -70,6 +70,10 @@ const paintGround = paintWith(
       shade = 1.0 - 0.13 * mix(0.5, smoothstep(-aa, aa, wave), fade) + 0.05 * wide;
     } else if (kind == 4.0) {
       shade = 0.9 + 0.2 * valueNoise(p * 0.8);
+    } else if (kind == 12.0) {
+      // Long ripples, and some light from the sky.
+      shade = 0.84 + 0.2 * valueNoise(p * vec2(0.35, 0.12)) + 0.14 * valueNoise(p * 1.1);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.55, 0.46), smoothstep(0.55, 0.85, valueNoise(p * vec2(0.5, 0.16) + 9.0)) * 0.35);
     } else if (kind == 5.0) {
       shade = 0.82 + 0.25 * valueNoise(p * 0.35) + 0.12 * valueNoise(p * 2.3);
       // The red earth shows where the grass is worn.

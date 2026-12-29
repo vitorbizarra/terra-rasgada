@@ -4,7 +4,8 @@ import type { Terrain } from '../../shared/terrain.ts';
 import { drapePolygon } from '../world/drape.ts';
 import { GeometryBuilder } from './geometryBuilder.ts';
 import type { Extra, Point } from './geometryBuilder.ts';
-import { KERB_HEIGHT, signedArea } from './groundGeometry.ts';
+import { signedArea } from '../world/river.ts';
+import { KERB_HEIGHT } from './groundGeometry.ts';
 import { GROUND_PATTERN } from './materials.ts';
 import { PAINT_BLUE, PAINT_WHITE, PAINT_YELLOW, PAVING } from './palette.ts';
 

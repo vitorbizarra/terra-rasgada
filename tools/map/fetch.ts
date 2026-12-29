@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import type { Bounds } from '../../shared/mapFormat.ts';
 import type { TerrainGrid } from '../../shared/terrain.ts';
 import {
   CACHE_FILE,
@@ -51,10 +52,14 @@ async function save(file: string, text: string): Promise<void> {
   console.log(`Salvo em ${file} (${(text.length / 1024).toFixed(0)} KB)`);
 }
 
+const widen = (b: Bounds, by: number): Bounds => ({ minX: b.minX - by, minZ: b.minZ - by, maxX: b.maxX + by, maxZ: b.maxZ + by });
+const area = widen(MAP_BOUNDS, FETCH_MARGIN_M);
+const nw = projection.toLatLon({ x: area.minX, z: area.minZ });
+const se = projection.toLatLon({ x: area.maxX, z: area.maxZ });
+const box = { west: nw.lon, south: se.lat, east: se.lon, north: nw.lat };
+
 async function fetchMap(): Promise<void> {
-  const nw = projection.toLatLon({ x: MAP_BOUNDS.minX - FETCH_MARGIN_M, z: MAP_BOUNDS.minZ - FETCH_MARGIN_M });
-  const se = projection.toLatLon({ x: MAP_BOUNDS.maxX + FETCH_MARGIN_M, z: MAP_BOUNDS.maxZ + FETCH_MARGIN_M });
-  const query = buildQuery(se.lat, nw.lon, nw.lat, se.lon);
+  const query = buildQuery(box.south, box.west, box.north, box.east);
   const text = await retry('Overpass', async (attempt) => {
     const endpoint = OVERPASS_ENDPOINTS[attempt % OVERPASS_ENDPOINTS.length]!;
     console.log(`Baixando o mapa de ${endpoint}`);
@@ -72,8 +77,8 @@ async function fetchMap(): Promise<void> {
   await save(CACHE_FILE, text);
 }
 
-async function fetchGrid(half: number, step: number): Promise<TerrainGrid> {
-  const grid = emptyGrid(half, step);
+async function fetchGrid(area: Bounds, step: number): Promise<TerrainGrid> {
+  const grid = emptyGrid(area, step);
   const points = gridPoints(grid).map(projection.toLatLon);
   for (let i = 0; i < points.length; i += ELEVATION_BATCH) {
     const batch = points.slice(i, i + ELEVATION_BATCH);
@@ -102,8 +107,8 @@ async function fetchGrid(half: number, step: number): Promise<TerrainGrid> {
 async function fetchElevation(): Promise<void> {
   console.log('Baixando o relevo (cerca de um minuto)');
   const cache: ElevationCache = {
-    terrain: await fetchGrid(TERRAIN.half, TERRAIN.step),
-    surroundings: await fetchGrid(SURROUNDINGS.half, SURROUNDINGS.step),
+    terrain: await fetchGrid(widen(MAP_BOUNDS, TERRAIN.margin), TERRAIN.step),
+    surroundings: await fetchGrid(widen({ minX: 0, minZ: 0, maxX: 0, maxZ: 0 }, SURROUNDINGS.half), SURROUNDINGS.step),
   };
   await save(ELEVATION_CACHE_FILE, JSON.stringify(cache));
 }

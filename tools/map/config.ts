@@ -9,9 +9,8 @@ export const ORIGIN_FEATURE_NAME = 'Praça Coronel Fernando Prestes';
 export const ORIGIN_TOLERANCE_M = 30;
 
 export const TILE_SIZE = 250;
-export const TILES_PER_SIDE = 4;
-const half = (TILE_SIZE * TILES_PER_SIDE) / 2;
-export const MAP_BOUNDS: Bounds = { minX: -half, minZ: -half, maxX: half, maxZ: half };
+/** Whole tiles around the origin. To the east it goes further, to reach the Sorocaba river. */
+export const MAP_BOUNDS: Bounds = { minX: -500, minZ: -500, maxX: 750, maxZ: 500 };
 
 /** Extra area fetched so that streets do not end before the edge of the map. */
 export const FETCH_MARGIN_M = 60;
@@ -27,8 +26,8 @@ export const OVERPASS_ENDPOINTS = [
 
 /** SRTM, public domain, by NASA. */
 export const ELEVATION_ENDPOINT = 'https://api.opentopodata.org/v1/srtm30m';
-/** Two grids centred on the origin: a fine one for the map and a coarse one for the horizon. */
-export const TERRAIN = { step: 25, half: 575, smoothing: 38 };
+/** A fine grid for the map, with a margin, and a coarse one for the horizon, centred on the origin. */
+export const TERRAIN = { step: 25, margin: 75, smoothing: 38 };
 export const SURROUNDINGS = { step: 125, half: 2500 };
 
 /** Tiles with a smaller built share than this are reported as possibly incomplete. */

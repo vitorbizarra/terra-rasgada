@@ -3,10 +3,12 @@ import { SURFACE_KINDS } from '../../shared/mapFormat.ts';
 import type { Bounds, Tile, Vec3 } from '../../shared/mapFormat.ts';
 import type { Terrain } from '../../shared/terrain.ts';
 import { drapePolygon, drapeSegment } from '../world/drape.ts';
+import { signedArea } from '../world/river.ts';
 import { GeometryBuilder, triangulate } from './geometryBuilder.ts';
 import type { Extra, Point } from './geometryBuilder.ts';
 import { GROUND_PATTERN } from './materials.ts';
 import { KERB, SURFACE_COLOR } from './palette.ts';
+import { RIVER_DEPTH, addBanks } from './riverGeometry.ts';
 
 /** The road is drawn this far below the sidewalk. The ground for physics stays level with the sidewalk. */
 export const KERB_HEIGHT = 0.1;
@@ -14,7 +16,7 @@ export const KERB_HEIGHT = 0.1;
 export function buildGround(tile: Tile, terrain: Terrain): BufferGeometry {
   const g = new GeometryBuilder('ground');
   for (const kind of SURFACE_KINDS) {
-    const offset = kind === 'road' || kind === 'water' ? -KERB_HEIGHT : 0;
+    const offset = kind === 'river' ? -RIVER_DEPTH : kind === 'road' || kind === 'water' ? -KERB_HEIGHT : 0;
     const extra: Extra = [GROUND_PATTERN[kind], 0, 0, 0];
     for (const polygon of tile.surfaces[kind]) {
       const points = [polygon.outer, ...polygon.holes].flat();
@@ -27,23 +29,13 @@ export function buildGround(tile: Tile, terrain: Terrain): BufferGeometry {
           );
         });
       }
-      if (offset < 0) {
+      if (offset < 0 && kind !== 'river') {
         for (const ring of [polygon.outer, ...polygon.holes]) addKerb(g, ring, ring === polygon.outer, tile.bounds, terrain);
       }
     }
   }
+  addBanks(g, tile, terrain);
   return g.build();
-}
-
-/** Positive is clockwise seen from above. */
-export function signedArea(ring: Vec3[]): number {
-  let sum = 0;
-  for (let i = 0; i < ring.length; i++) {
-    const a = ring[i]!;
-    const b = ring[(i + 1) % ring.length]!;
-    sum += a[0] * b[2] - b[0] * a[2];
-  }
-  return sum / 2;
 }
 
 const onSameEdge = (a: Vec3, b: Vec3, t: Bounds): boolean =>

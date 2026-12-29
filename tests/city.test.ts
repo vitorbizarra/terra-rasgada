@@ -4,7 +4,7 @@ import { convert } from '../tools/map/convert.ts';
 import { smooth } from '../tools/map/elevation.ts';
 import { Raster } from '../tools/map/raster.ts';
 import { buildingUse } from '../tools/map/uses.ts';
-import { tiles as realTiles } from './harness.ts';
+import { manifest, tiles as realTiles } from './harness.ts';
 import { options, response, square, way } from './fixtures.ts';
 
 const crossing = () => way([[5, -90], [5, 5], [5, 90]], { highway: 'secondary', name: 'Rua Dois' });
@@ -59,7 +59,7 @@ describe('streets', () => {
 });
 
 it('puts no object inside a building of the real map', () => {
-  const built = new Raster({ minX: -510, minZ: -510, maxX: 510, maxZ: 510 });
+  const built = new Raster(manifest.bounds);
   for (const b of all(realTiles, (t) => t.buildings)) {
     built.fill([b.outer.map(([x, , z]) => ({ x: Math.round(x * 100), y: Math.round(z * 100) }))]);
   }

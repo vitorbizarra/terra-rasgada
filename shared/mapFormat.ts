@@ -4,7 +4,7 @@ import type { TerrainGrid } from './terrain.ts';
  * Format of the files in public/map. Written by tools/map, read by the game.
  * Units are metres on a local plane: X points east, Z points south, Y is elevation.
  */
-export const MAP_FORMAT_VERSION = 4;
+export const MAP_FORMAT_VERSION = 5;
 
 export type Vec3 = [x: number, y: number, z: number];
 
@@ -60,7 +60,7 @@ export interface Road {
 }
 
 /** Surfaces never overlap, and together they cover the whole tile. */
-export const SURFACE_KINDS = ['road', 'sidewalk', 'plaza', 'water', 'green', 'earth'] as const;
+export const SURFACE_KINDS = ['road', 'sidewalk', 'plaza', 'river', 'water', 'green', 'earth'] as const;
 export type SurfaceKind = (typeof SURFACE_KINDS)[number];
 
 export const PROP_KINDS = [

@@ -1,3 +1,4 @@
+import type { Bounds } from '../../shared/mapFormat.ts';
 import type { TerrainGrid } from '../../shared/terrain.ts';
 import type { PlanePoint } from './projection.ts';
 
@@ -6,9 +7,9 @@ export interface ElevationCache {
   surroundings: TerrainGrid;
 }
 
-export function emptyGrid(half: number, step: number): TerrainGrid {
-  const cols = Math.round((2 * half) / step) + 1;
-  return { minX: -half, minZ: -half, step, cols, rows: cols, heights: [] };
+export function emptyGrid(area: Bounds, step: number): TerrainGrid {
+  const count = (from: number, to: number): number => Math.round((to - from) / step) + 1;
+  return { minX: area.minX, minZ: area.minZ, step, cols: count(area.minX, area.maxX), rows: count(area.minZ, area.maxZ), heights: [] };
 }
 
 export function gridPoints(g: TerrainGrid): PlanePoint[] {

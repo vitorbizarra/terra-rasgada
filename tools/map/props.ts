@@ -1,5 +1,5 @@
 import { PROP_KINDS } from '../../shared/mapFormat.ts';
-import type { Bay, BayUse, PropKind, PropPlacement, Vec3 } from '../../shared/mapFormat.ts';
+import type { Bay, BayUse, Bounds, PropKind, PropPlacement, Vec3 } from '../../shared/mapFormat.ts';
 import type { Terrain } from '../../shared/terrain.ts';
 import { hash01, hasSidewalk } from './attributes.ts';
 import { isCommercial } from './lots.ts';
@@ -33,6 +33,7 @@ export interface PropInput {
   carriageway: Raster;
   green: Raster;
   plaza: Raster;
+  water: Raster;
   /** Railways, car parks and the like: no trees. */
   reserved: Raster;
   /** Squares laid out by hand: nothing is scattered on them. */
@@ -44,7 +45,7 @@ export interface PropInput {
   signals: PlanePoint[];
   /** No parked cars around these points. */
   keepFree: PlanePoint[];
-  half: number;
+  bounds: Bounds;
 }
 
 export const POLE_HEIGHT = 8;
@@ -65,14 +66,15 @@ export function placeProps(input: PropInput): { props: Props; wires: [Vec3, Vec3
   const wires: [Vec3, Vec3][] = [];
   const bays: Bay[] = [];
   const { terrain, built, carriageway } = input;
-  const inMap = (x: number, z: number): boolean => Math.max(Math.abs(x), Math.abs(z)) < input.half - 1.5;
+  const { bounds, water } = input;
+  const inMap = (x: number, z: number): boolean => x > bounds.minX + 1.5 && x < bounds.maxX - 1.5 && z > bounds.minZ + 1.5 && z < bounds.maxZ - 1.5;
   const add = (kind: PropKind, x: number, z: number, heading = 0, scale = 1, lift = 0): void => {
     props[kind].push([round(x), round(terrain.heightAt(x, z) + lift), round(z), round(heading, 1000), round(scale)]);
   };
   const nearJunction = (x: number, z: number, margin: number): boolean =>
     input.junctions.some((j) => Math.hypot(j.x - x, j.z - z) < j.radius + margin);
   const onSidewalk = (x: number, z: number, radius: number): boolean =>
-    inMap(x, z) && built.isClear(x, z, radius) && carriageway.isClear(x, z, 0.3);
+    inMap(x, z) && built.isClear(x, z, radius) && carriageway.isClear(x, z, 0.3) && water.isClear(x, z, 0.4);
 
   // Alleys and driveways, where parked cars would close the way.
   const mouths = input.roads.filter((r) => r.use === 'vehicle' && !hasSidewalk(r.kind)).flatMap((r) => [r.line[0]!, r.line.at(-1)!]).map((p) => ({ x: p.x / 100, z: p.y / 100 }));
@@ -157,14 +159,14 @@ export function placeProps(input: PropInput): { props: Props; wires: [Vec3, Vec3
 
 type Add = (kind: PropKind, x: number, z: number, heading?: number, scale?: number) => void;
 
-function scatter({ green, plaza, designed, woods, reserved, built, carriageway, half }: PropInput, add: Add): void {
+function scatter({ green, plaza, designed, woods, reserved, water, built, carriageway, bounds }: PropInput, add: Add): void {
   const each = (area: Raster, spacing: number, key: string, place: (x: number, z: number, r: (n: string) => number) => void): void => {
-    for (let gx = -half + spacing / 2; gx < half; gx += spacing) {
-      for (let gz = -half + spacing / 2; gz < half; gz += spacing) {
+    for (let gx = bounds.minX + spacing / 2; gx < bounds.maxX; gx += spacing) {
+      for (let gz = bounds.minZ + spacing / 2; gz < bounds.maxZ; gz += spacing) {
         const r = (n: string): number => hash01(`${key}/${gx}/${gz}/${n}`);
         const x = gx + (r('x') - 0.5) * spacing * 0.7;
         const z = gz + (r('z') - 0.5) * spacing * 0.7;
-        if (area.isTaken(x, z) && designed.isClear(x, z, 1) && built.isClear(x, z, 2.4) && carriageway.isClear(x, z, 1.6)) place(x, z, r);
+        if (area.isTaken(x, z) && designed.isClear(x, z, 1) && built.isClear(x, z, 2.4) && carriageway.isClear(x, z, 1.6) && water.isClear(x, z, 1.5)) place(x, z, r);
       }
     }
   };
@@ -174,13 +176,13 @@ function scatter({ green, plaza, designed, woods, reserved, built, carriageway, 
     } else if (r('p') < 0.78) add(pick(PARK_TREES, r('k')), x, z, r('h') * 6.28, 0.8 + r('s') * 0.5);
   });
   // Backyards and empty lots.
-  for (let x = -half + 5; x < half; x += 10) {
-    for (let z = -half + 5; z < half; z += 10) {
+  for (let x = bounds.minX + 5; x < bounds.maxX; x += 10) {
+    for (let z = bounds.minZ + 5; z < bounds.maxZ; z += 10) {
       const r = (n: string): number => hash01(`yard/${x}/${z}/${n}`);
       const px = x + (r('x') - 0.5) * 8;
       const pz = z + (r('z') - 0.5) * 8;
       if (r('p') > 0.5 || !built.isClear(px, pz, 2.2) || !carriageway.isClear(px, pz, 5.5)) continue;
-      if (![green, plaza, designed, reserved].every((area) => area.isClear(px, pz, 1))) continue;
+      if (![green, plaza, water, designed, reserved].every((area) => area.isClear(px, pz, 1))) continue;
       add(pick(YARD_TREES, r('k')), px, pz, r('h') * 6.28, 0.6 + r('s') * 0.4);
     }
   }

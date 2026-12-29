@@ -10,11 +10,15 @@ export const SURFACE_COLOR: Record<SurfaceKind, Color> = {
   road: c(0x57555b),
   sidewalk: c(0xc4b8a6),
   plaza: c(0xd2ad88),
+  // Rio Sorocaba runs brown with earth.
+  river: c(0x7d7452),
   water: c(0x4b8794),
   green: c(0x74903f),
   earth: EARTH,
 };
 
+export const BANK = c(0x6f7f42);
+export const GUARD_RAIL = c(0xc9cdca);
 export const KERB = c(0xddd3c0);
 export const PAINT_WHITE = c(0xece8dd);
 export const PAINT_YELLOW = c(0xe9b233);

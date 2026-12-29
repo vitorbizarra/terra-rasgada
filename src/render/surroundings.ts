@@ -77,10 +77,11 @@ export function createSkyline(manifest: Manifest): InstancedMesh {
   for (let i = 0; i < SKYLINE.count; i++) {
     // Denser near the map, where it matters.
     const away = SKYLINE.from + random() ** 1.6 * SKYLINE.reach;
-    const along = (random() - 0.5) * (b.maxX - b.minX + 2 * away);
+    const share = random() - 0.5;
+    const x0 = b.minX - away, x1 = b.maxX + away, z0 = b.minZ - away, z1 = b.maxZ + away;
+    const alongX = (x0 + x1) / 2 + share * (x1 - x0), alongZ = (z0 + z1) / 2 + share * (z1 - z0);
     const side = Math.floor(random() * 4);
-    const edge = b.maxX + away;
-    const [x, z] = side === 0 ? [along, -edge] : side === 1 ? [along, edge] : side === 2 ? [-edge, along] : [edge, along];
+    const [x, z] = side === 0 ? [alongX, z0] : side === 1 ? [alongX, z1] : side === 2 ? [x0, alongZ] : [x1, alongZ];
     const tower = random() < 0.07;
     const height = tower ? 18 + random() * 38 : 4 + random() * 5;
     dummy.position.set(x!, terrain.heightAt(x!, z!) - 2, z!);

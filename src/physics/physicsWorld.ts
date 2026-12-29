@@ -6,6 +6,7 @@ import { FIXED_STEP } from '../core/loop.ts';
 import { landmarkModel } from '../landmarks/models.ts';
 import { corners, placer } from '../landmarks/placement.ts';
 import { convexParts } from '../world/polygon.ts';
+import { bankEdges } from '../world/river.ts';
 
 /** Collision layers. */
 const SOLID = 1;
@@ -38,6 +39,8 @@ const BENCH = { x: 0.8, y: 0.25, z: 0.25 };
 const BARRIER_THICKNESS = 8;
 const BARRIER_HEIGHT = 160;
 const BARRIER_PIECE = 50;
+/** Along the river, from below the ground up to where nobody can jump over it. */
+const BANK_WALL = { bottom: 2, top: 8, halfThickness: 0.15 };
 
 /** Rapier world with everything that does not move. */
 export class PhysicsWorld {
@@ -116,6 +119,15 @@ export class PhysicsWorld {
       }
     }
     solid.addTo(this.world, SOLID);
+    const banks = new ShapeGroup();
+    for (const { a, b } of bankEdges(tile)) {
+      const length = Math.hypot(b[0] - a[0], b[2] - a[2]);
+      const { bottom, top, halfThickness } = BANK_WALL;
+      const y = (a[1] + b[1]) / 2 + (top - bottom) / 2;
+      const shape = new RAPIER.Cuboid(halfThickness, (top + bottom) / 2, length / 2 + halfThickness);
+      banks.add(shape, (a[0] + b[0]) / 2, y, (a[2] + b[2]) / 2, Math.atan2(b[0] - a[0], b[2] - a[2]));
+    }
+    banks.addTo(this.world, BARRIER);
 
     const post = (x: number, y: number, z: number, radius: number): void =>
       props.add(new RAPIER.Cylinder(POST_HALF_HEIGHT, radius), x, y + POST_HALF_HEIGHT - 0.3, z);

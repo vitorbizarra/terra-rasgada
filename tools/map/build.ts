@@ -14,7 +14,6 @@ import {
   OUTPUT_DIR,
   SURROUNDINGS,
   TERRAIN,
-  TILES_PER_SIDE,
   TILE_SIZE,
 } from './config.ts';
 import { convert, distanceToFeature } from './convert.ts';
@@ -44,7 +43,7 @@ function printReport(report: Report, manifest: Manifest, bytes: number): void {
   for (const o of overlaps.slice(0, 10)) console.log(`  ${o.road} x ${o.building}: ${o.area} m²`);
 
   console.log('\nÁrea construída no OSM por bloco (norte em cima; * = podem faltar prédios no OSM):');
-  for (let row = 0; row < TILES_PER_SIDE; row++) {
+  for (let row = 0; manifest.tiles.some((t) => t.row === row); row++) {
     const line = manifest.tiles
       .filter((t) => t.row === row)
       .map((t) => {

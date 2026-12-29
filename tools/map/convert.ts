@@ -43,6 +43,7 @@ import { pick } from './random.ts';
 import type { ChosenSpawn, PlacedPoint, Places, Ring } from './placing.ts';
 import { placeProps } from './props.ts';
 import { Raster } from './raster.ts';
+import { levelBanks } from './river.ts';
 import { findCrosswalks, findJunctions, fitBetweenBuildings, placeSigns, round } from './streets.ts';
 import type { RoadShape } from './streets.ts';
 import { contains, createTileCells, tileFileName } from './tiles.ts';
@@ -127,7 +128,8 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
     roadsThroughBuildings: [],
   };
 
-  const terrain = new Terrain(options.terrain);
+  const ground = levelBanks(options.terrain, readRiver(osm.elements, projection));
+  const terrain = new Terrain(ground);
   const { bounds } = options;
   const places = options.places ?? NO_PLACES;
   const buildings = readBuildings(osm.elements, projection, options, terrain, report);
@@ -161,7 +163,7 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
   for (const b of buildings) built.fill(shapePaths([b.shape]));
 
   if (options.fillEmptyLots) {
-    const taken = rasterOf(layers.road, layers.sidewalk, layers.plaza, layers.water, layers.green);
+    const taken = rasterOf(layers.road, layers.sidewalk, layers.plaza, layers.river, layers.water, layers.green);
     for (const b of buildings) taken.fill(unite(grow(shapePaths([b.shape]), 0.3)));
     for (const paths of readKeepFree(osm.elements, projection)) taken.fill(paths);
     for (const lot of fillLots(roads, taken, (p) => contains(bounds, p))) {
@@ -210,6 +212,7 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
     carriageway,
     green: rasterOf(layers.green),
     plaza: rasterOf(layers.plaza),
+    water: rasterOf(layers.river, layers.water),
     designed: rasterOf(joined(places.designed)),
     woods: rasterOf(joined(places.woods)),
     placed: places.props,
@@ -218,7 +221,7 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
       .filter((e) => e.type === 'node' && e.tags?.['highway'] === 'traffic_signals')
       .map((e) => projection.toPlane({ lat: e.lat!, lon: e.lon! })),
     keepFree: [spawn.car, spawn.player].map((p) => ({ x: p.position[0], z: p.position[2] })),
-    half: bounds.maxX,
+    bounds,
   });
 
   const tiles: Tile[] = [];
@@ -282,11 +285,18 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
       attribution: '© colaboradores do OpenStreetMap',
       license: 'ODbL-1.0',
       spawn,
-      terrain: options.terrain,
+      terrain: ground,
       surroundings: options.surroundings,
       tiles: infos,
     },
   };
+}
+
+/** Middle of the river, in the direction of the current. */
+function readRiver(elements: OsmElement[], projection: Projection): PlanePoint[] {
+  return elements
+    .filter((el) => el.type === 'way' && el.tags?.['waterway'] === 'river' && !isUnderground(el.tags))
+    .flatMap((el) => (el.geometry ?? []).filter((p): p is LatLon => p !== null).map(projection.toPlane));
 }
 
 /** Average ground under the outline, so that a building on a slope is half cut and half fill. */
@@ -493,6 +503,8 @@ function readRoads(elements: OsmElement[], projection: Projection, report: Repor
 
 const lengthOf = (line: Path): number => line.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - line[i]!.x, p.y - line[i]!.y) / 100, 0);
 
+/** Width of the grass and the trees beside the river. */
+const GREEN_BANK = 14;
 /** Curve of the kerbs at the corners. */
 const CORNER_RADIUS = 4;
 const CORNER_REACH = 8;
@@ -518,6 +530,7 @@ function buildLayers(
   report: Report,
 ): Record<SurfaceKind, Paths> {
   const water: Paths = [];
+  const river: Paths = [];
   const vegetation: Paths = [];
   const squares: Paths = [];
   const parks: Paths = [];
@@ -529,11 +542,11 @@ function buildLayers(
       const width = parseLength(t['width']) ?? STREAM_WIDTH[t['waterway']];
       const points = (el.geometry ?? []).filter((p): p is LatLon => p !== null);
       if (width && points.length >= 2) {
-        water.push(...bufferLine(toPath(points.map(projection.toPlane)), width));
+        (t['waterway'] === 'river' ? river : water).push(...bufferLine(toPath(points.map(projection.toPlane)), width));
       }
       continue;
     }
-    const target = places.greenSquares.includes(elementId(el)) ? parks : areaTarget(t, { water, vegetation, squares, parks });
+    const target = places.greenSquares.includes(elementId(el)) ? parks : areaTarget(t, { river, water, vegetation, squares, parks });
     if (!target) continue;
     const outline = readOutline(el, projection);
     const shapes = outline ? cleanRings(outline.outers, outline.inners, 1) : [];
@@ -559,8 +572,9 @@ function buildLayers(
   const road = claim(smoothJunctions(areaOf((r) => r.use === 'vehicle'), roads, CORNER_RADIUS, walls));
   const sidewalk = claim([...smoothJunctions(kerbs, roads, CORNER_RADIUS / 2, []), ...areaOf((r) => r.use === 'pedestrian' && r.kind !== 'pedestrian')]);
   const promenade = claim([...areaOf((r) => r.kind === 'pedestrian'), ...joined(places.plazas)]);
+  const riverArea = claim(river);
   const waterArea = claim(water);
-  const vegetationArea = claim([...joined(places.greens), ...vegetation]);
+  const vegetationArea = claim([...joined(places.greens), ...vegetation, ...(river.length ? grow(unite(river), GREEN_BANK) : [])]);
   const squareArea = claim(squares);
   const parkArea = claim(parks);
   const everything = toPath([
@@ -573,6 +587,7 @@ function buildLayers(
     road,
     sidewalk,
     plaza: unite([...promenade, ...squareArea]),
+    river: riverArea,
     water: waterArea,
     green: unite([...vegetationArea, ...parkArea]),
     earth: subtract([everything], taken),
@@ -581,8 +596,9 @@ function buildLayers(
 
 function areaTarget(
   t: Tags,
-  to: { water: Paths; vegetation: Paths; squares: Paths; parks: Paths },
+  to: { river: Paths; water: Paths; vegetation: Paths; squares: Paths; parks: Paths },
 ): Paths | null {
+  if (t['natural'] === 'water' && t['water'] === 'river') return to.river;
   if (t['natural'] === 'water' || t['landuse'] === 'basin' || t['landuse'] === 'reservoir') return to.water;
   if (t['highway']) return t['area'] === 'yes' ? to.squares : null;
   // Most squares in the centre are tagged as parks, but they are mainly paved.
