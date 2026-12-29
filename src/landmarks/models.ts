@@ -7,7 +7,7 @@ import {
 import { SUNK, arch, beam, box, cross, dome, ellipse, plate, rect, round, series, sheet, stairs, triangle, turned, windowPane } from './parts.ts';
 import type { LandmarkModel, P2, Part, WindowStyle } from './parts.ts';
 import {
-  bikeRack, busShelter, figTree, floodLamp, gardenBed, hedgeBushes, hydrant, motorbike, newsstand,
+  bikeRack, busShelter, figTree, floodLamp, gardenBed, grassIsland, hedgeBushes, hydrant, motorbike, newsstand,
   parkingSign, rainTree, taxiStand, totem,
 } from './squareModels.ts';
 
@@ -176,19 +176,24 @@ const planter = (): LandmarkModel => ({
 
 /** Monument to the soldiers of the Italian campaign, inaugurated in 1948. */
 function obelisk(): LandmarkModel {
-  const green = 0x35685e;
+  const green = 0x7c8a72;
+  const rose = [0xb08578, 0xbd9385];
+  const mark = 0x6d6a62;
   return {
     parts: [
-      box(0, 0, SUNK, 0.2, 7, 7, STONE, { solid: 'wall' }),
-      box(0, 0, 0.2, 0.42, 5.8, 5.8, OFF_WHITE, { solid: 'wall' }),
-      box(0, 0, 0.42, 0.64, 4.6, 4.6, STONE, { solid: 'wall' }),
-      box(0, 0, 0.64, 2.6, 3.2, 3.2, green, { solid: 'wall' }),
-      box(0, 0, 2.6, 2.75, 3.4, 3.4, 0x3d6956, { under: true }),
-      box(0, 0, 2.75, 4.3, 2.5, 2.5, WHITE, { solid: 'wall' }),
-      box(0, 0, 4.3, 4.5, 2.7, 2.7, OFF_WHITE, { under: true }),
-      ...fourSides(0, 0, () => [plate(rect(0, 1, 2.2, 1.9), 1.6, 1.64, BRONZE), plate(rect(0, 3.2, 3.8, 1.6), 1.25, 1.28, SHADE)]),
-      box(0, 0, 4.5, 19, 1.55, 1.55, WHITE, { top: [0.6, 0.6], solid: 'post' }),
-      box(0, 0, 19, 19.9, 0.93, 0.93, OFF_WHITE, { top: [0.05, 0.05] }),
+      ...series(6, 7.8, 4.3).map((size, i) => box(0, 0, i ? i * 0.17 : SUNK, (i + 1) * 0.17, size, size, rose[i % 2]!, { solid: 'wall' })),
+      box(0, 0, 1.02, 3.3, 3, 3, green, { solid: 'wall' }),
+      ...[-1.38, 1.38].flatMap((x) => [-1.38, 1.38].map((z) => box(x, z, 1.02, 3.3, 0.42, 0.42, 0x8d9a83))),
+      box(0, 0, 3.3, 3.5, 3.4, 3.4, 0x93a089, { under: true }),
+      box(0, 0, 3.5, 5.1, 2.7, 2.7, WHITE, { solid: 'wall' }),
+      box(0, 0, 5.1, 5.3, 2.9, 2.9, OFF_WHITE, { under: true }),
+      ...fourSides(0, 0, () => [
+        plate(rect(0, 1.05, 2.75, 1.25), 1.5, 1.54, 0x5f6e5a), plate(rect(0, 1.05, 2.6, 0.95), 1.54, 1.56, 0x2c312c),
+        ...[-0.5, 0.5].flatMap((x) => [3.95, 4.55].map((y) => plate(rect(x, y, y + 0.28, 0.4), 1.35, 1.37, mark))),
+      ]),
+      box(0, 0, 5.3, 5.9, 2.1, 2.1, OFF_WHITE, { top: [0.8, 0.8] }),
+      box(0, 0, 5.9, 20.6, 1.6, 1.6, 0xe0dbcf, { top: [0.58, 0.58], solid: 'post' }),
+      box(0, 0, 20.6, 21.6, 0.93, 0.93, 0x7d5a50, { top: [0.05, 0.05] }),
     ],
   };
 }
@@ -512,6 +517,7 @@ const MODELS: Record<LandmarkKind, () => LandmarkModel> = {
   rainTree,
   figTree,
   gardenBed,
+  grassIsland,
   newsstand,
   busShelter,
   taxiStand,

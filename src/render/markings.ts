@@ -36,7 +36,8 @@ export function buildMarkings(tile: Tile, junctions: Junction[], terrain: Terrai
   for (const p of tile.paving) {
     const ring = signedArea(p.ring) > 0 ? [...p.ring].reverse() : p.ring;
     drapePolygon(ring.map(([x, , z]): [number, number] => [x, z]), terrain, (piece) => {
-      const lift = LIFT - (p.onRoad ? KERB_HEIGHT : 0);
+      // The plaza lies over the ends of the paths.
+      const lift = LIFT - (p.onRoad ? KERB_HEIGHT : 0) + (p.mosaic?.kind === 'rosette' ? 0.004 : 0);
       g.face(
         piece.map(([x, z]): Point => [x, terrain.heightAt(x, z) + lift, z]),
         PAVING[p.color],

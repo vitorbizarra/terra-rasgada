@@ -76,7 +76,7 @@ export const LANDMARK_KINDS = [
   'churchFront', 'monasteryFront', 'oldHouseFront', 'yellowHouseFront', 'founderStatue', 'bust', 'flagpoles', 'planter',
   'obelisk', 'forumFront', 'cathedralFront', 'pergola', 'kiosk', 'marketFront', 'clockColumn', 'libraryFront', 'palaceCorner', 'stationFront',
   'cornerBar', 'muralWall', 'flowerKiosk', 'barTables', 'umbrellaTable', 'graffitiWall', 'billiardGarage',
-  'rainTree', 'figTree', 'gardenBed', 'newsstand', 'busShelter', 'taxiStand', 'totem', 'hydrant', 'floodLamp', 'parkingSign', 'motorbike', 'bikeRack', 'hedgeBushes',
+  'rainTree', 'figTree', 'gardenBed', 'grassIsland', 'newsstand', 'busShelter', 'taxiStand', 'totem', 'hydrant', 'floodLamp', 'parkingSign', 'motorbike', 'bikeRack', 'hedgeBushes',
   'convenienceStore', 'paintedGate', 'blueFlats', 'greyShop', 'slattedOffice', 'slattedFence', 'cornerBazaar',
   'yellowBalcony', 'beigeDepot', 'tealGarage', 'ivyHouse', 'creamHouse', 'greenHouse', 'registryFront', 'registryGate',
 ] as const;

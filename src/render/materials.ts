@@ -44,6 +44,14 @@ const paintGround = paintWith(
   float between(float v, float low, float high) {
     float aa = fwidth(v) + 1e-4;
     return smoothstep(low - aa, low + aa, v) * (1.0 - smoothstep(high - aa, high + aa, v));
+  }
+  /** Diamond with four rounded points, a light ring and a dark centre. */
+  float motif(vec2 c) {
+    vec2 s = c / vec2(0.66, 0.84);
+    float l = length(s) + 1e-4;
+    float four = (s.x * s.x - s.y * s.y) / (l * l);
+    float r = l * (1.12 - 0.24 * four * four);
+    return max(between(r, 0.6, 0.9), between(r, -1.0, 0.36));
   }`,
   `{
     float kind = floor(vExtra.x + 0.5);
@@ -77,10 +85,11 @@ const paintGround = paintWith(
       float average = 0.25;
       float scale = 1.0;
       if (kind == 7.0) {
-        // Two rows of ovals between dark bands.
-        vec2 c = vec2((fract(q.x / 2.1) - 0.5) * 2.1, abs(q.y) - vExtra.w * 0.55);
-        float r = length(c / vec2(0.86, vExtra.w * 0.24));
-        dark = max(between(edge, 0.3, 0.55), max(between(r, 0.7, 1.0), between(r, -1.0, 0.26)));
+        // Dark diamonds in rows that alternate, counted from the edge.
+        float outer = motif(vec2((fract(q.x / 2.6) - 0.5) * 2.6, edge - 0.95));
+        float inner = vExtra.w > 4.0 ? motif(vec2((fract(q.x / 2.6 + 0.5) - 0.5) * 2.6, edge - 2.7)) : 0.0;
+        dark = max(between(edge, 0.05, 0.17), max(outer, inner));
+        average = 0.16;
         scale = 0.5;
       } else if (kind == 8.0) {
         // Light ovals on dark squares, and the other way round.
@@ -93,9 +102,9 @@ const paintGround = paintWith(
         average = 0.42;
       } else {
         float r = length(q);
-        float petal = (fract(atan(q.y, q.x) / 6.28318 * 18.0) - 0.5) * 6.28318 / 18.0 * r;
-        float oval = length(vec2(petal / 0.95, (r - 7.75) / 0.9));
-        dark = max(max(between(r, 9.2, 9.6), between(r, 6.0, 6.3)), between(oval, 0.68, 1.0));
+        float turn = (fract(atan(q.y, q.x) / 6.28318 * 12.0) - 0.5) * 6.28318 / 12.0 * r;
+        dark = max(between(r, vExtra.w - 0.3, vExtra.w - 0.16), motif(vec2(turn, r - vExtra.w + 1.6)));
+        average = 0.12;
         scale = 0.5;
       }
       float blur = smoothstep(0.35, 1.1, max(fwidth(q.x), fwidth(q.y)) / 0.48 * scale);

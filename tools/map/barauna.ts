@@ -1,5 +1,5 @@
 import { hash01 } from './attributes.ts';
-import { circle, cm, distance, headingTo, landmark, onWall, strip } from './placing.ts';
+import { circle, cm, distance, headingTo, landmark, mid, onWall, strip } from './placing.ts';
 import type { PlacedLandmark, PlacedPaving, Places, Ring, XZ } from './placing.ts';
 import type { PlacedProp } from './props.ts';
 
@@ -24,39 +24,43 @@ const east = (v: number, off: number): XZ => at(35.2 + 0.206 * (v + 15.6) - off 
 /** Direction from the street at the bar to the garden. */
 const FROM_EAST = facing(-1, 0.206);
 
-const PLAZA_RADIUS = 10;
-const AVENUE = 7.5;
-const CROSSING = 5;
-const TRAIL = 3;
-const avenue: [XZ, XZ][] = [[at(0, -PLAZA_RADIUS), at(0, -41)], [at(0, PLAZA_RADIUS), at(0, 47.6)]];
-const crossings: [XZ, XZ][] = [[at(-PLAZA_RADIUS, 0), west(-6, 5.6)], [at(PLAZA_RADIUS, 0), east(5, 5.8)]];
-/** Narrow paths to the corners. */
-const corners: [XZ, XZ][] = ([[17.7, -27.2], [-28.2, -38.1], [-49, 41.5], [42.5, 44.3]] as const).map(([u, v]) => {
-  const t = PLAZA_RADIUS / Math.hypot(u, v);
-  return [at(u * t, v * t), at(u, v)];
-});
+const PLAZA_RADIUS = 8;
+const AVENUE = 10;
+const WEST_PATH = 7;
+const EAST_PATH = 5;
+/** Distance from the obelisk at which a path of this width meets the edge of the plaza. */
+const meets = (width: number): number => Math.sqrt(PLAZA_RADIUS ** 2 - (width / 2) ** 2);
+type Path = readonly [from: XZ, to: XZ, width: number];
+/** One promenade from street to street, crossed by the way in from Rua Frei Baraúna. */
+const paths: Path[] = [
+  [at(0, -meets(AVENUE)), at(0, -41), AVENUE],
+  [at(0, meets(AVENUE)), at(0, 47.6), AVENUE],
+  [at(-meets(WEST_PATH), 0), west(-3, 5.6), WEST_PATH],
+  [at(meets(EAST_PATH), 0), east(3, 5.8), EAST_PATH],
+];
 const forecourt: Ring = [at(7.5, -41.1), at(27, -41.1), at(27.6, -27), at(7.5, -27)];
 const garden: Ring = [west(-40, 5.8), east(-40, 6), east(47, 6), west(47, 5.8)];
 
 /** Continues each path under the plaza and the sidewalk, so that no grass shows in between. */
-const longer = ([a, b]: [XZ, XZ], width: number): Ring => {
+const longer = ([a, b, width]: Path): Ring => {
   const l = distance(a, b);
   const step = (p: XZ, s: number): XZ => [p[0] + ((b[0] - a[0]) / l) * s, p[1] + ((b[1] - a[1]) / l) * s];
-  return strip(step(a, -1.5), step(b, 1), width);
+  return strip(step(a, -1.5), step(b, 1), width + 0.5);
 };
 
-const mosaic = (kind: 'promenade' | 'mosaicWalk', [a, b]: readonly [XZ, XZ], width: number): PlacedPaving => ({
+const mosaic = (kind: 'promenade' | 'mosaicWalk', [a, b, width]: Path): PlacedPaving => ({
   ring: strip(a, b, width), color: 'stone', mosaic: { kind, x: a[0], z: a[1], heading: headingTo(a, b), half: width / 2 },
 });
-const kerbs = ([a, b]: readonly [XZ, XZ], width: number): PlacedPaving[] =>
+const kerbs = ([a, b, width]: Path): PlacedPaving[] =>
   [-1, 1].map((side) => ({ ring: strip(a, b, 0.26, side * (width / 2 + 0.13)), color: 'white' }));
 
 const prop = (kind: PlacedProp['kind'], [x, z]: XZ, scale = 1, heading = 0): PlacedProp => ({ kind, x, z, scale, heading });
 
 /** Garden beds in the middle of the paths, which leave room to walk on both sides. */
 const beds: PlacedLandmark[] = [
-  ...[-19, 19, 29, 39].map((v) => landmark('gardenBed', at(0, v), TO_FORUM)),
-  landmark('gardenBed', at(-26, -4), facing(-26, -6)),
+  landmark('gardenBed', at(0, -23.6), TO_FORUM),
+  landmark('gardenBed', at(0, 23.6), TO_MOTA),
+  landmark('grassIsland', at(-20.5, -1.3), facing(-31, -3)),
 ];
 
 const furniture: PlacedLandmark[] = [
@@ -69,8 +73,8 @@ const furniture: PlacedLandmark[] = [
   landmark('bikeRack', at(-13, -41.1), TO_MOTA),
   landmark('motorbike', at(-22.5, -40.2), facing(1, 0.3)),
   landmark('motorbike', at(-24, -39.8), facing(1, 0.2)),
-  landmark('floodLamp', at(-12.5, -6.5), facing(12.5, 6.5)),
-  landmark('flagpoles', at(13.5, -6.5), facing(-1, 0)),
+  ...([[-17, 5.2], [17, 20], [-17, 27], [18, -16], [-15, -21]] as const).map(([u, v]) => landmark('floodLamp', at(u, v), TO_MOTA)),
+  landmark('flagpoles', at(10.6, -12.5), facing(-1, 0)),
   landmark('parkingSign', west(-16, 4), facing(-0.3, -1)),
   landmark('parkingSign', west(22, 4), facing(-0.3, -1)),
   landmark('parkingSign', east(-12, 4), facing(0.2, 1)),
@@ -84,31 +88,23 @@ const greatTrees: PlacedLandmark[] = [
   // Tunnel over Rua Frei Baraúna, open at the entrance of the garden.
   ...[-35, -24, -13, 4, 14.5, 25, 35.5].map((v, i) => landmark('rainTree', west(v, 7), i * 1.7)),
   landmark('rainTree', at(25, 16), 2.2),
+  landmark('rainTree', at(18, -7.5), 0.8),
   landmark('figTree', at(21, 36), 0.4),
   landmark('figTree', at(-20, 35), 2),
 ];
 
 const palms: PlacedProp[] = [
-  ...[-36, -28, -20, -12.5, 14, 22, 30, 38, 46].flatMap((v, i) =>
-    [-5.1, 5.1].map((u, side) => prop('palm', at(u, v), 1.45 + ((i * 3 + side) % 4) * 0.08, i + side * 2))),
-  ...[-17, -31].flatMap((u) => [-1, 1].map((side) => prop('palm', at(u, u * 0.15 + side * 4.2), 1.4, u))),
-  ...[17, 26].flatMap((u) => [-1, 1].map((side) => prop('palm', at(u, u * 0.15 + side * 4.2), 1.4, u))),
+  ...[-37, -29, -21.5, -14, 12, 19, 27, 35, 43].flatMap((v, i) =>
+    [-6.7, 6.7].map((u, side) => prop('palm', at(u, v + side * 1.5), 1.45 + ((i * 3 + side) % 4) * 0.1, i + side * 2))),
   prop('palm', at(-19, -38.4), 1.6),
+  // Fan palms next to the way in from Rua Frei Baraúna.
+  ...([[-10.5, 6.4], [-13.4, 8.6], [-10.8, 11], [-15.6, 12]] as const).map(([u, v], i) => prop('palm', at(u, v), 0.75 + (i % 3) * 0.1, i)),
 ];
 
 const seats: PlacedProp[] = [
-  ...[-33, -15, 14, 24, 34, 43].flatMap((v, i) => [
-    prop('bench', at(3.2, v), 1, facing(-1, 0)), prop('bench', at(-3.2, v + 1.5), 1, facing(1, 0)),
-    prop('lamp', at(i % 2 ? 4.3 : -4.3, v + 3.6), 1.1),
-  ]),
-  ...[-14, 14].map((u) => prop('lamp', at(u, 3.6), 1.1)),
-  ...[[-20, -5.2], [20, 0.9]].map(([u, v]) => prop('bench', at(u!, v!), 1, TO_FORUM)),
-  // Around the obelisk, facing it.
-  ...[25, 65, 115, 205, 245, 295, 335].map((a) => {
-    const u = Math.cos((a * Math.PI) / 180), v = Math.sin((a * Math.PI) / 180);
-    return prop('bench', at(u * 8.8, v * 8.8), 1, facing(-u, -v));
-  }),
-  prop('bin', at(4.4, -10.5)), prop('bin', at(-4.4, 11)), prop('bin', at(8.4, -32)),
+  ...[-33, -18, 17, 29, 41].flatMap((v) => [prop('bench', at(4.7, v), 1, facing(-1, 0)), prop('bench', at(-4.7, v + 3), 1, facing(1, 0))]),
+  prop('bench', at(-22, 3.2), 1, TO_MOTA), prop('bench', at(20, -1.4), 1, TO_FORUM),
+  prop('bin', at(5.6, -9.4)), prop('bin', at(-5.6, 9.4)), prop('bin', at(8.4, -32)),
 ];
 
 /** Distance from a point to a segment. */
@@ -118,7 +114,7 @@ function away(p: XZ, a: XZ, b: XZ): number {
   return distance(p, [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
 }
 
-/** Trees of the garden, in the gaps between the paths. The lawns next to the obelisk stay open. */
+/** Trees of the garden, which close over everything but the promenade. */
 const grove: PlacedProp[] = [];
 for (let row = -5; row <= 6; row++) {
   for (let col = -8; col <= 7; col++) {
@@ -127,10 +123,9 @@ for (let row = -5; row <= 6; row++) {
     const v = row * 7 + (r('v') - 0.5) * 3;
     const p = at(u, v);
     const left = -33.4 - 0.282 * (v + 42.2) + 9, right = 35.2 + 0.206 * (v + 15.6) - 7.5;
-    if (u < left || u > right || Math.abs(v) > 41 || Math.hypot(u, v) < 17) continue;
+    if (u < left || u > right || Math.abs(v) > 41 || Math.hypot(u, v) < 13) continue;
     if (u > 5 && u < 29 && v < -22) continue;
-    const wide = [...avenue.map((l) => [l, AVENUE] as const), ...crossings.map((l) => [l, CROSSING] as const), ...corners.map((l) => [l, TRAIL] as const)];
-    if (wide.some(([[a, b], width]) => away(p, a, b) < width / 2 + 1.8)) continue;
+    if (paths.some(([a, b, width]) => away(p, a, b) < width / 2 + 1.8)) continue;
     if ([...greatTrees, ...furniture].some((l) => distance(p, [l.x, l.z]) < (l.kind === 'figTree' ? 7 : 4.5))) continue;
     if (palms.some((q) => distance(p, [q.x, q.z]) < 3)) continue;
     const kind = r('k');
@@ -192,26 +187,32 @@ const bays = (side: typeof west, sign: number, from: number, to: number): Placed
 
 const paving: PlacedPaving[] = [
   { ring: circle(OBELISK, PLAZA_RADIUS, 36), color: 'stone', mosaic: { kind: 'rosette', x: OBELISK[0], z: OBELISK[1], heading: TO_FORUM, half: PLAZA_RADIUS } },
-  ...avenue.flatMap((l) => [mosaic('promenade', l, AVENUE), ...kerbs(l, AVENUE)]),
-  ...crossings.flatMap((l) => [mosaic('promenade', l, CROSSING), ...kerbs(l, CROSSING)]),
-  ...corners.flatMap((l) => kerbs(l, TRAIL)),
+  ...paths.flatMap((p) => [mosaic('promenade', p), ...kerbs(p)]),
+  // Kerb of the plaza, open where the paths arrive.
+  ...Array.from({ length: 48 }, (_, i): XZ[] => [i, i + 1].map((k) => {
+    const a = (k / 48) * Math.PI * 2, r = PLAZA_RADIUS + 0.13;
+    return at(Math.cos(a) * r, Math.sin(a) * r);
+  })).filter(([a, b]) => paths.every(([from, to, width]) => away(mid(a!, b!), from, to) > width / 2))
+    .map(([a, b]): PlacedPaving => ({ ring: strip(a!, b!, 0.26), color: 'white' })),
   { ring: forecourt, color: 'grey' },
   { ring: storeYard, color: 'grey' },
-  mosaic('mosaicWalk', [west(-37, 4.7), west(46, 4.7)], 1.9),
-  mosaic('mosaicWalk', [east(-14, 4.75), east(46, 4.75)], 1.9),
+  mosaic('mosaicWalk', [west(-37, 4.7), west(46, 4.7), 1.9]),
+  mosaic('mosaicWalk', [east(-14, 4.75), east(46, 4.75), 1.9]),
   // On the other side of the streets it goes up to the façades.
-  mosaic('mosaicWalk', [west(-29, -6.2), west(40, -6.2)], 4.8),
-  mosaic('mosaicWalk', [east(13, -5.6), east(43, -5.6)], 3.2),
+  mosaic('mosaicWalk', [west(-29, -6.2), west(40, -6.2), 4.8]),
+  mosaic('mosaicWalk', [east(13, -5.6), east(43, -5.6), 3.2]),
   { ring: [at(1.2, -48.6), at(30.6, -48.6), at(30.6, -49.3), at(1.2, -49.3)], color: 'grey' },
   // Kerb of Rua Cesário Mota, painted in black and white.
   ...Array.from({ length: 27 }, (_, i): PlacedPaving => ({ ring: strip(at(-24 + i * 1.8, -42.72), at(-23.1 + i * 1.8, -42.72), 0.24), color: 'white' })),
   ...bays(west, 1, -32, 40), ...bays(west, -1, -20, 40), ...bays(east, 1, -8, 40),
 ];
 
+const START = at(-3.9, -38.6);
+
 export const BARAUNA = {
   spawn: {
-    // On the promenade, with the obelisk ahead and the car at the kerb behind.
-    player: { x: at(0, -38.6)[0], z: at(0, -38.6)[1], heading: TO_FORUM },
+    // On one side of the promenade, with the obelisk ahead and the car at the kerb behind.
+    player: { x: START[0], z: START[1], heading: headingTo(START, OBELISK) },
     car: { x: at(-3.5, -43.7)[0], z: at(-3.5, -43.7)[1], heading: facing(1, 0) },
   },
 
@@ -234,9 +235,7 @@ export const BARAUNA = {
 
   plazas: [
     circle(OBELISK, PLAZA_RADIUS, 36),
-    ...avenue.map((l) => longer(l, AVENUE + 0.5)),
-    ...crossings.map((l) => longer(l, CROSSING + 0.5)),
-    ...corners.map((l) => longer(l, TRAIL + 0.5)),
+    ...paths.map(longer),
     forecourt, registryYard, storeYard, officeYard,
   ],
 

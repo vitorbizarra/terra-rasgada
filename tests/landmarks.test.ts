@@ -88,7 +88,7 @@ describe('Praça Frei Baraúna', () => {
     const { sim, run, playerAt } = await createHarness();
     run(0.5, {});
     // Down one side of the garden beds, around the obelisk and on to the other street.
-    for (const [u, v] of [[2.7, -30], [2.7, -11], [7, 0], [2.7, 12], [2.7, 46]] as const) {
+    for (const [u, v] of [[-3.1, -30], [-3.1, -9], [-5.9, 0], [-3.1, 9], [-3.1, 46]] as const) {
       const target = PLACES.landmarks.find((l) => l.kind === 'obelisk')!;
       const x = target.x + 0.8192 * u + 0.5736 * v, z = target.z - 0.5736 * u + 0.8192 * v;
       for (let i = 0; i < 140 && Math.hypot(playerAt().x - x, playerAt().z - z) > 0.6; i++) {

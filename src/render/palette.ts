@@ -50,7 +50,7 @@ export const LOOKS: Record<BuildingLook, { wall: Color; roof: Color; windows: 'n
   store: { wall: c(0xb9bdbc), roof: c(0x6a7074), windows: 'none' },
   reading: { wall: c(0xeadcbc), roof: c(0xb65a38), windows: 'house' },
 };
-export const PAVING: Record<PavingColor, Color> = { white: c(0xece8dd), red: c(0xb4533c), blue: c(0x5f86a6), grey: c(0xa9a59d), stone: c(0xcdb48e) };
+export const PAVING: Record<PavingColor, Color> = { white: c(0xece8dd), red: c(0xb4533c), blue: c(0x5f86a6), grey: c(0xa9a59d), stone: c(0xcfa470) };
 export const TILE_ROOFS = list(0xb65a38, 0xa64b2e, 0xc26d45, 0x9c5236);
 export const FLAT_ROOFS = list(0xb9aea0, 0xa79c90, 0xc7b8a3, 0x9b9891);
 export const AWNINGS = list(0xc0392b, 0x2f6f9f, 0x2e8b57, 0xe08a1e, 0x7a4a8c);
@@ -64,7 +64,7 @@ export const FOLIAGE = list(0x4f7a35, 0x5f8a3a, 0x6f9440, 0x47703a);
 export const IPE_YELLOW = list(0xf2b91f, 0xe8a614, 0xf7c93c);
 export const IPE_PINK = list(0xd9779f, 0xcb6a98, 0xe592b0);
 export const TRUNK = c(0x6e4a34);
-export const PALM_TRUNK = c(0xa08a6c);
+export const PALM_TRUNK = c(0xb3a792);
 export const PALM_LEAF = c(0x5c8a3c);
 
 export const CAR_PAINTS = list(0xe9e7e2, 0xb9bbbe, 0x3b3d42, 0x8e2f2a, 0x2f4f78, 0xd8d2c0, 0x6c6f73, 0xc7a13a);

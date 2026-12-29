@@ -10,7 +10,6 @@ const STEEL = 0x8f979b;
 const BARK = 0x6b5140;
 const WHITE = 0xefeae0;
 const INK = 0x2a2c30;
-const EARTH = 0xa4603f;
 const LEAVES = [0x4f7a35, 0x5f8a3a, 0x6f9440, 0x47703a];
 
 /** Rounded mass of leaves: a wide belt that closes above and below. */
@@ -58,22 +57,34 @@ export function figTree(): LandmarkModel {
   };
 }
 
-/** Bed in the middle of a path: white kerb, red earth and young shrubs. */
+/** Outline with round ends, as low as a kerb and longer towards the viewer. */
+const capsule = (half: number, width: number, y0: number, y1: number, color: number): Part[] => [
+  box(0, 0, y0, y1, width, half * 2, color),
+  ...[-half, half].map((z) => round(0, z, y0, y1, width / 2, width / 2, color, 12)),
+];
+
+/** Long bed in the middle of the promenade: white kerb, grass and slender trees. */
 export function gardenBed(): LandmarkModel {
+  const trees = [[-9, 1.7], [-3.2, 1.9], [3.2, 2], [9, 2]] as const;
   return {
     parts: [
-      box(0, 0, -0.5, 0.14, 2.1, 5.6, WHITE),
-      ...[-2.8, 2.8].map((z) => round(0, z, -0.5, 0.14, 1.05, 1.05, WHITE, 12)),
-      box(0, 0, 0, 0.17, 1.7, 5.6, EARTH),
-      ...[-2.8, 2.8].map((z) => round(0, z, 0, 0.17, 0.85, 0.85, EARTH, 12)),
-      ...([[-0.2, -2.1, 0.55], [0.3, 0.3, 0.75], [-0.25, 2.3, 0.6]] as const).flatMap(([x, z, r], i) => [
-        round(x, z, 0.1, 0.7 + r, 0.05, 0.035, BARK, 5, { solid: 'post' }),
-        ...clump(x, 0.95 + r, z, r, r * 1.3, LEAVES[(i + 1) % 4]!),
-      ]),
-      ...plant(0.2, -0.9, 0.17, 0.5), ...plant(-0.2, 1.4, 0.17, 0.45),
+      ...capsule(9.8, 2.6, -0.5, 0.14, WHITE), ...capsule(9.8, 2.2, 0, 0.18, 0x6f8a3c),
+      ...trees.flatMap(([z, r], i) => {
+        const x = (i % 2 ? 1 : -1) * 0.2;
+        return [
+          round(x, z, 0.1, 3.9, 0.15, 0.1, BARK, 6, { solid: 'post' as const }),
+          ...clump(x, 4.7, z, r, 2.1, LEAVES[(i + 2) % 4]!), ...clump(x + 0.5, 5.9, z - 0.4, r * 0.7, 1.5, LEAVES[(i + 1) % 4]!),
+        ];
+      }),
+      ...[-10.4, -6.3, -0.4, 6, 10.4].flatMap((z, i) => (i % 2 ? clump((i % 3) * 0.2 - 0.2, 0.5, z, 0.62, 0.8, LEAVES[i % 4]!) : plant(0.1, z, 0.18, 0.65))),
     ],
   };
 }
+
+/** Strip of grass that divides the way in from Rua Frei Baraúna. */
+export const grassIsland = (): LandmarkModel => ({
+  parts: [...capsule(6.5, 1.9, -0.5, 0.14, WHITE), ...capsule(6.5, 1.5, 0, 0.18, 0x6f8a3c), ...[-5, 0.4, 5.4].flatMap((z) => plant(0, z, 0.18, 0.5))],
+});
 
 /** Red newsstand, closed, with its band and its scribbles. */
 export function newsstand(): LandmarkModel {
@@ -136,13 +147,12 @@ export const hydrant = (): LandmarkModel => ({
   ],
 });
 
-/** Tall pole with four floodlights. */
+/** Tall white pole with a light on each side. */
 export const floodLamp = (): LandmarkModel => ({
   parts: [
-    round(0, 0, SUNK, 11, 0.13, 0.08, STEEL, 8, { solid: 'post' }),
-    box(0, 0, 10.8, 10.9, 1.9, 0.08, STEEL, { under: true }), box(0, 0, 10.3, 10.4, 1.5, 0.08, STEEL, { under: true }),
-    ...[-0.85, 0.85].map((x) => box(x, 0.08, 10.9, 11.2, 0.4, 0.22, 0x4c5054, { under: true })),
-    ...[-0.65, 0.65].map((x) => box(x, 0.08, 10.4, 10.7, 0.4, 0.22, 0x4c5054, { under: true })),
+    round(0, 0, SUNK, 9.4, 0.11, 0.06, 0xdfe2e0, 8, { solid: 'post' }),
+    box(0, 0, 9.35, 9.43, 2.1, 0.07, 0xdfe2e0, { under: true }),
+    ...[-1.15, 1.15].map((x) => box(x, 0, 9.3, 9.46, 0.75, 0.34, 0xf1f2ee, { under: true })),
   ],
 });
 
