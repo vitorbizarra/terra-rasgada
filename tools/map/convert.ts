@@ -162,7 +162,7 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
   const buildings = readBuildings(osm.elements, projection, options, terrain, report);
   const real = new Raster({ minX: bounds.minX - 10, minZ: bounds.minZ - 10, maxX: bounds.maxX + 10, maxZ: bounds.maxZ + 10 });
   for (const b of buildings) if (b.data.base === 0) real.fill(shapePaths([b.shape]));
-  const roads = fitBetweenBuildings(readRoads(osm.elements, projection, report), real, (x, z) => contains(bounds, { x, z }));
+  const roads = fitBetweenBuildings(readRoads(osm.elements, projection, report, places.streets), real, (x, z) => contains(bounds, { x, z }));
   for (const extra of options.fillEmptyLots ? places.extraBuildings : []) {
     const shape = { outer: ringOf(extra.ring), holes: [] };
     buildings.push({
@@ -603,7 +603,7 @@ function readBuildings(
   return result;
 }
 
-function readRoads(elements: OsmElement[], projection: Projection, report: Report): RoadShape[] {
+function readRoads(elements: OsmElement[], projection: Projection, report: Report, rules: Places['streets']): RoadShape[] {
   const roads: RoadShape[] = [];
   const streetOf = (tags: Tags): string => `${tags['highway']} ${tags['name']}`;
   const usual = usualLanes(
@@ -626,11 +626,12 @@ function readRoads(elements: OsmElement[], projection: Projection, report: Repor
       continue;
     }
     const tagged = Math.max(parseLength(tags['lanes']) ?? 0, usual.get(streetOf(tags)) ?? 0) || null;
-    const width = roadWidth(tags, tagged);
+    const measured = rules[elementId(el)]?.width;
+    const width = measured ?? roadWidth(tags, tagged);
     const name = tags['name'] ?? null;
     const lanes = Math.max(1, Math.round(tagged ?? (width >= 6 ? 2 : 1)));
     const oneway = tags['oneway'] === 'yes' || tags['oneway'] === '-1' || tags['junction'] === 'roundabout';
-    roads.push({ id: elementId(el), name, kind, use, width, narrowest: narrowestWidth(tags, tagged), lanes, oneway, line, area: bufferLine(line, width), sidewalks: sidewalks(tags) });
+    roads.push({ id: elementId(el), name, kind, use, width, narrowest: measured ?? narrowestWidth(tags, tagged), lanes, oneway, line, area: bufferLine(line, width), sidewalks: sidewalks(tags) });
   }
   return roads;
 }

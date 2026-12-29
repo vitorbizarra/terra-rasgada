@@ -190,6 +190,15 @@ export const parkingSign = (): LandmarkModel => ({
   ],
 });
 
+/** Turn ahead only to the right: white disc with a red ring and an arrow. */
+export const turnSign = (): LandmarkModel => ({
+  parts: [
+    round(0, 0, SUNK, 2.75, 0.035, 0.035, STEEL, 6, { solid: 'post' }),
+    plate(ellipse(0, 2.45, 0.32, 0.32, 18), 0.04, 0.06, RED, { back: true }), plate(ellipse(0, 2.45, 0.25, 0.25, 18), 0.06, 0.065, 0xf4f2ec),
+    plate(rect(-0.03, 2.425, 2.475, 0.22), 0.065, 0.07, BLACK), plate([[0.06, 2.36], [0.19, 2.45], [0.06, 2.54]], 0.065, 0.07, BLACK),
+  ],
+});
+
 /** Bushes that close the garden behind the newsstand. */
 export const hedgeBushes = (): LandmarkModel => ({
   parts: ([[-2.4, 0, 1.1], [-0.9, 0.5, 1.3], [0.7, -0.3, 1.2], [2.3, 0.3, 1.05]] as const)

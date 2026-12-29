@@ -84,7 +84,7 @@ export const LANDMARK_KINDS = [
   'churchFront', 'monasteryFront', 'oldHouseFront', 'yellowHouseFront', 'founderStatue', 'bust', 'flagpoles', 'planter',
   'obelisk', 'forumFront', 'cathedralFront', 'pergola', 'kiosk', 'marketFront', 'clockColumn', 'libraryFront', 'palaceCorner', 'stationFront',
   'cornerBar', 'muralWall', 'flowerKiosk', 'barTables', 'umbrellaTable', 'graffitiWall', 'billiardGarage',
-  'rainTree', 'figTree', 'gardenBed', 'grassIsland', 'pathBed', 'treePit', 'meterPole', 'newsstand', 'busShelter', 'taxiStand', 'totem', 'hydrant', 'floodLamp', 'parkingSign', 'hedgeBushes',
+  'rainTree', 'figTree', 'gardenBed', 'grassIsland', 'pathBed', 'treePit', 'meterPole', 'newsstand', 'busShelter', 'taxiStand', 'totem', 'hydrant', 'floodLamp', 'parkingSign', 'turnSign', 'hedgeBushes',
   'convenienceStore', 'paintedGate', 'blueFlats', 'greyShop', 'slattedOffice', 'slattedFence', 'cornerBazaar',
   'yellowBalcony', 'beigeDepot', 'tealGarage', 'ivyHouse', 'creamHouse', 'greenHouse', 'registryFront', 'registryGate',
   'curtainShop', 'loanShops', 'lunchCounter', 'opticianShop', 'fabricShop', 'peelingWall', 'sewingMural', 'fashionMural', 'parkingWall', 'lotSign', 'dumpster', 'lotWall', 'lotGate', 'skirtPalm',

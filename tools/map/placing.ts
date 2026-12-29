@@ -31,6 +31,8 @@ export interface StreetRules {
   trees?: false;
   /** Painted lanes, when the tags have another number. The width stays. */
   lanes?: number;
+  /** Measured, where the tags and the usual widths are wrong. */
+  width?: number;
 }
 
 export interface PlacedPaving {

@@ -21,7 +21,7 @@ import { SUNK, arch, beam, box, cross, dome, ellipse, plate, rect, round, series
 import type { LandmarkModel, P2, Part, WindowStyle } from './parts.ts';
 import {
   brickBox, busShelter, figTree, grassBed, grassTuft, floodLamp, gardenBed, grassIsland, hedgeBushes, hydrant, meterPole, newsstand, pathBed, treePit,
-  parkingSign, rainTree, taxiStand, totem,
+  parkingSign, rainTree, taxiStand, totem, turnSign,
 } from './squareModels.ts';
 
 const WHITE = 0xf1ece0;
@@ -252,7 +252,10 @@ function forumFront(): LandmarkModel {
       box(x, 2, SUNK, floor, 1.9, 1.9, STONE, { solid: 'wall' }),
       round(x, 2, floor, floor + 0.8, 0.35, 0.68, WHITE, 10, { solid: 'post' }),
       round(x, 2, floor + 0.8, floor + 1.6, 0.68, 0.5, WHITE, 10, { solid: 'post' }),
-      ...fronds(x, 2, floor + 1.6, 1.5),
+      ...fronds(x, 2, floor + 2.3, 1.5),
+      // Dry leaves hang around the trunk.
+      round(x, 2, floor + 1.55, floor + 2.35, 0.2, 0.17, 0x7d6245, 7),
+      ...fronds(x, 2, floor + 2.2, 1.35, 0xa88a5a, -0.75),
     ]),
   ];
   return { parts, texts: [{ text: 'FORVM', x: 0, y: 8, z: 3.72, width: 4.4, height: 0.75 }] };
@@ -277,12 +280,13 @@ const forumRoof = (): LandmarkModel => ({
   ],
 });
 
-function fronds(x: number, z: number, y: number, r: number): Part[] {
+/** `rise` is negative for leaves that hang. */
+function fronds(x: number, z: number, y: number, r: number, color = LEAF, rise = 0.75): Part[] {
   return Array.from({ length: 9 }, (_, i) => {
     const a = (i / 9) * Math.PI * 2;
     const cos = Math.cos(a), sin = Math.sin(a);
     const at = (d: number, h: number, s: number) => [x + cos * d - sin * s, y + h, z + sin * d + cos * s] as const;
-    return sheet([at(0, 0, 0), at(r * 0.55, r * 0.75, 0.2), at(r, r * 0.35, 0), at(r * 0.55, r * 0.75, -0.2)], LEAF);
+    return sheet([at(0, 0, 0), at(r * 0.55, r * (rise > 0 ? rise : 0.05), 0.2), at(r, r * (rise > 0 ? rise - 0.4 : rise), 0), at(r * 0.55, r * (rise > 0 ? rise : 0.05), -0.2)], color);
   });
 }
 
@@ -573,6 +577,7 @@ const MODELS: Record<LandmarkKind, () => LandmarkModel> = {
   hydrant,
   floodLamp,
   parkingSign,
+  turnSign,
   pathBed,
   treePit,
   meterPole,

@@ -102,7 +102,7 @@ export const PLACES: Places = {
     w482953885: { look: 'warehouse', height: 7 },
   },
 
-  streets: { ...BARAUNA.streets, ...LARGO.streets, ...CARLOS.streets },
+  streets: { ...BARAUNA.streets, ...LARGO.streets, ...CARLOS.streets, ...FORUM_BACK.streets },
 
   extraBuildings: [
     ...LARGO.extraBuildings,
