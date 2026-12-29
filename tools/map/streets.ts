@@ -2,7 +2,7 @@ import type { Crosswalk, Junction, StreetSign, Vec3 } from '../../shared/mapForm
 import type { Terrain } from '../../shared/terrain.ts';
 import { hasSidewalk } from './attributes.ts';
 import type { Sidewalks } from './attributes.ts';
-import { bufferLine } from './geometry.ts';
+import { bufferLine, circle, overlap, overlapArea, toPath } from './geometry.ts';
 import type { Paths, Path } from './geometry.ts';
 import type { Raster } from './raster.ts';
 
@@ -19,6 +19,8 @@ export interface RoadShape {
   line: Path;
   area: Paths;
   sidewalks: Sidewalks;
+  /** Side of the painted parking spaces, once they are placed. */
+  parking?: 1 | -1;
 }
 
 const FIT = { step: 4, reach: 12, sidewalk: 1.3, share: 0.2 };
@@ -70,17 +72,28 @@ export function fitBetweenBuildings(roads: RoadShape[], built: Raster, inMap: (x
   });
 }
 
-const CROSSWALK_GAP = 0.8;
-const CROSSWALK_LENGTH = 3;
-/** Shorter pieces are usually links between two halves of the same junction. */
-const MIN_APPROACH = 16;
+const CROSSWALK = {
+  length: 3,
+  /** Between the crosswalk and the curve of the corner. */
+  gap: 0.3,
+  /** Room for the line where the cars stop. */
+  stop: 1.6,
+  /** Farther than this from the middle of the junction, nobody would use it. */
+  reach: 24,
+  /** Between two of the same street that belong to neighbouring junctions. */
+  apart: 17,
+};
+/** Junctions closer than this are the two halves of the same one. */
+const SAME_JUNCTION = 18;
 
 interface Approach {
   road: RoadShape;
   /** Unit vector away from the junction. */
   x: number;
   z: number;
-  length: number;
+  /** Index of the junction in the line, and the way that leaves it. */
+  at: number;
+  step: 1 | -1;
 }
 
 export interface JunctionData extends Junction {
@@ -96,19 +109,13 @@ export function findJunctions(roads: RoadShape[]): JunctionData[] {
       const key = `${p.x},${p.y}`;
       const node = nodes.get(key) ?? { x: p.x / 100, z: p.y / 100, approaches: [] };
       nodes.set(key, node);
-      for (const step of [-1, 1]) {
+      for (const step of [-1, 1] as const) {
         const q = road.line[i + step];
         if (!q) continue;
         const dx = (q.x - p.x) / 100;
         const dz = (q.y - p.y) / 100;
         const d = Math.hypot(dx, dz);
-        let length = 0;
-        for (let k = i; road.line[k + step]; k += step) {
-          const a = road.line[k]!;
-          const b = road.line[k + step]!;
-          length += Math.hypot(b.x - a.x, b.y - a.y) / 100;
-        }
-        node.approaches.push({ road, x: dx / d, z: dz / d, length });
+        node.approaches.push({ road, x: dx / d, z: dz / d, at: i, step });
       }
     });
   }
@@ -134,19 +141,83 @@ function clearDistance(arm: Approach, all: Approach[]): number {
   return Math.min(distance, 16);
 }
 
-export function findCrosswalks(junctions: JunctionData[], terrain: Terrain): Crosswalk[] {
-  const result: Crosswalk[] = [];
-  for (const j of junctions) {
-    for (const arm of j.approaches) {
-      const distance = clearDistance(arm, j.approaches) + CROSSWALK_GAP + CROSSWALK_LENGTH / 2;
-      if (arm.length < Math.max(MIN_APPROACH, distance + 4) || arm.road.width < 5) continue;
-      const x = j.x + arm.x * distance;
-      const z = j.z + arm.z * distance;
-      if (result.some((c) => Math.hypot(c.position[0] - x, c.position[2] - z) < 6)) continue;
-      result.push({ position: vec(x, z, terrain), heading: round(Math.atan2(-arm.x, -arm.z), 1000), width: arm.road.width });
-    }
+/** Position and unit direction at a distance from the junction, following the bends of the street. */
+function alongArm({ road, at, step }: Approach, distance: number): { x: number; z: number; dx: number; dz: number; index: number } | null {
+  let left = distance;
+  for (let i = at; road.line[i + step]; i += step) {
+    const a = road.line[i]!, b = road.line[i + step]!;
+    const length = Math.hypot(b.x - a.x, b.y - a.y) / 100;
+    const dx = (b.x - a.x) / 100 / length, dz = (b.y - a.y) / 100 / length;
+    if (left <= length) return { x: a.x / 100 + dx * left, z: a.y / 100 + dz * left, dx, dz, index: i + step };
+    left -= length;
   }
-  return result;
+  return null;
+}
+
+/** Rectangle along a direction: `from` and `to` ahead of the point, `left` and `right` across it. */
+function rectangleAt(p: { x: number; z: number; dx: number; dz: number }, from: number, to: number, left: number, right: number): Path {
+  return toPath([[from, left], [from, right], [to, right], [to, left]].map(([s, o]) => ({ x: p.x + p.dx * s! - p.dz * o!, z: p.z + p.dz * s! + p.dx * o! })));
+}
+
+/** The stripes and the line where the cars stop. */
+export const crosswalkArea = (x: number, z: number, heading: number, width: number): Path => {
+  return rectangleAt({ x, z, dx: -Math.sin(heading), dz: -Math.cos(heading) }, -CROSSWALK.length / 2 - 0.3, CROSSWALK.length / 2 + CROSSWALK.stop, -width / 2, width / 2);
+};
+
+/**
+ * One crosswalk on each street that leaves a junction, at the first place where it goes
+ * straight from one kerb to the other. Without such a place there is none.
+ */
+export function findCrosswalks(junctions: JunctionData[], carriageway: Paths, inside: (x: number, z: number) => boolean, terrain: Terrain): Crosswalk[] {
+  const found: { crosswalk: Crosswalk; group: number; street: string }[] = [];
+  const groups = groupJunctions(junctions);
+  const nodes = new Set(junctions.map((j) => `${Math.round(j.x * 100)},${Math.round(j.z * 100)}`));
+  const half = CROSSWALK.length / 2;
+  junctions.forEach((j, n) => {
+    if (!inside(j.x, j.z)) return;
+    const near = overlap(carriageway, [circle(j.x, j.z, CROSSWALK.reach + 12)]);
+    for (const arm of j.approaches) {
+      const { road, step } = arm;
+      if (road.width < 5) continue;
+      const side = road.width / 2;
+      for (let s = clearDistance(arm, j.approaches) + half; s < CROSSWALK.reach; s += 0.5) {
+        const start = alongArm(arm, s - half), p = alongArm(arm, s), end = alongArm(arm, s + half + CROSSWALK.stop);
+        if (!start || !p || !end) break;
+        // It got to the next junction, which has its own.
+        const next = road.line[end.index - step]!;
+        if (end.index - step !== arm.at && nodes.has(`${next.x},${next.y}`)) break;
+        if (start.dx * end.dx + start.dz * end.dz < 0.985) continue;
+        const share = (path: Path): number => overlapArea([path], near) / overlapArea([path], [path]);
+        if (share(rectangleAt(p, -half, half, -side + 0.15, side - 0.15)) < 0.99) continue;
+        const kerbs = [rectangleAt(p, -half - CROSSWALK.gap, half, -side - 0.8, -side - 0.3), rectangleAt(p, -half - CROSSWALK.gap, half, side + 0.3, side + 0.8)];
+        if (kerbs.some((kerb) => share(kerb) > 0.05)) continue;
+        const street = road.name ?? road.id;
+        const taken = found.some(({ crosswalk: { position: [x, , z] }, ...other }) => {
+          const d = Math.hypot(x - p.x, z - p.z);
+          return d < 6 || (other.group !== groups[n] && other.street === street && d < CROSSWALK.apart);
+        });
+        if (!taken && inside(p.x, p.z)) {
+          const stop = !road.oneway ? 'half' : step < 0 ? 'all' : undefined;
+          found.push({ group: groups[n]!, street, crosswalk: { position: vec(p.x, p.z, terrain), heading: round(Math.atan2(-p.dx, -p.dz), 1000), width: road.width, ...(stop && { stop }) } });
+        }
+        break;
+      }
+    }
+  });
+  return found.map((f) => f.crosswalk);
+}
+
+function groupJunctions(junctions: JunctionData[]): number[] {
+  const groups = junctions.map((_, i) => i);
+  junctions.forEach((a, i) => {
+    for (let k = 0; k < i; k++) {
+      const b = junctions[k]!;
+      if (Math.hypot(a.x - b.x, a.z - b.z) >= SAME_JUNCTION) continue;
+      const from = groups[i]!, to = groups[k]!;
+      groups.forEach((g, m) => { if (g === from) groups[m] = to; });
+    }
+  });
+  return groups;
 }
 
 /** Name plates on a post at one corner of each junction. */

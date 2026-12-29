@@ -6,7 +6,7 @@ import type { TerrainGrid } from './terrain.ts';
  * Format of the files in public/map. Written by tools/map, read by the game.
  * Units are metres on a local plane: X points east, Z points south, Y is elevation.
  */
-export const MAP_FORMAT_VERSION = 8;
+export const MAP_FORMAT_VERSION = 9;
 
 export type Vec3 = [x: number, y: number, z: number];
 
@@ -63,6 +63,8 @@ export interface Road {
   width: number;
   lanes: number;
   oneway: boolean;
+  /** Painted parking spaces on the right side of the line, or on the left if -1. The lanes share the rest. */
+  parking?: 1 | -1;
   line: Vec3[];
 }
 
@@ -115,9 +117,10 @@ export interface Mosaic {
   half: number;
 }
 
-/** Convex piece of coloured floor, drawn over the surfaces. */
+/** Piece of coloured floor, drawn over the surfaces. */
 export interface Paving {
   ring: Vec3[];
+  holes?: Vec3[][];
   color: PavingColor;
   mosaic?: Mosaic;
   /** Painted on the road, which is lower than the sidewalk. */
@@ -133,9 +136,11 @@ export interface Junction {
 
 export interface Crosswalk {
   position: Vec3;
-  /** Direction of the street that is crossed. */
+  /** Direction of the street that is crossed, away from the junction. */
   heading: number;
   width: number;
+  /** Where the cars wait: the whole street, or its half when it has two directions. Without it, they only leave. */
+  stop?: 'all' | 'half';
 }
 
 /** Painted parking space beside the kerb. */

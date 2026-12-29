@@ -1,5 +1,5 @@
 import { PROP_KINDS } from '../../shared/mapFormat.ts';
-import type { Bay, BayUse, Bounds, PropKind, PropPlacement, Vec3 } from '../../shared/mapFormat.ts';
+import type { Bay, BayUse, Bounds, Crosswalk, PropKind, PropPlacement, Vec3 } from '../../shared/mapFormat.ts';
 import type { Terrain } from '../../shared/terrain.ts';
 import { hash01, hasSidewalk } from './attributes.ts';
 import { isCommercial } from './lots.ts';
@@ -26,6 +26,9 @@ export interface PropInput {
   roads: RoadShape[];
   streets: Record<string, StreetRules>;
   junctions: JunctionData[];
+  crosswalks: Crosswalk[];
+  /** Not beyond the edge of the map. */
+  inside: (x: number, z: number) => boolean;
   terrain: Terrain;
   /** Buildings and walls. */
   built: Raster;
@@ -51,7 +54,7 @@ export interface PropInput {
 export const POLE_HEIGHT = 8;
 const POLE_SPACING = 32;
 const WIRE_REACH = 48;
-const PARKING = { slot: 5.5, minRoad: 6.6, halfWidth: 0.95, gap: 0.25, halfLength: 2.2 };
+const PARKING = { slot: 5.5, minRoad: 6.6, halfWidth: 0.95, gap: 0.25, halfLength: 2.2, crosswalk: 7 };
 const STREET_TREES: readonly PropKind[] = ['tree', 'sibipiruna', 'ipeYellow', 'ipePink', 'tree'];
 const PARK_TREES: readonly PropKind[] = ['tree', 'tree', 'ipeYellow', 'ipePink', 'palm', 'tree'];
 const WOOD_TREES: readonly PropKind[] = ['tree', 'tree', 'tree', 'tree', 'tree', 'tree', 'palm', 'ipeYellow', 'ipePink'];
@@ -74,7 +77,7 @@ export function placeProps(input: PropInput): { props: Props; wires: [Vec3, Vec3
   const nearJunction = (x: number, z: number, margin: number): boolean =>
     input.junctions.some((j) => Math.hypot(j.x - x, j.z - z) < j.radius + margin);
   const onSidewalk = (x: number, z: number, radius: number): boolean =>
-    inMap(x, z) && built.isClear(x, z, radius) && carriageway.isClear(x, z, 0.3) && water.isClear(x, z, 0.4);
+    inMap(x, z) && !input.crosswalks.some((c) => Math.hypot(c.position[0] - x, c.position[2] - z) < c.width / 2 + 1.4) && built.isClear(x, z, radius) && carriageway.isClear(x, z, 0.3) && water.isClear(x, z, 0.4);
 
   // Alleys and driveways, where a parked car would close the way.
   const mouths = input.roads.filter((r) => r.use === 'vehicle' && !hasSidewalk(r.kind)).flatMap((r) => [r.line[0]!, r.line.at(-1)!]).map((p) => ({ x: p.x / 100, z: p.y / 100 }));
@@ -133,12 +136,17 @@ export function placeProps(input: PropInput): { props: Props; wires: [Vec3, Vec3
     for (let s = 4; s < walk.length - 4; s += PARKING.slot) {
       const p = walk.at(s, kerb * (road.width / 2 - PARKING.halfWidth - PARKING.gap));
       if (nearJunction(p.x, p.z, 5.5) || !inMap(p.x, p.z)) continue;
+      if (input.crosswalks.some((c) => Math.hypot(c.position[0] - p.x, c.position[2] - p.z) < PARKING.crosswalk)) continue;
+      // On a bend, or where the street ends, the corners would be on the sidewalk.
+      const corners = [-1, 1].flatMap((a) => [-0.85, 0.85].map((b) => walk.at(s + a * PARKING.slot * 0.45, kerb * (road.width / 2 - PARKING.halfWidth - PARKING.gap + b * PARKING.halfWidth))));
+      if (s + PARKING.slot / 2 > walk.length || corners.some((c) => !carriageway.isTaken(c.x, c.z) || !input.inside(c.x, c.z))) continue;
       if (mouths.some((m) => Math.hypot(m.x - p.x, m.z - p.z) < road.width / 2 + 4)) continue;
       if (input.keepFree.some((k) => Math.hypot(k.x - p.x, k.z - p.z) < 22) || !built.isClear(p.x, p.z, PARKING.halfLength)) continue;
       // The outer side has to be free as well, or there would be no room left to pass.
       const middle = walk.at(s, -kerb * 0.6);
       if (!built.isClear(middle.x, middle.z, 1.6)) continue;
       const use: BayUse = count % 9 === 4 ? 'disabled' : count % 9 === 7 ? 'motorbike' : 'car';
+      road.parking = kerb;
       bays.push({ position: [round(p.x), round(terrain.heightAt(p.x, p.z)), round(p.z)], heading: round(p.heading, 1000), kerb, use });
       const post = walk.at(Math.max(0, s - PARKING.slot / 2), kerb * (road.width / 2 + 0.35));
       if (count++ % 5 === 0 && onSidewalk(post.x, post.z, 0.15)) add('signPost', post.x, post.z, p.heading);

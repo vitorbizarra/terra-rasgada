@@ -32,8 +32,9 @@ type Rect = (along0: number, along1: number, back0: number, back1: number) => Pl
  */
 export function fillLots(roads: RoadShape[], taken: Raster, inMap: (p: PlanePoint) => boolean, tall: (p: PlanePoint) => number): Lot[] {
   const lots: Lot[] = [];
-  // Main streets choose first, so they get the corners.
-  const ordered = roads.filter((r) => hasSidewalk(r.kind)).sort((a, b) => b.width - a.width || a.id.localeCompare(b.id));
+  // Main streets choose first, so they get the corners. Those without cars take what is left.
+  const last = (r: RoadShape): number => (r.kind === 'pedestrian' ? 1 : 0);
+  const ordered = roads.filter((r) => hasSidewalk(r.kind) || last(r)).sort((a, b) => last(a) - last(b) || b.width - a.width || a.id.localeCompare(b.id));
   for (const road of ordered) {
     const commercial = isCommercial(road);
     for (let i = 1; i < road.line.length; i++) {

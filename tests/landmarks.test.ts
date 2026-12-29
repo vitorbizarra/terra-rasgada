@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { insideArea } from '../shared/area.ts';
 import { TERRACE_BACK, TERRACE_FRONT, TERRACE_STAIRS, largoPoint, terraceFront, terraceGround, terraceLevel, terraceLift } from '../shared/largoTerrace.ts';
 import { LANDMARK_KINDS } from '../shared/mapFormat.ts';
-import type { Landmark, LandmarkKind, Polygon } from '../shared/mapFormat.ts';
+import type { Landmark, LandmarkKind, Polygon, Vec3 } from '../shared/mapFormat.ts';
 import { landmarkModel } from '../src/landmarks/models.ts';
 import { corners, placer } from '../src/landmarks/placement.ts';
 import { PLAYER } from '../src/config/tuning.ts';
 import { insidePolygon } from '../src/world/polygon.ts';
 import { Terrain } from '../shared/terrain.ts';
+import { overlapArea, toPath } from '../tools/map/geometry.ts';
+import type { Path } from '../tools/map/geometry.ts';
 import { PLACES } from '../tools/map/places.ts';
 import { createHarness, insideBuilding, manifest, tiles } from './harness.ts';
 
@@ -127,6 +129,58 @@ describe('Largo de São Bento', () => {
   it('cannot be entered through its wall', async () => {
     const { left } = await walkTo([[64, 6.2], [64, 14]], 4);
     expect(left).toBeGreaterThan(4);
+  });
+});
+
+describe('streets', () => {
+  const pathOf = (ring: readonly Vec3[]): Path => {
+    const path = toPath(ring.map(([x, , z]) => ({ x, z })));
+    return path.reduce((sum, p, i) => sum + p.x * path[(i + 1) % path.length]!.y - path[(i + 1) % path.length]!.x * p.y, 0) < 0 ? path.reverse() : path;
+  };
+  const areaOf = (path: Path): number => overlapArea([path], [path]);
+  const road = tiles.flatMap((t) => t.surfaces.road).flatMap((p) => [p.outer, ...p.holes].map((r) => toPath(r.map(([x, , z]) => ({ x, z })))));
+  const rectangle = (x: number, z: number, heading: number, length: number, width: number): Path => {
+    const fx = -Math.sin(heading), fz = -Math.cos(heading);
+    return pathOf(([[-1, -1], [-1, 1], [1, 1], [1, -1]] as const).map(([a, b]): Vec3 => [x + (fx * a * length - fz * b * width) / 2, 0, z + (fz * a * length + fx * b * width) / 2]));
+  };
+  const crosswalks = tiles.flatMap((t) => t.crosswalks);
+
+  it('have the crosswalks on the road, from kerb to kerb', () => {
+    expect(crosswalks.length).toBeGreaterThan(30);
+    for (const { position: [x, , z], heading, width } of crosswalks) {
+      const stripes = rectangle(x, z, heading, 3, width - 0.3);
+      expect(overlapArea([stripes], road) / areaOf(stripes), `${x}, ${z}`).toBeGreaterThan(0.98);
+      const wider = rectangle(x, z, heading, 3, width + 1.6);
+      expect(areaOf(wider) - overlapArea([wider], road), `${x}, ${z}`).toBeGreaterThan(3 * 1.4);
+    }
+  });
+
+  it('do not have two crosswalks together', () => {
+    const close = crosswalks.filter((a, i) => crosswalks.some((b, k) => k > i && Math.hypot(a.position[0] - b.position[0], a.position[2] - b.position[2]) < 6));
+    expect(close).toEqual([]);
+  });
+
+  it('are not under a floor or a building', () => {
+    const floors = tiles.flatMap((t) => t.paving).filter((p) => !p.onRoad).map((p) => pathOf(p.ring));
+    const walls = tiles.flatMap((t) => t.buildings).filter((b) => b.base === 0).map((b) => pathOf(b.outer));
+    expect(floors.filter((f) => overlapArea([f], road) > 0.3)).toEqual([]);
+    expect(walls.filter((w) => overlapArea([w], road) > 0.5)).toEqual([]);
+  });
+
+  it('have the parking spaces inside the kerbs', () => {
+    const outside = tiles.flatMap((t) => t.bays).filter(({ position: [x, , z], heading }) => {
+      const space = rectangle(x, z, heading, 5, 1.9);
+      return overlapArea([space], road) / areaOf(space) < 0.97;
+    });
+    expect(outside).toEqual([]);
+  });
+});
+
+describe('floors', () => {
+  it('with a drawing do not lie over each other', () => {
+    const floors = tiles.flatMap((t) => t.paving).filter((p) => p.mosaic).map((p) => ({ p, path: toPath(p.ring.map(([x, , z]) => ({ x, z }))) }));
+    const over = floors.flatMap((a, i) => floors.slice(i + 1).filter((b) => overlapArea([a.path], [b.path]) > 0.3).map((b) => [a.p.mosaic!.kind, b.p.mosaic!.kind, a.p.ring[0]]));
+    expect(over).toEqual([]);
   });
 });
 

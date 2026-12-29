@@ -1,10 +1,9 @@
 import type { BufferGeometry, Color } from 'three';
-import type { Junction, Mosaic, Road, Tile, PavingColor } from '../../shared/mapFormat.ts';
+import type { Crosswalk, Junction, Mosaic, Road, Tile, PavingColor } from '../../shared/mapFormat.ts';
 import type { Terrain } from '../../shared/terrain.ts';
 import { drapePolygon } from '../world/drape.ts';
-import { GeometryBuilder } from './geometryBuilder.ts';
+import { GeometryBuilder, triangulate } from './geometryBuilder.ts';
 import type { Extra, Point } from './geometryBuilder.ts';
-import { signedArea } from '../world/river.ts';
 import { KERB_HEIGHT } from './groundGeometry.ts';
 import { GROUND_PATTERN } from './materials.ts';
 import { PAINT_BLUE, PAINT_WHITE, PAINT_YELLOW, PAVING } from './palette.ts';
@@ -16,11 +15,13 @@ const DASH = { length: 2, gap: 3, width: 0.13 };
 const STRIPE = { width: 0.4, gap: 0.45, length: 3 };
 const STOP_LINE = 0.35;
 const MIN_ROAD = 6;
-/** Half of the length and the width of a parking space. */
-const BAY = { half: 2.75, width: 2.1, line: 0.1 };
+/** Half of the length and the width of a parking space, and what it takes from the street. */
+const BAY = { half: 2.75, width: 2.1, line: 0.1, reach: 2.25 };
+/** Narrower lanes are not painted: the street has fewer of them. */
+const MIN_LANE = 2.3;
 
 /** Lane lines, crosswalks and stop lines. Yellow separates opposite directions, as in Brazil. */
-export function buildMarkings(tile: Tile, junctions: Junction[], terrain: Terrain): BufferGeometry | null {
+export function buildMarkings(tile: Tile, junctions: Junction[], crosswalks: Crosswalk[], terrain: Terrain): BufferGeometry | null {
   const g = new GeometryBuilder('ground');
 
   /** Rectangle around a point: `along` the heading and `across` it, in metres. */
@@ -39,8 +40,8 @@ export function buildMarkings(tile: Tile, junctions: Junction[], terrain: Terrai
   };
 
   for (const p of tile.paving) {
-    const ring = signedArea(p.ring) > 0 ? [...p.ring].reverse() : p.ring;
-    drapePolygon(ring.map(([x, , z]): [number, number] => [x, z]), terrain, (piece) => {
+    const points = [p.ring, ...(p.holes ?? [])].flat();
+    for (const triangle of triangulate({ outer: p.ring, holes: p.holes ?? [] })) drapePolygon(triangle.map((i): [number, number] => [points[i]![0], points[i]![2]]), terrain, (piece) => {
       // The plaza lies over the ends of the paths.
       const lift = LIFT + LAYER[p.color] - (p.onRoad ? KERB_HEIGHT : 0) + (p.mosaic?.kind === 'rosette' ? 0.004 : 0);
       g.face(
@@ -60,8 +61,8 @@ export function buildMarkings(tile: Tile, junctions: Junction[], terrain: Terrai
       const across = start + i * pitch;
       rectangle(x, z, c.heading, -STRIPE.length / 2, STRIPE.length / 2, across - STRIPE.width / 2, across + STRIPE.width / 2, PAINT_WHITE);
     }
-    // The heading points away from the junction: the stop line comes after the crosswalk.
-    rectangle(x, z, c.heading, 2.6, 2.6 + STOP_LINE, -c.width / 2 + 0.3, c.width / 2 - 0.3, PAINT_WHITE);
+    // The heading points away from the junction, so the cars that arrive are on its left.
+    if (c.stop) rectangle(x, z, c.heading, 2.6, 2.6 + STOP_LINE, -c.width / 2 + 0.3, c.stop === 'all' ? c.width / 2 - 0.3 : -0.1, PAINT_WHITE);
   }
 
   for (const { position: [x, , z], heading, kerb, use } of tile.bays) {
@@ -82,10 +83,14 @@ export function buildMarkings(tile: Tile, junctions: Junction[], terrain: Terrai
   }
 
   const nearJunction = (x: number, z: number): boolean =>
-    junctions.some((j) => Math.hypot(j.x - x, j.z - z) < j.radius + 5.5);
+    junctions.some((j) => Math.hypot(j.x - x, j.z - z) < j.radius + 2) || crosswalks.some((c) => Math.hypot(c.position[0] - x, c.position[2] - z) < 5.5);
   for (const road of tile.roads) {
     if (!hasLaneLines(road)) continue;
-    const lanes = road.oneway ? road.lanes : 2;
+    // The lanes share what the parked cars leave.
+    const taken = road.parking ? BAY.reach : 0;
+    const free = road.width - taken;
+    const lanes = Math.min(road.oneway ? road.lanes : 2, Math.floor(free / MIN_LANE));
+    const middle = -((road.parking ?? 1) * taken) / 2;
     for (let i = 1; i < road.line.length; i++) {
       const a = road.line[i - 1]!;
       const b = road.line[i]!;
@@ -97,7 +102,7 @@ export function buildMarkings(tile: Tile, junctions: Junction[], terrain: Terrai
         const z = a[2] + (b[2] - a[2]) * t;
         if (nearJunction(x, z)) continue;
         for (let lane = 1; lane < lanes; lane++) {
-          const across = (lane / lanes - 0.5) * road.width;
+          const across = (lane / lanes - 0.5) * free + middle;
           rectangle(x, z, heading, 0, DASH.length, across - DASH.width / 2, across + DASH.width / 2, road.oneway ? PAINT_WHITE : PAINT_YELLOW);
         }
       }

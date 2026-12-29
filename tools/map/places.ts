@@ -1,3 +1,4 @@
+import { CAR_PARKS } from './carParks.ts';
 import { ANTARES } from './antares.ts';
 import { BAR_BLOCK } from './barBlock.ts';
 import { BARAUNA } from './barauna.ts';
@@ -102,7 +103,7 @@ export const PLACES: Places = {
     w482953885: { look: 'warehouse', height: 7 },
   },
 
-  streets: { ...BARAUNA.streets, ...LARGO.streets, ...CARLOS.streets, ...FORUM_BACK.streets },
+  streets: { ...BARAUNA.streets, ...LARGO.streets, ...CARLOS.streets, ...FORUM_BACK.streets, ...CAR_PARKS.streets, w314932003: { width: 4.2 } },
 
   extraBuildings: [
     ...LARGO.extraBuildings,
@@ -162,7 +163,7 @@ export const PLACES: Places = {
     ],
   ],
 
-  bare: FORUM_BACK.bare,
+  bare: [...FORUM_BACK.bare, ...CAR_PARKS.areas],
 
   woods: [
     [[-395, 225], [-282, 222], [-200, 200], [-202, 262], [-212, 284], [-232, 300], [-223, 330], [-280, 392], [-360, 392]],
@@ -178,6 +179,7 @@ export const PLACES: Places = {
     ...CARLOS.designed,
     ...ANTARES.designed,
     ...FORUM_BACK.designed,
+    ...CAR_PARKS.areas,
     ...BARAUNA.designed,
     ...BAR_BLOCK.designed,
     strip([-321, 336.7], [-295, 318.6], 8),
@@ -258,6 +260,7 @@ export const PLACES: Places = {
   ],
 
   paving: [
+    ...CAR_PARKS.paving,
     // Square of tiles around the founder, with bands towards the church and the street.
     ...LARGO.paving,
     ...CARLOS.paving,

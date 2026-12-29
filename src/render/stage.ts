@@ -72,6 +72,7 @@ export class Stage {
   addMap(manifest: Manifest, tiles: Tile[]): void {
     const terrain = new Terrain(manifest.terrain);
     const junctions = tiles.flatMap((t) => t.junctions);
+    const crosswalks = tiles.flatMap((t) => t.crosswalks);
     const signs = new SignPainter(tiles);
     for (const tile of tiles) {
       const ground = new Mesh(buildGround(tile, terrain), groundMaterial);
@@ -84,7 +85,7 @@ export class Stage {
         buildings.receiveShadow = true;
         this.addStatic(buildings);
       }
-      const markings = buildMarkings(tile, junctions, terrain);
+      const markings = buildMarkings(tile, junctions, crosswalks, terrain);
       if (markings) {
         const mesh = new Mesh(markings, markingMaterial);
         mesh.receiveShadow = true;

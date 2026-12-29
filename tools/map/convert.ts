@@ -5,8 +5,10 @@ import { MAP_FORMAT_VERSION, PROP_KINDS, SURFACE_KINDS } from '../../shared/mapF
 import type {
   Bounds,
   Building,
+  Crosswalk,
   HeightSource,
   Manifest,
+  Paving,
   Road,
   SpawnPoint,
   SurfaceKind,
@@ -49,11 +51,11 @@ import type { Footprint } from './overture.ts';
 import { createProjection } from './projection.ts';
 import type { LatLon, PlanePoint, Projection } from './projection.ts';
 import { pick } from './random.ts';
-import type { ChosenSpawn, PlacedPoint, Places, Ring } from './placing.ts';
+import type { ChosenSpawn, PlacedPaving, PlacedPoint, Places, Ring } from './placing.ts';
 import { placeProps } from './props.ts';
 import { Raster } from './raster.ts';
 import { levelBanks } from './river.ts';
-import { findCrosswalks, findJunctions, fitBetweenBuildings, placeSigns, round } from './streets.ts';
+import { crosswalkArea, findCrosswalks, findJunctions, fitBetweenBuildings, placeSigns, round } from './streets.ts';
 import type { RoadShape } from './streets.ts';
 import { contains, createTileCells, tileFileName } from './tiles.ts';
 import { COMMON_TRADES, buildingUse, tradeOf } from './uses.ts';
@@ -125,9 +127,10 @@ const NO_PLACES: Places = {
 /** All rings go the same way round, or overlapping ones would cancel each other. */
 function ringOf(ring: Ring): Path {
   const path = toPath(ring.map(([x, z]) => ({ x, z })));
-  const area = path.reduce((sum, p, i) => sum + p.x * path[(i + 1) % path.length]!.y - path[(i + 1) % path.length]!.x * p.y, 0);
-  return area < 0 ? path.reverse() : path;
+  return ringArea(path) < 0 ? path.reverse() : path;
 }
+
+const ringArea = (path: Path): number => path.reduce((sum, p, i) => sum + p.x * path[(i + 1) % path.length]!.y - path[(i + 1) % path.length]!.x * p.y, 0);
 
 const joined = (rings: readonly Ring[]): Paths => unite(rings.map(ringOf));
 
@@ -181,6 +184,7 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
     if (id.startsWith('m') && record.kind !== 'empty') buildings.push(...recordedBuilding(id, record, terrain));
   }
   const layers = buildLayers(osm.elements, roads, projection, places, buildings, report);
+  trimBuildings(buildings, layers.road, terrain);
   const around = { minX: bounds.minX - 10, minZ: bounds.minZ - 10, maxX: bounds.maxX + 10, maxZ: bounds.maxZ + 10 };
   const rasterOf = (...groups: Paths[]): Raster => {
     const raster = new Raster(around);
@@ -259,7 +263,8 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
   }
 
   const junctions = findJunctions(roads);
-  const crosswalks = findCrosswalks(junctions, terrain);
+  const inArea = ([x, , z]: readonly number[]): boolean => insideArea(area, x!, z!);
+  const crosswalks = findCrosswalks(junctions, layers.road, (x, z) => inArea([x, 0, z]), terrain);
   const spawn = places.spawn ? spawnAt(places.spawn, buildings, terrain) : findSpawn(roads, buildings, terrain);
   const carriageway = rasterOf(layers.road);
   const obstacles = rasterOf(layers.road);
@@ -269,6 +274,8 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
     roads,
     streets: places.streets,
     junctions,
+    crosswalks,
+    inside: (x, z) => inArea([x, 0, z]),
     terrain,
     built,
     carriageway,
@@ -293,11 +300,12 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
   report.records.used = Object.keys(records).length - report.records.unused.length;
   countBuildings(kept, buildings.length, report);
   findOverlaps(roads, kept.filter((b) => !b.data.traced && !b.data.id.startsWith('g')), report);
+  paveGaps(layers, kept, roads, joined(places.bare));
   const surfaces = cutLayers(layers, edge);
+  const paving = fitPaving(places.paving, layers.road, crosswalks, terrain);
   const lines = roads.map((r) => clipLineToRing(r.line, edge));
   report.roads = lines.filter((l) => l.length).length;
   report.unnamedVehicleRoads = roads.filter((r, i) => lines[i]!.length && !r.name && r.use === 'vehicle').length;
-  const inArea = ([x, , z]: readonly number[]): boolean => insideArea(area, x!, z!);
 
   const tiles: Tile[] = [];
   const infos: TileInfo[] = [];
@@ -330,9 +338,7 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
       landmarks: places.landmarks
         .filter((l) => inCell([l.x, 0, l.z]))
         .map((l) => ({ kind: l.kind, position: [l.x, round(terrain.heightAt(l.x, l.z) + (l.lift ?? 0)), l.z], heading: round(l.heading, 1000) })),
-      paving: places.paving
-        .map((p) => ({ ...p, ring: toVec3(ringOf(p.ring), terrain) }))
-        .filter((p) => inCell(p.ring[0]!)),
+      paving: paving.filter((p) => inCell(p.ring[0]!)),
       wires: wires.filter(([from, to]) => inCell(from) && inArea(to)),
     });
     const real = own.filter((b) => !b.data.generated);
@@ -409,6 +415,88 @@ function countBuildings(kept: BuildingShape[], all: number, report: Report): voi
     else continue;
     if (!data.generated) report.heightSources[data.heightSource]++;
   }
+}
+
+/** A building drawn over the street, by an error of a few metres in the data, gives way to it and to a narrow sidewalk. */
+function trimBuildings(buildings: BuildingShape[], road: Paths, terrain: Terrain): void {
+  const clear = grow(road, TRIM.sidewalk);
+  const boxes = buildings.map((b) => box(b.shape.outer));
+  const onRoad = overlap(unite(buildings.filter((b) => !b.data.look && b.data.base === 0).flatMap((b) => shapePaths([b.shape]))), road).map(box);
+  buildings.forEach((b, i) => {
+    if (b.data.look || b.data.base > 0) return;
+    let paths = shapePaths([b.shape]);
+    const before = shapeArea(b.shape);
+    const own = boxes[i]!;
+    if (onRoad.some((p) => meet(own, p)) && overlapArea(paths, road) > TRIM.overlap) paths = subtract(paths, clear);
+    for (const [k, other] of buildings.slice(0, i).entries()) {
+      if (other.data.base > 0 || !meet(own, boxes[k]!)) continue;
+      if (overlapArea(paths, shapePaths([other.shape])) > TRIM.overlap * 2) paths = subtract(paths, shapePaths([other.shape]));
+    }
+    const [shape] = cleanRings(paths, [], MIN_BUILDING_AREA).sort((p, q) => shapeArea(q) - shapeArea(p));
+    if (!shape || before - shapeArea(shape) < 0.01) return;
+    b.shape = shape;
+    b.centre = centroid(shape);
+    Object.assign(b.data, toPolygon(shape, terrain));
+  });
+}
+const TRIM = { overlap: 0.5, sidewalk: 0.9 };
+
+/**
+ * Narrow strips of earth between a wall and the pavement, or between two pavements, are
+ * paved as well. Around the streets without cars, everything up to the walls is paved.
+ */
+function paveGaps(layers: Record<SurfaceKind, Paths>, buildings: BuildingShape[], roads: RoadShape[], keep: Paths): void {
+  const walls = unite(buildings.filter((b) => b.data.base === 0).flatMap((b) => shapePaths([b.shape])));
+  const others = unite([...layers.road, ...layers.river, ...layers.water, ...layers.green, ...keep]);
+  const mall = grow(unite(roads.filter((r) => r.kind === 'pedestrian').flatMap((r) => r.area)), 25);
+  const fill = (kind: 'plaza' | 'sidewalk', floor: Paths, gap: number, islands: number): void => {
+    if (!floor.length) return;
+    const near = grow(unite(floor), gap);
+    const solid = unite([...floor, ...layers.sidewalk, ...layers.plaza, ...overlap(walls, grow(near, 6))]);
+    const closed = grow(grow(solid, gap / 2), -gap / 2);
+    // Clockwise rings are the holes.
+    const filled = islands ? closed.filter((ring) => ringArea(ring) > 0 || -ringArea(ring) / 2e4 > islands) : closed;
+    const free = subtract(overlap(filled, near), unite([...others, ...layers.sidewalk, ...layers.plaza]));
+    layers[kind] = unite([...layers[kind], ...free]);
+  };
+  if (mall.length) fill('plaza', overlap(layers.plaza, mall), 8, 150);
+  fill('plaza', layers.plaza, 3, 0);
+  fill('sidewalk', layers.sidewalk, 2.6, 0);
+}
+
+/** The first ones win. Lines and small drawings lie over the floors. */
+const FLOORS = ['rosette', 'loops', 'mosaicWalk', 'promenade', 'squareTiles', 'asphalt', 'grey', 'stone', 'beige'];
+/** The kerb of a path stops where it meets another path. */
+const KERB_REACH = 0.35;
+
+/** Leaves only one floor at each place, and none over the street. */
+function fitPaving(all: PlacedPaving[], road: Paths, crosswalks: Crosswalk[], terrain: Terrain): Paving[] {
+  const crossings = crosswalks.map(({ position: [x, , z], heading, width }) => crosswalkArea(x, z, heading, width));
+  const pieces = all.map((p) => ({ ...p, paths: [ringOf(p.ring)], rank: p.onRoad ? -1 : FLOORS.indexOf(p.mosaic?.kind ?? p.color) }));
+  const paths = unite(pieces.filter((p) => p.mosaic && p.mosaic.kind !== 'squareTiles').flatMap((p) => grow(p.paths, -KERB_REACH)));
+  // Most pieces are far from the street, and asking for each one takes long.
+  const onRoad = overlap(unite(pieces.flatMap((p) => p.paths)), road).map(box);
+  const offRoad = (of: Paths): Paths => (of.some((p) => onRoad.some((q) => meet(box(p), q))) ? subtract(of, road) : of);
+  let taken: Paths = [];
+  for (const p of pieces.filter((p) => p.rank >= 0).sort((a, b) => a.rank - b.rank)) {
+    p.paths = subtract(offRoad(p.paths), taken);
+    taken = unite([...taken, ...p.paths]);
+  }
+  for (const p of pieces) {
+    if (p.onRoad) {
+      const whole = overlap(p.paths, road);
+      p.paths = subtract(whole, crossings);
+      // What is left of a small mark would mean nothing.
+      const area = overlapArea(whole, whole);
+      if (area < 1.5 && overlapArea(p.paths, p.paths) < area * 0.9) p.paths = [];
+    }
+    else if (p.rank < 0) p.paths = offRoad(p.color === 'white' ? subtract(p.paths, paths) : p.paths);
+  }
+  return pieces.flatMap(({ paths: left, color, mosaic, onRoad }) =>
+    cleanRings(left, [], 0.01).map((shape): Paving => {
+      const { outer, holes } = toPolygon(shape, terrain);
+      return { ring: outer, ...(holes.length && { holes }), color, ...(mosaic && { mosaic }), ...(onRoad && { onRoad }) };
+    }));
 }
 
 /** Beyond the edge there is only earth. */
@@ -616,7 +704,7 @@ function readRoads(elements: OsmElement[], projection: Projection, report: Repor
     const kind = tags?.['highway'];
     if (el.type !== 'way' || !tags || !kind || tags['area'] === 'yes' || isUnderground(tags)) continue;
     const use = roadUse(kind);
-    if (!use) continue;
+    if (!use || rules[elementId(el)]?.hidden) continue;
     const points = (el.geometry ?? []).filter((p): p is LatLon => p !== null);
     const line = toPath(points.map(projection.toPlane)).filter(
       (p, i, all) => i === 0 || p.x !== all[i - 1]!.x || p.y !== all[i - 1]!.y,
@@ -653,6 +741,26 @@ function smoothJunctions(area: Paths, roads: RoadShape[], radius: number, walls:
   const ends = roads.filter((r) => r.use === 'vehicle').flatMap((r) => [r.line[0]!, r.line.at(-1)!].map((p) => circle(p.x / 100, p.y / 100, r.width / 2 + CORNER_REACH)));
   const whole = unite(area);
   return unite([...whole, ...subtract(overlap(roundCorners(whole, radius), unite(ends)), walls)]);
+}
+
+/** Streets without a way out end in a straight kerb instead of a half circle. */
+function deadEnds(roads: RoadShape[]): { road: Paths; sidewalk: Paths } {
+  const uses = new Map<string, number>();
+  const key = (p: Path[number]): string => `${p.x},${p.y}`;
+  for (const r of roads) for (const p of r.line) uses.set(key(p), (uses.get(key(p)) ?? 0) + 1);
+  const result: { road: Paths; sidewalk: Paths } = { road: [], sidewalk: [] };
+  for (const r of roads) {
+    if (r.use !== 'vehicle' || !hasSidewalk(r.kind)) continue;
+    for (const [p, q] of [[r.line[0]!, r.line[1]!], [r.line.at(-1)!, r.line.at(-2)!]] as const) {
+      if (uses.get(key(p))! > 1) continue;
+      const length = Math.hypot(p.x - q.x, p.y - q.y), dx = (p.x - q.x) / length, dz = (p.y - q.y) / length;
+      const cap = (half: number): Path => toPath([[0, -half], [0, half], [half, half], [half, -half]].map(([s, o]) => ({ x: p.x / 100 + dx * s! - dz * o!, z: p.y / 100 + dz * s! + dx * o! })));
+      const orient = (path: Path): Path => (ringArea(path) < 0 ? path.reverse() : path);
+      result.road.push(orient(cap(r.width / 2)));
+      result.sidewalk.push(orient(cap(r.width / 2 + Math.max(r.sidewalks.left, r.sidewalks.right))));
+    }
+  }
+  return result;
 }
 
 /** Splits the ground into surfaces that do not overlap, from highest to lowest priority. */
@@ -693,6 +801,7 @@ function buildLayers(
   }
 
   const areaOf = (keep: (r: RoadShape) => boolean): Paths => roads.filter(keep).flatMap((r) => r.area);
+  const ends = deadEnds(roads);
   const kerbs = roads
     .filter((r) => r.sidewalks.left + r.sidewalks.right > 0)
     .flatMap((r) => bufferSides(r.line, r.width / 2 + r.sidewalks.left, r.width / 2 + r.sidewalks.right));
@@ -704,8 +813,8 @@ function buildLayers(
     taken = unite([...taken, ...free]);
     return free;
   };
-  const road = claim(smoothJunctions(areaOf((r) => r.use === 'vehicle'), roads, CORNER_RADIUS, walls));
-  const sidewalk = claim([...smoothJunctions(kerbs, roads, CORNER_RADIUS / 2, []), ...areaOf((r) => r.use === 'pedestrian' && r.kind !== 'pedestrian')]);
+  const road = claim(smoothJunctions([...areaOf((r) => r.use === 'vehicle'), ...ends.road], roads, CORNER_RADIUS, walls));
+  const sidewalk = claim([...smoothJunctions([...kerbs, ...ends.sidewalk], roads, CORNER_RADIUS / 2, []), ...areaOf((r) => r.use === 'pedestrian' && r.kind !== 'pedestrian')]);
   const promenade = claim([...areaOf((r) => r.kind === 'pedestrian'), ...joined(places.plazas)]);
   const riverArea = claim(river);
   const waterArea = claim(water);
@@ -758,6 +867,9 @@ function findOverlaps(roads: RoadShape[], buildings: BuildingShape[], report: Re
   }
   report.roadsThroughBuildings.sort((a, b) => b.area - a.area);
 }
+
+type Box = ReturnType<typeof box>;
+const meet = (a: Box, b: Box): boolean => a.x0 <= b.x1 && a.x1 >= b.x0 && a.y0 <= b.y1 && a.y1 >= b.y0;
 
 function box(path: Path): { x0: number; y0: number; x1: number; y1: number } {
   const b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };

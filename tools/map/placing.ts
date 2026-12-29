@@ -28,6 +28,8 @@ export interface StreetRules {
   /** Side of the parked cars and the poles, along the way. The usual one is the right. */
   parking?: 'left';
   bays?: false;
+  /** Not a street: the lanes of a car park, which is drawn as one floor. */
+  hidden?: true;
   trees?: false;
   /** Painted lanes, when the tags have another number. The width stays. */
   lanes?: number;

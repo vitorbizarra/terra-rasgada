@@ -129,11 +129,13 @@ As fichas ficam em `tools/map/facades.json`, e o formato está em `shared/facade
 - **Edifício Antares:** na Rua Doutor Arthur Martins, 63. Os andares em degraus, a torre lisa e as antenas seguem fotos, e a posição, o número e a imagem aérea. As medidas são aproximadas.
 - **Fichas:** as construções com ficha usam as respostas dadas em `/fichas.html`. A ficha diz de onde veio a informação.
 - **Objetos de rua:** vagas pintadas, placas de estacionamento, postes com transformador e fios, orelhões, bueiros, lixeiras e sibipirunas são distribuídos por regras, não por levantamento. As regras de estacionamento de cada rua não são as reais.
+- **Faixas de pedestre:** ficam em cada rua que sai de um cruzamento, no primeiro trecho reto de guia a guia. Só duas estão no OSM; as outras são plausíveis, não levantadas.
+- **Estacionamentos da Rua Padre Luiz:** o contorno vem do OSM e da imagem aérea. As vagas pintadas e a entrada do que fica ao sul são aproximadas.
 - **Largura das ruas:** quando o OSM não traz a medida, ela sai do número de faixas mais comum na rua (3,3 m cada) e de uma folga para estacionar, que cresce com a importância da via. Por isso uma rua principal, como a Cesário Mota, é mais larga que uma residencial. Os prédios reais limitam o alargamento, e as esquinas são arredondadas.
 - **Do Overture Maps:** contorno de outros 261 prédios reais que o OSM não tem, traçados por computador em imagens aéreas (Google Open Buildings e Microsoft). Quase todos são retângulos simples. Onde há conflito, vale primeiro o que foi feito à mão, depois o OSM e só então o Overture: os contornos são recortados e, se sobra pouco, descartados. Eles têm `traced: true` nos blocos.
-- **Prédios gerados:** os lotes que continuam vazios nas duas fontes recebem casas, lojas, muros e edifícios plausíveis, mas inventados. Com os poucos volumes que completam os lugares feitos à mão, são 202. Eles têm `generated: true` nos blocos.
+- **Prédios gerados:** os lotes que continuam vazios nas duas fontes recebem casas, lojas, muros e edifícios plausíveis, mas inventados. Com os poucos volumes que completam os lugares feitos à mão, são 213. Eles têm `generated: true` nos blocos.
 - **Altura dos prédios:** 33 têm altura ou número de andares no OSM. Os outros usam uma estimativa, sempre a mesma para cada prédio, que considera a área, a forma, os vizinhos com altura conhecida e a região. A região vem do GHSL, que dá a altura média em quadrados de cerca de 90 m. Aqui ele marca mais ou menos o dobro das alturas do OSM, então serve só para indicar onde fica a parte alta do Centro.
-- **Largura das ruas:** vem do número de faixas ou de um padrão por tipo de rua. Por isso, alguns prédios avançam um pouco sobre a pista.
+- **Largura das ruas:** vem do número de faixas ou de um padrão por tipo de rua. Onde um prédio dos dados avançava sobre a pista, ele foi recortado.
 - **Aparência:** fachadas, telhados, letreiros, postes, árvores, bancos e faixas de pedestre são criados pelo jogo. Os letreiros mostram só o ramo da loja, sem marcas nem nomes reais.
 - **Horizonte:** o relevo além da área do jogo é real, mas os prédios ali são blocos decorativos.
 
