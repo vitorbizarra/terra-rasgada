@@ -37,6 +37,7 @@ export class Car {
   readonly shape = new RAPIER.Cuboid(T.halfWidth, T.halfHeight, T.halfLength);
   private readonly vehicle: RAPIER.DynamicRayCastVehicleController;
   private readonly forward = new Vector3();
+  private readonly velocity = new Vector3();
   private readonly rotation = new Quaternion();
   private readonly euler = new Euler();
 
@@ -83,12 +84,12 @@ export class Car {
   static readonly rideHeight = T.wheelRadius + T.suspensionRest - HARD_POINT - 0.07;
 
   get heading(): number {
-    this.rotation.copy(this.body.rotation());
+    this.body.rotation(this.rotation);
     return this.euler.setFromQuaternion(this.rotation, 'YXZ').y;
   }
 
   get upright(): boolean {
-    this.rotation.copy(this.body.rotation());
+    this.body.rotation(this.rotation);
     return this.forward.set(0, 1, 0).applyQuaternion(this.rotation).y > 0.5;
   }
 
@@ -105,9 +106,9 @@ export class Car {
 
   /** Call before the step of the world. */
   step(dt: number, intent: DriveIntent): void {
-    this.rotation.copy(this.body.rotation());
+    this.body.rotation(this.rotation);
     this.forward.set(0, 0, -1).applyQuaternion(this.rotation);
-    this.speed = this.forward.dot(this.body.linvel() as Vector3);
+    this.speed = this.forward.dot(this.body.linvel(this.velocity) as Vector3);
     const fraction = Math.min(1, Math.abs(this.speed) / T.maxSpeed);
 
     const steerLimit = MathUtils.lerp(T.maxSteer, T.highSpeedSteer, Math.sqrt(fraction));
@@ -125,7 +126,8 @@ export class Car {
       brake = T.rollingBrake;
     }
 
-    WHEELS.forEach((w, i) => {
+    for (let i = 0; i < WHEELS.length; i++) {
+      const w = WHEELS[i]!;
       const v = this.vehicle;
       const locked = intent.handbrake && !w.front;
       // The controller drives towards +Z and the car faces -Z.
@@ -133,7 +135,7 @@ export class Car {
       v.setWheelBrake(i, locked ? T.handbrake : brake);
       v.setWheelFrictionSlip(i, locked && Math.abs(this.speed) > 4 ? T.handbrakeGrip : T.grip);
       if (w.front) v.setWheelSteering(i, -this.steer);
-    });
+    }
     this.vehicle.updateVehicle(dt, undefined, GROUPS.wheels);
   }
 

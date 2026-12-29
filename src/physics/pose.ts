@@ -1,9 +1,5 @@
+import type { RigidBody } from '@dimforge/rapier3d-compat';
 import { Quaternion, Vector3 } from 'three';
-
-interface BodyLike {
-  translation(): { x: number; y: number; z: number };
-  rotation(): { x: number; y: number; z: number; w: number };
-}
 
 /** Position of a body in the last two steps, so that drawing can happen between them. */
 export class Pose {
@@ -15,15 +11,15 @@ export class Pose {
   private readonly nextRotation = new Quaternion();
 
   /** Call after each step. */
-  capture(body: BodyLike): void {
+  capture(body: RigidBody): void {
     this.lastPosition.copy(this.nextPosition);
     this.lastRotation.copy(this.nextRotation);
-    this.nextPosition.copy(body.translation());
-    this.nextRotation.copy(body.rotation());
+    body.translation(this.nextPosition);
+    body.rotation(this.nextRotation);
   }
 
   /** Call after a teleport, which must not be interpolated. */
-  reset(body: BodyLike): void {
+  reset(body: RigidBody): void {
     this.capture(body);
     this.capture(body);
     this.interpolate(1);

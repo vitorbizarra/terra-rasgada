@@ -29,6 +29,8 @@ export class Player {
   private readonly controller: RAPIER.KinematicCharacterController;
   private readonly velocity = { x: 0, y: 0, z: 0 };
   private readonly move = { x: 0, y: 0, z: 0 };
+  private readonly done = { x: 0, y: 0, z: 0 };
+  private readonly next = { x: 0, y: 0, z: 0 };
 
   constructor(physics: PhysicsWorld) {
     const { world } = physics;
@@ -86,14 +88,17 @@ export class Player {
     this.move.y = v.y * dt;
     this.move.z = v.z * dt;
     this.controller.computeColliderMovement(this.collider, this.move, undefined, GROUPS.player);
-    const done = this.controller.computedMovement();
+    const done = this.controller.computedMovement(this.done);
     this.grounded = v.y <= 0 && this.controller.computedGrounded();
     // Do not keep pushing against what stopped the movement.
     v.x = done.x / dt;
     v.z = done.z / dt;
     if (v.y > 0 && done.y < this.move.y * 0.5) v.y = 0;
 
-    const p = this.body.translation();
-    this.body.setNextKinematicTranslation({ x: p.x + done.x, y: p.y + done.y, z: p.z + done.z });
+    const p = this.body.translation(this.next);
+    p.x += done.x;
+    p.y += done.y;
+    p.z += done.z;
+    this.body.setNextKinematicTranslation(p);
   }
 }

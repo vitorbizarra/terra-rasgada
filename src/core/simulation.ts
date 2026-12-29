@@ -34,6 +34,9 @@ export class Simulation {
   readonly physics: PhysicsWorld;
   private readonly roads: RoadIndex;
   private readonly hit = createRoadHit();
+  /** Reused, so that the checks of every step do not allocate. */
+  private readonly a = { x: 0, y: 0, z: 0 };
+  private readonly b = { x: 0, y: 0, z: 0 };
 
   constructor(physics: PhysicsWorld, roads: RoadIndex, spawn: Manifest['spawn']) {
     this.physics = physics;
@@ -57,7 +60,7 @@ export class Simulation {
     this.physics.world.step();
     if (this.mode === 'walk') this.player.pose.capture(this.player.body);
     this.car.pose.capture(this.car.body);
-    if (this.active.translation().y < -5) this.recover();
+    if (this.active.translation(this.a).y < -5) this.recover();
   }
 
   private get active(): RAPIER.RigidBody {
@@ -66,8 +69,8 @@ export class Simulation {
 
   get canEnter(): boolean {
     if (this.mode !== 'walk') return false;
-    const p = this.player.body.translation();
-    const c = this.car.body.translation();
+    const p = this.player.body.translation(this.a);
+    const c = this.car.body.translation(this.b);
     return Math.hypot(p.x - c.x, p.y - c.y, p.z - c.z) < PLAYER.enterRange;
   }
 
