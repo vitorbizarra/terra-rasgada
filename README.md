@@ -4,7 +4,7 @@ Jogo 3D de exploração no navegador que se passa no Centro de Sorocaba, SP. Voc
 
 "Terra rasgada" é o significado de Sorocaba em tupi.
 
-Esta versão é um protótipo com 1 km² em volta da Praça Coronel Fernando Prestes.
+Esta versão é um protótipo com 1,25 km²: o Centro, em volta da Praça Coronel Fernando Prestes, e a margem do Rio Sorocaba, a leste.
 
 ## Como rodar
 
@@ -46,36 +46,38 @@ Opções na URL:
 
 ## Como gerar o mapa
 
-O jogo não consulta o OpenStreetMap. Um pipeline separado baixa e converte o mapa e o relevo:
+O jogo não consulta nenhum serviço de mapas. Um pipeline separado baixa e converte os dados:
 
 ```bash
-npm run map:fetch   # baixa o mapa (Overpass API) e o relevo (OpenTopoData) para .cache/
+npm run map:fetch   # baixa para .cache/ o mapa (Overpass API), o relevo (OpenTopoData), os prédios (Overture Maps) e as alturas (GHSL)
 npm run map:build   # converte para public/map/ e mostra um relatório
 ```
 
 O `map:fetch` não baixa de novo se o cache existir. Para atualizar, use `npm run map:fetch -- --force`.
 
-Para gerar o mapa só com os prédios que existem no OpenStreetMap, sem preencher os lotes vazios, use `npm run map:build -- --only-osm`. Os testes esperam o mapa completo.
+Para gerar o mapa só com os prédios que existem no OpenStreetMap, use `npm run map:build -- --only-osm`. Para usar também os do Overture, mas sem inventar nenhum, use `-- --no-fill`. Os testes esperam o mapa completo.
 
-O resultado são 16 blocos de 250 m em JSON e um `manifest.json`. As coordenadas estão em metros, com origem na praça: X aponta para leste, Z para sul e Y é a elevação em relação à praça. O formato está descrito em `shared/mapFormat.ts`.
+O resultado são 20 blocos de 250 m em JSON e um `manifest.json`. As coordenadas estão em metros, com origem na praça: X aponta para leste, Z para sul e Y é a elevação em relação à praça. O formato está descrito em `shared/mapFormat.ts`.
 
 O relatório conta o que foi descartado e mostra a área construída de cada bloco.
 
 ## O que é real e o que é estimado
 
-- **Do OpenStreetMap:** traçado, nome e sentido das ruas, lado das calçadas quando há essa informação, contorno de 619 prédios, tipo de parte do comércio, semáforos, praças, áreas verdes e água.
-- **Relevo:** vem do SRTM, com um ponto a cada 25 m, suavizado para apagar o efeito dos prédios sobre a medição do satélite. A diferença entre o ponto mais baixo e o mais alto é de 54 m.
+- **Do OpenStreetMap:** traçado, nome e sentido das ruas, lado das calçadas quando há essa informação, contorno de 648 prédios, tipo de parte do comércio, semáforos, praças, áreas verdes e água.
+- **Relevo:** vem do SRTM, com um ponto a cada 25 m, suavizado para apagar o efeito dos prédios sobre a medição do satélite. A diferença entre o ponto mais baixo e o mais alto é de 58 m. Perto do rio, as margens foram niveladas, porque o satélite não mede bem uma faixa tão estreita.
 - **Lugares feitos à mão:** Largo de São Bento, Praça Frei Baraúna com o obelisco, Fórum Velho, Catedral, Praça Cel. Fernando Prestes, Mercado Municipal, relógio da Praça Nicolau Scarpa, Biblioteca Infantil, Palacete Scarpa, Estação Ferroviária e o bar da esquina da Praça Frei Baraúna, com a floricultura e a garagem de sinuca. As formas e cores seguem fotos, mas as medidas são aproximadas. A posição de jardins, caminhos, palmeiras, bancos, bustos e pergolado também é aproximada. O interior da garagem de sinuca segue fotos de quem frequenta o lugar, com o número e a posição das mesas aproximados; o do bar segue só o que se vê da rua. Os letreiros não usam o nome real dos comércios. Nenhuma foto é usada no jogo.
 - **Praça Frei Baraúna:** é onde o jogo começa e o lugar mais detalhado. O eixo da Rua Cesário Mota ao Fórum, a entrada pela Rua Frei Baraúna, o obelisco, o mosaico do calçadão, a banca, o ponto de ônibus, o ponto de táxi e as fachadas em volta seguem fotos e imagens aéreas e de rua. A entrada do lado do bar e a posição de cada árvore, canteiro e banco são aproximados.
 - **Quarteirão do bar:** os quatro lados seguem imagens aéreas e de rua: as lojas, o estacionamento com o mural das máquinas de costura, a loja de tecidos e o terreno gramado na Rua Cesário Mota; a casa antiga ao lado da igreja, os muros pintados e a casa amarela no Largo de São Bento; os muros com grafite da Rua Doutor Arthur Martins; e os portões e a grade da Praça Frei Baraúna. As medidas, os desenhos dos murais e dos grafites, os carros e a posição de cada árvore são aproximados.
 - **Largo de São Bento:** o jardim elevado com mureta de pedra e escada, o ponto de táxi, o mosteiro em obras com tapumes, os murais e as fachadas do outro lado da rua seguem imagens de rua e aéreas. As medidas, os desenhos e a posição de cada árvore são aproximados, e os letreiros são genéricos.
 - **Objetos de rua:** vagas pintadas, placas de estacionamento, postes com transformador e fios, orelhões, bueiros, lixeiras e sibipirunas são distribuídos por regras, não por levantamento. As regras de estacionamento de cada rua não são as reais.
 - **Largura das ruas:** quando o OSM não traz a medida, ela sai do número de faixas mais comum na rua (3,3 m cada) e de uma folga para estacionar, que cresce com a importância da via. Por isso uma rua principal, como a Cesário Mota, é mais larga que uma residencial. Os prédios reais limitam o alargamento, e as esquinas são arredondadas.
-- **Prédios gerados:** o OSM tem poucos prédios em 9 dos 16 blocos. Para a cidade não ficar vazia, o pipeline preenche os lotes livres com 1.779 casas, lojas, muros e edifícios plausíveis, mas inventados. Eles têm `generated: true` nos blocos.
-- **Altura dos prédios:** 159 dos 619 têm altura ou número de andares no OSM. Os outros usam um valor estimado, sempre o mesmo para cada prédio.
+- **Do Overture Maps:** contorno de outros 1.520 prédios reais que o OSM não tem, traçados por computador em imagens aéreas (Google Open Buildings e Microsoft). Quase todos são retângulos simples. Onde há conflito, vale primeiro o que foi feito à mão, depois o OSM e só então o Overture: os contornos são recortados e, se sobra pouco, descartados. Eles têm `traced: true` nos blocos.
+- **Prédios gerados:** os lotes que continuam vazios nas duas fontes recebem 889 casas, lojas, muros e edifícios plausíveis, mas inventados. Eles têm `generated: true` nos blocos.
+- **Altura dos prédios:** 178 têm altura ou número de andares no OSM. Os outros usam uma estimativa, sempre a mesma para cada prédio, que considera a área, a forma, os vizinhos com altura conhecida e a região. A região vem do GHSL, que dá a altura média em quadrados de cerca de 90 m. Aqui ele marca mais ou menos o dobro das alturas do OSM, então serve só para indicar onde fica a parte alta do Centro.
+- **Rio Sorocaba:** o traçado é o do OSM. A profundidade, os barrancos, a grade e a posição das árvores são criação do jogo. A grade impede de cair na água.
 - **Largura das ruas:** vem do número de faixas ou de um padrão por tipo de rua. Por isso, alguns prédios avançam um pouco sobre a pista.
 - **Aparência:** fachadas, telhados, letreiros, postes, árvores, bancos, faixas de pedestre e carros estacionados são criados pelo jogo. Os letreiros mostram só o ramo da loja, sem marcas nem nomes reais.
-- **Horizonte:** o relevo além do 1 km² é real, mas os prédios ali são blocos decorativos.
+- **Horizonte:** o relevo além da área do jogo é real, mas os prédios ali são blocos decorativos.
 
 ## Desempenho
 
@@ -95,7 +97,8 @@ Medido em 29/12/2026 no build de produção, em 1920 × 1080, com a câmera para
 - **Praça Frei Baraúna**, depois de detalhada: de 13 a 16 ms por quadro (valor mediano) em seis pontos, em 1920 × 1080, com pouca memória livre no computador. Um em cada dez quadros passou de 22 a 37 ms, conforme o ponto. Medido no servidor de desenvolvimento.
 - **Quarteirão do bar**, depois de detalhado: de 8 a 18 ms por quadro (valor mediano) em sete pontos, em 1920 × 1080, no build de produção. A versão anterior ficou na mesma faixa nas mesmas vistas. Com cerca de 500 MB de memória livre, um em cada dez quadros passou de 10 a 29 ms, e a variação entre rodadas foi maior que a diferença entre as versões.
 - **Largo de São Bento e objetos de rua:** de 12 a 13 ms por quadro (valor mediano) em cinco pontos, em 1920 × 1080, no build de produção, igual à versão anterior na mesma hora. Nas rodadas com o computador ocupado, as duas versões ficaram entre 12 e 28 ms, quase sempre com a nova mais lenta.
-- **Carregamento inicial:** 6,4 MB, ou 2,2 MB com compressão gzip. Quase tudo é o motor de física.
+- **Rio, prédios do Overture e mapa 25% maior:** de 12 a 16 ms por quadro (valor mediano) em cinco pontos, em 1920 × 1080, no build de produção, com nove em cada dez quadros em até 22 ms. A versão anterior, medida na mesma hora, foi no máximo 1,5 ms mais rápida nos mesmos pontos. O computador tinha cerca de 250 MB de memória livre.
+- **Carregamento inicial:** 7,1 MB, ou 2,4 MB com compressão gzip. Quase tudo é o motor de física.
 
 ## Organização
 
@@ -122,7 +125,11 @@ Para mudar a sensação de dirigir ou andar, edite `src/config/tuning.ts`.
 
 Dados do mapa: **© colaboradores do OpenStreetMap**, disponíveis sob a [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Veja [openstreetmap.org/copyright](https://www.openstreetmap.org/copyright).
 
-Os arquivos em `public/map/` são um banco de dados derivado do OpenStreetMap e também estão sob a ODbL. Ao redistribuí-los, mantenha a atribuição e a mesma licença.
+Contornos de prédios: **[Overture Maps Foundation](https://overturemaps.org)**, também sob a ODbL, com dados do OpenStreetMap, do Google Open Buildings (CC BY 4.0) e da Microsoft (ODbL).
+
+Os arquivos em `public/map/` são um banco de dados derivado dessas fontes e também estão sob a ODbL. Ao redistribuí-los, mantenha a atribuição e a mesma licença.
+
+Alturas médias por região: GHS-BUILT-H R2023A, do [Global Human Settlement Layer](https://human-settlement.emergency.copernicus.eu), Comissão Europeia, Joint Research Centre, sob a [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 Relevo: SRTM GL1, da NASA, de domínio público, obtido pelo [OpenTopoData](https://www.opentopodata.org).
 
