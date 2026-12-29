@@ -74,6 +74,7 @@ export interface EngravedText {
   /** Colours of a painted sign. Without them, the letters are carved in a white wall. */
   background?: string;
   ink?: string;
+  turn?: Turn;
 }
 
 export interface LandmarkModel {

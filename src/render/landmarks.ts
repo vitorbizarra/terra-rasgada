@@ -20,10 +20,11 @@ function colorOf(hex: number): Color {
 export function addLandmark(g: GeometryBuilder, l: Landmark, labels: Label[]): void {
   const model = landmarkModel(l.kind);
   for (const part of model.parts) addPart(g, l, part);
-  const place = placer(l);
   for (const t of model.texts ?? []) {
+    const place = placer(l, t.turn);
     const [x, y, z] = place([t.x, t.y, t.z]);
-    labels.push({ text: t.text, engraved: true, x, y, z, nx: -Math.sin(l.heading), nz: -Math.cos(l.heading), width: t.width, height: t.height });
+    const ahead = place([t.x, t.y, t.z + 1]);
+    labels.push({ text: t.text, engraved: true, x, y, z, nx: ahead[0] - x, nz: ahead[2] - z, width: t.width, height: t.height });
   }
 }
 
