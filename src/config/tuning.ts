@@ -25,6 +25,8 @@ export const CAR = {
   centreOfMass: -0.45,
   inertia: { pitch: 2600, yaw: 1900, roll: 2200 },
   angularDamping: 1.2,
+  /** Turns the car back onto its wheels when it leans more than any street does. */
+  righting: { uprightness: 0.92, torque: 26000 },
 
   maxSpeed: 25,
   maxReverseSpeed: 8,

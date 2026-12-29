@@ -38,6 +38,7 @@ export class Car {
   private readonly vehicle: RAPIER.DynamicRayCastVehicleController;
   private readonly forward = new Vector3();
   private readonly velocity = new Vector3();
+  private readonly up = new Vector3();
   private readonly rotation = new Quaternion();
   private readonly euler = new Euler();
 
@@ -109,6 +110,11 @@ export class Car {
     this.body.rotation(this.rotation);
     this.forward.set(0, 0, -1).applyQuaternion(this.rotation);
     this.speed = this.forward.dot(this.body.linvel(this.velocity) as Vector3);
+    this.up.set(0, 1, 0).applyQuaternion(this.rotation);
+    if (this.up.y < T.righting.uprightness) {
+      const push = T.righting.torque * dt;
+      this.body.applyTorqueImpulse(this.up.set(-this.up.z * push, 0, this.up.x * push), true);
+    }
     const fraction = Math.min(1, Math.abs(this.speed) / T.maxSpeed);
 
     const steerLimit = MathUtils.lerp(T.maxSteer, T.highSpeedSteer, Math.sqrt(fraction));
