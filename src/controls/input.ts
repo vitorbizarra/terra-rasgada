@@ -54,6 +54,11 @@ export class Input {
     return this.pressed.delete(code);
   }
 
+  /** Drops key presses that nobody used, so that they do not act later. */
+  endStep(): void {
+    this.pressed.clear();
+  }
+
   endFrame(): void {
     this.mouseX = 0;
     this.mouseY = 0;

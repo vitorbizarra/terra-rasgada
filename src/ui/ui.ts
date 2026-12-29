@@ -9,12 +9,21 @@ export class Ui {
   private readonly status: HTMLElement;
   private readonly button: HTMLButtonElement;
   private readonly street: HTMLElement;
+  private readonly speed: HTMLElement;
+  private readonly speedValue: HTMLElement;
+  private readonly hint: HTMLElement;
   private streetName = '';
+  private lastSpeed: number | null = null;
+  private lastHint = '';
 
   constructor(root: HTMLElement, controls: ControlList, onStart: () => void) {
     this.root = root;
     root.innerHTML = `
-      <div class="street" hidden></div>
+      <div class="hud">
+        <div class="speed" hidden><strong>0</strong> km/h</div>
+        <div class="street" hidden></div>
+      </div>
+      <div class="hint" role="status" hidden></div>
       <section class="panel" aria-labelledby="title">
         <h1 id="title">Terra Rasgada</h1>
         <p class="status" role="status">Carregando o Centro de Sorocaba…</p>
@@ -26,6 +35,9 @@ export class Ui {
     this.status = root.querySelector('.status')!;
     this.button = root.querySelector('button')!;
     this.street = root.querySelector('.street')!;
+    this.speed = root.querySelector('.speed')!;
+    this.speedValue = this.speed.querySelector('strong')!;
+    this.hint = root.querySelector('.hint')!;
     this.button.addEventListener('click', onStart);
   }
 
@@ -60,5 +72,20 @@ export class Ui {
     this.streetName = name;
     this.street.textContent = name;
     this.street.hidden = !name;
+  }
+
+  /** Speed in km/h, or null on foot. */
+  setSpeed(speed: number | null): void {
+    if (speed === this.lastSpeed) return;
+    this.lastSpeed = speed;
+    this.speed.hidden = speed === null;
+    if (speed !== null) this.speedValue.textContent = String(speed);
+  }
+
+  setHint(text: string): void {
+    if (text === this.lastHint) return;
+    this.lastHint = text;
+    this.hint.textContent = text;
+    this.hint.hidden = !text;
   }
 }

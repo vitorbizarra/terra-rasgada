@@ -21,6 +21,8 @@ import {
 import type { Bounds, Tile } from '../../shared/mapFormat.ts';
 import { VIEW } from '../config/tuning.ts';
 import type { Tree } from '../world/trees.ts';
+import { addBox } from './frustumBox.ts';
+import { GeometryBuilder } from './geometryBuilder.ts';
 import { buildingMaterial, groundMaterial } from './materials.ts';
 import { EARTH, SKY } from './palette.ts';
 import { buildBuildings, buildGround } from './tileGeometry.ts';
@@ -29,6 +31,7 @@ import { createTrees } from './trees.ts';
 /** Low sun in the west, as in the late afternoon. X is east and Z is south. */
 const SUN_DIRECTION = new Vector3(-0.78, 0.5, 0.34).normalize();
 const SUN_DISTANCE = 300;
+const BARRIER = { thickness: 0.8, height: 1.7, centre: 0.45 };
 
 /** Renderer, lights and everything in the scene that does not move by itself. */
 export class Stage {
@@ -61,7 +64,7 @@ export class Stage {
     this.up.crossVectors(SUN_DIRECTION, this.right);
 
     this.sky = createSky();
-    this.scene.add(this.sky, createSurroundings(bounds));
+    this.scene.add(this.sky, createSurroundings(bounds), createBarrier(bounds));
 
     this.resize();
     addEventListener('resize', () => this.resize());
@@ -133,6 +136,24 @@ function createSurroundings(b: Bounds): Mesh {
   }
   geometry.computeVertexNormals();
   return new Mesh(geometry, new MeshLambertMaterial({ color: EARTH }));
+}
+
+/** Low wall of rammed earth where the map ends. The collider is much taller. */
+function createBarrier(b: Bounds): Mesh {
+  const g = new GeometryBuilder();
+  const color = EARTH.clone().multiplyScalar(0.8);
+  const cx = (b.minX + b.maxX) / 2;
+  const width = b.maxX - b.minX + 2 * BARRIER.thickness;
+  const depth = b.maxZ - b.minZ;
+  const t = BARRIER.thickness;
+  for (const z of [b.minZ - t / 2, b.maxZ + t / 2]) addBox(g, [cx, BARRIER.centre, z], [width, BARRIER.height, t], color);
+  for (const x of [b.minX - t / 2, b.maxX + t / 2]) {
+    addBox(g, [x, BARRIER.centre, (b.minZ + b.maxZ) / 2], [t, BARRIER.height, depth], color);
+  }
+  const mesh = new Mesh(g.build(), groundMaterial);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
 }
 
 function createSky(): Mesh {

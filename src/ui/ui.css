@@ -103,19 +103,52 @@ dd {
   margin: 0;
 }
 
-.street {
+.hud {
   position: fixed;
   left: 24px;
   bottom: 24px;
   max-width: 60vw;
+}
+
+.speed,
+.street,
+.hint {
+  width: fit-content;
+  background: rgb(251 241 224 / 0.92);
+}
+
+.speed {
+  padding: 4px 14px 6px 12px;
+  border-left: 6px solid var(--ink);
+  font-size: 15px;
+}
+
+.speed strong {
+  display: inline-block;
+  min-width: 2ch;
+  font-size: 34px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.street {
   padding: 8px 14px 8px 12px;
   border-left: 6px solid var(--earth);
-  background: rgb(251 241 224 / 0.92);
   font-size: 18px;
   font-weight: bold;
 }
 
-#ui:not(.playing) .street {
+.hint {
+  position: fixed;
+  left: 50%;
+  bottom: 96px;
+  transform: translateX(-50%);
+  padding: 8px 16px;
+  border-radius: 4px;
+  font-size: 16px;
+}
+
+#ui:not(.playing) :is(.hud, .hint) {
   display: none;
 }
 
