@@ -37,6 +37,8 @@ export const CACHE_FILE = fileURLToPath(new URL('.cache/osm/centro.json', root))
 export const ELEVATION_CACHE_FILE = fileURLToPath(new URL('.cache/elevation/centro.json', root));
 export const FOOTPRINT_CACHE_FILE = fileURLToPath(new URL('.cache/overture/centro.json', root));
 export const HEIGHT_CACHE_FILE = fileURLToPath(new URL('.cache/ghsl/centro.json', root));
+/** Records filled in on fichas.html. */
+export const RECORDS_FILE = fileURLToPath(new URL('tools/map/facades.json', root));
 export const OUTPUT_DIR = fileURLToPath(new URL('public/map/', root));
 
 export const OVERPASS_ENDPOINTS = [

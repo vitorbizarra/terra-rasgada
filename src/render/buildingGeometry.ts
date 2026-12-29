@@ -1,4 +1,6 @@
-import type { BufferGeometry, Color } from 'three';
+import { Color } from 'three';
+import type { BufferGeometry } from 'three';
+import type { Facade } from '../../shared/facade.ts';
 import type { Building, Landmark, Tile, Vec3 } from '../../shared/mapFormat.ts';
 import { insidePolygon } from '../world/polygon.ts';
 import { GeometryBuilder } from './geometryBuilder.ts';
@@ -81,15 +83,17 @@ function addBuilding(g: GeometryBuilder, b: Building, landmarks: Landmark[], tra
   const shade = 0.94 + ((h >>> 8) % 100) * 0.0011;
   const palette = b.height >= TOWER_HEIGHT ? TOWERS : isPublic(b) ? PUBLIC_WALLS : WALLS;
   const known = b.look ? LOOKS[b.look] : null;
-  const wall = known?.wall ?? choose(palette, h >>> 3).clone().multiplyScalar(shade);
-  const pitched = (b.use === 'house' || b.use === 'public' || b.use === 'warehouse' || b.use === 'cathedral' || b.use === 'church')
+  const wall = known?.wall ?? (b.facade?.wall ? new Color(b.facade.wall) : null) ?? choose(palette, h >>> 3).clone().multiplyScalar(shade);
+  const usual = (b.use === 'house' || b.use === 'public' || b.use === 'warehouse' || b.use === 'cathedral' || b.use === 'church')
     && (b.height < 13 || b.look !== undefined) && b.holes.length === 0 && b.outer.length === 4;
+  const roof = b.facade?.roof;
+  const pitched = roof ? roof === 'tile' && b.holes.length === 0 && b.outer.length === 4 : usual;
   const look: Look = {
     wall,
     stained: wall.clone().lerp(EARTH, 0.5),
-    roof: known?.roof ?? choose(pitched ? TILE_ROOFS : FLAT_ROOFS, h >>> 5).clone().multiplyScalar(shade),
-    accent: choose(AWNINGS, h >>> 7),
-    seed: h % 97,
+    roof: known?.roof ?? (roof === 'metal' ? METAL.clone() : null) ?? choose(pitched || roof === 'tile' ? TILE_ROOFS : FLAT_ROOFS, h >>> 5).clone().multiplyScalar(shade),
+    accent: b.facade?.accent ? new Color(b.facade.accent) : choose(AWNINGS, h >>> 7),
+    seed: (h % 97) + 100 * entranceOf(b),
     h,
   };
 
@@ -114,10 +118,17 @@ function addBuilding(g: GeometryBuilder, b: Building, landmarks: Landmark[], tra
   for (const w of walls) {
     if (!w.front) continue;
     // A long front holds several shops.
-    if (b.use === 'shop') addShopFront(g, w, look, shops++ ? trades[(look.h + shops * 7) % trades.length] : b.trade, labels);
+    if (b.use === 'shop') addShopFront(g, w, look, shops++ && !b.facade ? trades[(look.h + shops * 7) % trades.length] : b.trade, labels, b.facade);
     if (b.use === 'apartments' && w.length > 6) addBalconies(g, w, look);
   }
   if (b.use === 'cathedral' || b.use === 'church') addBellTower(g, b, walls, look);
+}
+
+/** Kind of ground floor, for the shader. It has to match the list in materials.ts. */
+function entranceOf({ use, facade }: Building): number {
+  const entrance = facade?.entrance;
+  if (use === 'shop') return entrance === 'shutter' || entrance === 'gate' ? 1 : entrance === 'glass' ? 2 : 0;
+  return entrance === 'gate' || entrance === 'shutter' ? 3 : 0;
 }
 
 const isPublic = (b: Building): boolean => b.use === 'public' || b.use === 'church' || b.use === 'cathedral';
@@ -155,7 +166,7 @@ function wallsOf(b: Building, landmarks: Landmark[] = []): Wall[] {
         const ground = (a[1] + c[1]) / 2;
         const floor = front ? ground : Math.max(b.level, ground);
         const height = Math.max(1, b.level + b.height - floor);
-        const floors = Math.max(1, Math.round(height / ((b.look && LOOKS[b.look].floor) ?? (b.use === 'shop' ? 3.6 : FLOOR_HEIGHT))));
+        const floors = b.facade?.floors ?? Math.max(1, Math.round(height / ((b.look && LOOKS[b.look].floor) ?? (b.use === 'shop' ? 3.6 : FLOOR_HEIGHT))));
         walls.push({
           from: a, to: c, length: length / pieces, nx: -dz / length, nz: dx / length,
           front, modelled, floor, floors, floorHeight: height / floors,
@@ -236,13 +247,14 @@ function addWallBox(
   quad(at(s1, y0, d1), at(s1, y0, d0), at(s1, y1, d0), at(s1, y1, d1));
 }
 
-function addShopFront(g: GeometryBuilder, w: Wall, look: Look, trade: string | undefined, labels: Label[]): void {
+function addShopFront(g: GeometryBuilder, w: Wall, look: Look, trade: string | undefined, labels: Label[], facade?: Facade): void {
   if (w.length < 3 || w.floorHeight < 2.6) return;
   const y = w.floor + w.floorHeight * 0.76;
   const signHeight = Math.min(0.75, w.floorHeight * 0.2);
   const width = Math.min(w.length * 0.8, 6);
   const middle = w.length / 2;
-  addWallBox(g, w, middle - width / 2 - 0.08, middle + width / 2 + 0.08, y - 0.06, y + signHeight + 0.06, 0, 0.14, look.accent);
+  // A record without a kind of business is a shop without a sign.
+  if (trade || !facade) addWallBox(g, w, middle - width / 2 - 0.08, middle + width / 2 + 0.08, y - 0.06, y + signHeight + 0.06, 0, 0.14, look.accent);
   if (trade) {
     labels.push({
       text: trade,
@@ -255,7 +267,7 @@ function addShopFront(g: GeometryBuilder, w: Wall, look: Look, trade: string | u
       height: signHeight,
     });
   }
-  if (look.h % 5 < 2) addAwning(g, w, y - 0.12, look.accent);
+  if (facade?.awning ?? look.h % 5 < 2) addAwning(g, w, y - 0.12, look.accent);
 }
 
 function addAwning(g: GeometryBuilder, w: Wall, y: number, color: Color): void {

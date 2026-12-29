@@ -90,6 +90,12 @@ O limite do mapa segue as ruas externas, listadas em `OUTER_STREETS`, em `tools/
 
 O relatório conta o que foi descartado e mostra a área construída de cada bloco.
 
+### Fichas das construções
+
+Para corrigir uma construção sem programar, rode `npm run dev` e abra `/fichas.html`. A página mostra o mapa com as construções numeradas por rua. Clique em uma, preencha o que souber (tipo, andares, cores, telhado, entrada, ramo e toldo) e salve. O que ficar vazio continua por conta do jogo. Também dá para marcar que não existe nada ali ou desenhar uma construção que falta. Depois, clique em "Atualizar o jogo", que roda o `map:build`.
+
+As fichas ficam em `tools/map/facades.json`, e o formato está em `shared/facade.ts`. A página só funciona no servidor de desenvolvimento e no próprio computador. Lugares feitos à mão não usam ficha.
+
 ## O que é real e o que é estimado
 
 - **Do OpenStreetMap:** traçado, nome e sentido das ruas, lado das calçadas quando há essa informação, contorno de 127 prédios, tipo de parte do comércio, semáforos, praças, áreas verdes e água.
@@ -98,6 +104,7 @@ O relatório conta o que foi descartado e mostra a área construída de cada blo
 - **Praça Frei Baraúna:** é onde o jogo começa e o lugar mais detalhado. O eixo da Rua Cesário Mota ao Fórum, a entrada pela Rua Frei Baraúna, o obelisco, o mosaico do calçadão, a banca, o ponto de ônibus, o ponto de táxi e as fachadas em volta seguem fotos e imagens aéreas e de rua. A entrada do lado do bar e a posição de cada árvore, canteiro e banco são aproximados.
 - **Quarteirão do bar:** os quatro lados seguem imagens aéreas e de rua: as lojas, o estacionamento com o mural das máquinas de costura, a loja de tecidos e o terreno gramado na Rua Cesário Mota; a casa antiga ao lado da igreja, os muros pintados e a casa amarela no Largo de São Bento; os muros com grafite da Rua Doutor Arthur Martins; e os portões e a grade da Praça Frei Baraúna. As medidas, os desenhos dos murais e dos grafites, os carros e a posição de cada árvore são aproximados.
 - **Largo de São Bento:** o jardim elevado com mureta de pedra e escada, o ponto de táxi, o mosteiro em obras com tapumes, os murais e as fachadas do outro lado da rua seguem imagens de rua e aéreas. As medidas, os desenhos e a posição de cada árvore são aproximados, e os letreiros são genéricos.
+- **Fichas:** as construções com ficha usam as respostas dadas em `/fichas.html`. A ficha diz de onde veio a informação.
 - **Objetos de rua:** vagas pintadas, placas de estacionamento, postes com transformador e fios, orelhões, bueiros, lixeiras e sibipirunas são distribuídos por regras, não por levantamento. As regras de estacionamento de cada rua não são as reais.
 - **Largura das ruas:** quando o OSM não traz a medida, ela sai do número de faixas mais comum na rua (3,3 m cada) e de uma folga para estacionar, que cresce com a importância da via. Por isso uma rua principal, como a Cesário Mota, é mais larga que uma residencial. Os prédios reais limitam o alargamento, e as esquinas são arredondadas.
 - **Do Overture Maps:** contorno de outros 261 prédios reais que o OSM não tem, traçados por computador em imagens aéreas (Google Open Buildings e Microsoft). Quase todos são retângulos simples. Onde há conflito, vale primeiro o que foi feito à mão, depois o OSM e só então o Overture: os contornos são recortados e, se sobra pouco, descartados. Eles têm `traced: true` nos blocos.
@@ -145,6 +152,7 @@ src/
   physics/   Rapier: cenário, personagem e carro
   render/    cena, materiais, malhas e modelos
   controls/  teclado, mouse e câmeras
+  survey/    página das fichas das construções
   net/       conexão com o servidor e os outros jogadores
   ui/        painel, personalização, HUD e debug
 tests/       testes, incluindo simulações no mapa real

@@ -3,6 +3,7 @@ import { defineConfig } from 'vitest/config';
 import type { Plugin } from 'vite';
 import { attachMultiplayer } from './server/multiplayer.ts';
 import { addTag } from './server/page.ts';
+import { handleSurvey } from './server/survey.ts';
 
 /**
  * Runs the multiplayer inside the development server. The build is for playing
@@ -21,8 +22,16 @@ function multiplayer(): Plugin {
   };
 }
 
+/** Page to fill in the records of the buildings: /fichas.html, only in development. Its API is elsewhere, because a route also matches what comes after a dot. */
+const survey = (): Plugin => ({
+  name: 'terra-rasgada:survey',
+  configureServer(server) {
+    server.middlewares.use('/api/fichas', (request, response) => void handleSurvey(request, response));
+  },
+});
+
 export default defineConfig({
-  plugins: [multiplayer()],
+  plugins: [multiplayer(), survey()],
   // Relative paths, so the build runs from any folder of a static host.
   base: './',
   build: {

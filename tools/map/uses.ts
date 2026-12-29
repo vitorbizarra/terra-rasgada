@@ -51,6 +51,9 @@ export const COMMON_TRADES = [
   'PET SHOP', 'BICICLETAS', 'TINTAS', 'BOLSAS', 'UTILIDADES', 'PASTELARIA', 'AÇAÍ',
 ] as const;
 
+/** Every text that a sign can have, for the page of the records. */
+export const TRADE_NAMES = [...new Set([...COMMON_TRADES, ...Object.values(TRADES)])].sort((a, b) => a.localeCompare(b, 'pt'));
+
 export function tradeOf(t: Tags): string | undefined {
   for (const key of ['shop', 'amenity', 'tourism']) {
     const trade = TRADES[t[key] ?? ''];

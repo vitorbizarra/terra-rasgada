@@ -1,11 +1,12 @@
 import type { AreaRing } from './area.ts';
+import type { Facade } from './facade.ts';
 import type { TerrainGrid } from './terrain.ts';
 
 /**
  * Format of the files in public/map. Written by tools/map, read by the game.
  * Units are metres on a local plane: X points east, Z points south, Y is elevation.
  */
-export const MAP_FORMAT_VERSION = 6;
+export const MAP_FORMAT_VERSION = 7;
 
 export type Vec3 = [x: number, y: number, z: number];
 
@@ -15,7 +16,7 @@ export interface Polygon {
   holes: Vec3[][];
 }
 
-export type HeightSource = 'height' | 'levels' | 'estimated' | 'default';
+export type HeightSource = 'height' | 'levels' | 'record' | 'estimated' | 'default';
 
 export const BUILDING_USES = [
   'house', 'shop', 'office', 'apartments', 'church', 'cathedral', 'public', 'warehouse', 'canopy', 'wall',
@@ -43,6 +44,8 @@ export interface Building extends Polygon {
   /** Edges of the outer ring that face a street, as the index of their first point. */
   fronts: number[];
   look?: BuildingLook;
+  /** From the record filled in by hand. */
+  facade?: Facade;
   /** From Overture Maps: a real building, but only its outline is known. */
   traced?: true;
   /** In no data: fills an empty lot. */

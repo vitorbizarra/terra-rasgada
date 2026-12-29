@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { AreaRing } from '../../shared/area.ts';
+import { parseRecords } from '../../shared/facade.ts';
 import type { Manifest } from '../../shared/mapFormat.ts';
 import { Terrain } from '../../shared/terrain.ts';
 import {
@@ -17,6 +18,7 @@ import {
   ORIGIN_TOLERANCE_M,
   OUTER_STREETS,
   OUTPUT_DIR,
+  RECORDS_FILE,
   SURROUNDINGS,
   TERRAIN,
   TILE_SIZE,
@@ -36,9 +38,11 @@ function printReport(report: Report, manifest: Manifest, bytes: number): void {
   const h = report.heightSources;
   console.log(`\nDados do OSM de ${manifest.dataTimestamp}`);
   console.log(`Prédios do OSM: ${report.buildings} (fora do mapa: ${report.outsideMap}, corrigidos: ${report.repaired})`);
-  console.log(`  altura: ${h.height} por height, ${h.levels} por andares, ${h.default} definida à mão; ${h.estimated} estimada, com os do Overture`);
+  console.log(`  altura: ${h.height} por height, ${h.levels} por andares, ${h.default} definida à mão, ${h.record} por ficha; ${h.estimated} estimada, com os do Overture`);
   console.log(`Prédios do Overture Maps: ${report.traced}`);
   console.log(`Prédios gerados para preencher lotes vazios: ${report.generated}`);
+  console.log(`Fichas usadas: ${report.records.used}`);
+  if (report.records.unused.length) console.log(`  sem construção correspondente na área: ${report.records.unused.join(', ')}`);
   const heights = manifest.terrain.heights;
   console.log(`Relevo: ${(Math.max(...heights) - Math.min(...heights)).toFixed(0)} m entre o ponto mais baixo e o mais alto`);
   console.log(`Ruas: ${report.roads} trechos, ${report.unnamedVehicleRoads} de veículos sem nome`);
@@ -108,6 +112,7 @@ async function main(): Promise<void> {
     regionalHeights: await readCache<RegionalHeights>(HEIGHT_CACHE_FILE),
     fillEmptyLots: !onlyOsm && !process.argv.includes('--no-fill'),
     places: PLACES,
+    records: parseRecords(await readCache<unknown>(RECORDS_FILE)),
     origin: ORIGIN,
     bounds: MAP_BOUNDS,
     tileSize: TILE_SIZE,

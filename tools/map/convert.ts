@@ -1,5 +1,6 @@
 import { areaOfBounds, insideArea } from '../../shared/area.ts';
 import type { AreaRing } from '../../shared/area.ts';
+import type { FacadeRecord, FacadeRecords } from '../../shared/facade.ts';
 import { MAP_FORMAT_VERSION, PROP_KINDS, SURFACE_KINDS } from '../../shared/mapFormat.ts';
 import type {
   Bounds,
@@ -83,6 +84,8 @@ export interface ConvertOptions {
   fillEmptyLots: boolean;
   /** Real places detailed by hand. */
   places?: Places;
+  /** What is known about each building, by id. */
+  records?: FacadeRecords;
 }
 
 export interface Report {
@@ -94,6 +97,8 @@ export interface Report {
   /** Buildings that come from Overture Maps. */
   traced: number;
   generated: number;
+  /** Records filled in by hand, and the ids of those that match no building. */
+  records: { used: number; unused: string[] };
   outsideMap: number;
   roads: number;
   unnamedVehicleRoads: number;
@@ -137,11 +142,12 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
   const projection = createProjection(options.origin);
   const report: Report = {
     buildings: 0,
-    heightSources: { height: 0, levels: 0, estimated: 0, default: 0 },
+    heightSources: { height: 0, levels: 0, record: 0, estimated: 0, default: 0 },
     repaired: 0,
     discarded: {},
     traced: 0,
     generated: 0,
+    records: { used: 0, unused: [] },
     outsideMap: 0,
     roads: 0,
     unnamedVehicleRoads: 0,
@@ -168,6 +174,11 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
         use: extra.use, look: extra.look, fronts: [], generated: true, ...toPolygon(shape, terrain),
       },
     });
+  }
+  const records = options.records ?? {};
+  // Drawn by hand: they come first, so that traced and invented buildings give way.
+  for (const [id, record] of Object.entries(records)) {
+    if (id.startsWith('m') && record.kind !== 'empty') buildings.push(...recordedBuilding(id, record, terrain));
   }
   const layers = buildLayers(osm.elements, roads, projection, places, buildings, report);
   const around = { minX: bounds.minX - 10, minZ: bounds.minZ - 10, maxX: bounds.maxX + 10, maxZ: bounds.maxZ + 10 };
@@ -203,7 +214,19 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
     const taken = rasterOf(layers.road, layers.sidewalk, layers.plaza, layers.river, layers.water, layers.green);
     for (const b of buildings) taken.fill(unite(grow(shapePaths([b.shape]), 0.3)));
     for (const paths of readKeepFree(osm.elements, projection)) taken.fill(paths);
+    // Invented lots that got a record keep the outline they had then, and the others make room.
+    const fixed = Object.entries(records).filter(([id, r]) => id.startsWith('g') && r.ring);
+    const reserved = joined(fixed.map(([, r]) => r.ring!));
+    for (const [id, record] of fixed) {
+      if (record.kind === 'empty') continue;
+      const shapes = recordedBuilding(id, record, terrain);
+      for (const { shape } of shapes) built.fill([shape.outer]);
+      buildings.push(...shapes);
+    }
     for (const lot of fillLots(roads, taken, (p) => contains(bounds, p), tall)) {
+      // The front wall of a yard goes with its house.
+      const owner = records[lot.id.replace(/w$/, '')];
+      if (records[lot.id] || (owner && owner.kind !== 'house') || overlapArea([lot.ring], reserved) > 1) continue;
       const shape = { outer: lot.ring, holes: [] };
       const centre = centroid(shape);
       if (!contains(bounds, centre)) continue;
@@ -228,8 +251,11 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
     }
   }
   for (const b of buildings) {
+    const record = b.data.look ? undefined : records[b.data.id];
+    if (record) applyHeight(b.data, record);
     if (b.data.base === 0) b.data.height = heightOnSlope(b.data);
     describeBuilding(b, roads, open, built);
+    if (record) applyRecord(b.data, record);
   }
 
   const junctions = findJunctions(roads);
@@ -261,7 +287,10 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
   });
 
   // Only now, so that what is beyond the edge still counts for heights and street widths.
-  const kept = buildings.filter((b) => overlapArea(shapePaths([b.shape]), [edge]) >= MIN_INSIDE * shapeArea(b.shape));
+  const kept = buildings.filter((b) => overlapArea(shapePaths([b.shape]), [edge]) >= MIN_INSIDE * shapeArea(b.shape) && (b.data.look || records[b.data.id]?.kind !== 'empty'));
+  const known = new Set(buildings.filter((b) => !b.data.look).map((b) => b.data.id));
+  report.records.unused = Object.keys(records).filter((id) => !known.has(id) && records[id]!.kind !== 'empty');
+  report.records.used = Object.keys(records).length - report.records.unused.length;
   countBuildings(kept, buildings.length, report);
   findOverlaps(roads, kept.filter((b) => !b.data.traced && !b.data.id.startsWith('g')), report);
   const surfaces = cutLayers(layers, edge);
@@ -341,6 +370,35 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
   };
 }
 
+function recordedBuilding(id: string, record: FacadeRecord, terrain: Terrain): BuildingShape[] {
+  const [shape] = cleanRings([ringOf(record.ring!)], [], MIN_BUILDING_AREA);
+  if (!shape) return [];
+  return [{
+    shape, centre: centroid(shape), tags: {},
+    data: { id, level: levelOf(shape, terrain), base: 0, height: 4, heightSource: 'record', use: 'house', fronts: [], ...toPolygon(shape, terrain) },
+  }];
+}
+
+/** Heights in metres: ground floor and the ones above it. Shops are taller at street level. */
+const STOREY = { ground: 3.5, shop: 4.2, upper: 3, wall: 2.4 };
+
+function applyHeight(data: Building, { kind, floors }: FacadeRecord): void {
+  if (kind === 'wall') data.height = STOREY.wall;
+  else if (floors) data.height = (kind === 'shop' ? STOREY.shop : STOREY.ground) + (floors - 1) * STOREY.upper;
+  else return;
+  data.heightSource = 'record';
+}
+
+function applyRecord(data: Building, record: FacadeRecord): void {
+  const { kind, wall, accent, roof, entrance, awning, trade } = record;
+  if (kind === 'empty') return;
+  data.use = kind;
+  delete data.trade;
+  if (trade && kind === 'shop') data.trade = trade;
+  const floors = record.floors ?? Math.max(1, Math.round(data.height / STOREY.upper));
+  data.facade = Object.fromEntries(Object.entries({ floors, wall, accent, roof, entrance, awning }).filter(([, v]) => v !== undefined)) as unknown as NonNullable<Building['facade']>;
+}
+
 function countBuildings(kept: BuildingShape[], all: number, report: Report): void {
   report.outsideMap += all - kept.length;
   for (const { data } of kept) {
@@ -365,7 +423,7 @@ function estimateHeights(buildings: BuildingShape[], places: Places, tall: (p: P
   const known = buildings.filter((b) => b.data.base === 0 && (b.data.heightSource === 'height' || b.data.heightSource === 'levels')).map((b) => ({ ...b.centre, height: b.data.height }));
   for (const b of buildings) {
     const { data, centre, shape } = b;
-    const special = data.generated || data.look || data.base > 0 || places.buildings[data.id] || /^(church|chapel|cathedral|roof|carport)$/.test(b.tags['building'] ?? '');
+    const special = data.generated || data.look || data.heightSource === 'record' || data.base > 0 || places.buildings[data.id] || /^(church|chapel|cathedral|roof|carport)$/.test(b.tags['building'] ?? '');
     if (data.heightSource !== 'default' || special) continue;
     const region = tall(centre);
     const around = lengthOf([...shape.outer, shape.outer[0]!]);

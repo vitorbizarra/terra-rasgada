@@ -153,7 +153,9 @@ buildingMaterial.onBeforeCompile = paintWith(
   `{
     float style = floor(vExtra.z + 0.5);
     vec2 p = vExtra.xy;
-    float seed = vExtra.w;
+    // Hundreds: 1 roller doors, 2 shop windows, 3 garage gates. 0 leaves it to chance.
+    float entrance = floor(vExtra.w / 100.0 + 0.001);
+    float seed = vExtra.w - entrance * 100.0;
     vec2 aa = fwidth(p) * 0.75 + 1e-4;
     float near = 1.0 - smoothstep(0.3, 0.75, max(aa.x, aa.y));
     vec3 wall = diffuseColor.rgb;
@@ -180,7 +182,12 @@ buildingMaterial.onBeforeCompile = paintWith(
       bool ground = cell.y < 0.5;
       if (style == 1.0 || style == 7.0) {
         bool open = style == 1.0 || h > 0.62;
-        if (style == 1.0 && ground && h < 0.34) {
+        if (style == 1.0 && ground && entrance == 3.0 && h >= 0.3) {
+          float gate = area(f, vec2(0.04, 0.0), vec2(0.96, 0.74), aa);
+          float bar = abs(fract(f.x * 16.0) - 0.5) * 2.0;
+          color = mix(color, vec3(0.3, 0.31, 0.32) * (0.7 + 0.45 * mix(0.5, bar, near)), gate);
+          average = mix(wall, vec3(0.3), 0.5);
+        } else if (style == 1.0 && ground && h < 0.34) {
           float door = area(f, vec2(0.33, 0.0), vec2(0.67, 0.72), aa);
           color = mix(color, mix(vec3(0.16, 0.07, 0.035), vec3(0.3, 0.32, 0.33), step(0.5, h2)), door);
           color *= 1.0 - 0.35 * area(f, vec2(0.49, 0.04), vec2(0.51, 0.7), aa);
@@ -194,7 +201,7 @@ buildingMaterial.onBeforeCompile = paintWith(
       } else if (style == 2.0) {
         if (ground) {
           float opening = area(f, vec2(0.05, 0.0), vec2(0.95, 0.7), aa);
-          if (h < 0.3) {
+          if (entrance == 1.0 || (entrance != 2.0 && h < 0.3)) {
             // Closed roller door.
             float slat = abs(fract(f.y * 26.0) - 0.5) * 2.0;
             color = mix(color, vec3(0.42, 0.43, 0.44) * (0.75 + 0.25 * slat * near + 0.12 * (1.0 - near)), opening);
