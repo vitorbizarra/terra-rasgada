@@ -1,6 +1,6 @@
 # Terra Rasgada
 
-Jogo 3D de exploração no navegador que se passa no Centro de Sorocaba, SP. Você percorre as ruas reais da cidade, a pé ou de carro. A cidade tem relevo, comércio, casas, prédios, praças arborizadas e carros estacionados. Não há missões, trânsito nem outros personagens.
+Jogo 3D de exploração no navegador que se passa no Centro de Sorocaba, SP. Você percorre as ruas reais da cidade, a pé ou de carro. A cidade tem relevo, comércio, casas, prédios, praças arborizadas e carros estacionados. Você escolhe seu nome, sua aparência e seu carro, e pode explorar com outras pessoas. Não há missões, trânsito nem personagens controlados pelo jogo.
 
 "Terra rasgada" é o significado de Sorocaba em tupi.
 
@@ -21,11 +21,37 @@ Abra o endereço que aparece no terminal e clique em **Explorar**. O mapa já ve
 | --- | --- |
 | `npm run dev` | Servidor de desenvolvimento |
 | `npm run build` | Gera a versão estática em `dist/` |
-| `npm run preview` | Serve a versão de `dist/` |
+| `npm run preview` | Serve a versão de `dist/`, sem multiplayer |
+| `npm start` | Serve a versão de `dist/` com multiplayer |
 | `npm run typecheck` | Verifica os tipos |
 | `npm test` | Roda os testes |
 
-A pasta `dist/` funciona em qualquer hospedagem de arquivos estáticos.
+A pasta `dist/` funciona em qualquer hospedagem de arquivos estáticos, para jogar sozinho.
+
+## Jogar com outras pessoas
+
+O multiplayer precisa de um servidor pequeno, que vem no projeto. No `npm run dev` ele já está ligado: abra o jogo em duas janelas para ver.
+
+Para jogar com quem está na mesma rede:
+
+```bash
+npm run build
+npm start -- --host
+```
+
+O terminal mostra o endereço para os outros abrirem. O Windows pode pedir para liberar o Node.js no firewall. Sem `--host`, só o seu computador acessa. Para mudar a porta, use `--port 8081`.
+
+- Cabem 32 pessoas. Cada uma vê o nome, a aparência e o carro das outras. A tecla Tab mostra quem está na cidade.
+- Ninguém bloqueia nem empurra ninguém: os jogadores e os carros dos outros são atravessáveis.
+- Se o servidor cair, o jogo continua sozinho e tenta voltar.
+- O nome e a aparência ficam salvos só no seu navegador. O servidor não guarda nada em disco e não tem contas nem senhas: qualquer pessoa com o endereço entra.
+- O servidor confere o formato das mensagens e limita a quantidade, mas confia na posição que cada jogo informa. Para um jogo de competição, isso não bastaria.
+
+Para usar o jogo em uma hospedagem estática com o servidor em outro lugar, gere com o endereço dele: `MULTIPLAYER_URL=wss://exemplo.com/multiplayer npm run build`.
+
+## Personalizar
+
+Em **Personalizar**, na tela inicial ou na pausa, escolha porte, pele, cabelo, barba, chapéu, óculos, roupas, calçado e mochila, além do modelo, da pintura e do teto do carro. **Sortear** escolhe tudo ao acaso. As opções ficam em `shared/look.ts`.
 
 ## Controles
 
@@ -37,6 +63,7 @@ A pasta `dist/` funciona em qualquer hospedagem de arquivos estáticos.
 | Espaço | Pular | Freio de mão |
 | E | Entrar no carro | Sair, com o carro quase parado |
 | R | Voltar à rua mais próxima | Voltar à rua mais próxima |
+| Tab | Ver quem está na cidade | Ver quem está na cidade |
 | Esc | Pausar | Pausar |
 
 Opções na URL:
@@ -98,13 +125,15 @@ Medido em 29/12/2026 no build de produção, em 1920 × 1080, com a câmera para
 - **Quarteirão do bar**, depois de detalhado: de 8 a 18 ms por quadro (valor mediano) em sete pontos, em 1920 × 1080, no build de produção. A versão anterior ficou na mesma faixa nas mesmas vistas. Com cerca de 500 MB de memória livre, um em cada dez quadros passou de 10 a 29 ms, e a variação entre rodadas foi maior que a diferença entre as versões.
 - **Largo de São Bento e objetos de rua:** de 12 a 13 ms por quadro (valor mediano) em cinco pontos, em 1920 × 1080, no build de produção, igual à versão anterior na mesma hora. Nas rodadas com o computador ocupado, as duas versões ficaram entre 12 e 28 ms, quase sempre com a nova mais lenta.
 - **Rio, prédios do Overture e mapa 25% maior:** de 12 a 16 ms por quadro (valor mediano) em cinco pontos, em 1920 × 1080, no build de produção, com nove em cada dez quadros em até 22 ms. A versão anterior, medida na mesma hora, foi no máximo 1,5 ms mais rápida nos mesmos pontos. O computador tinha cerca de 250 MB de memória livre.
+- **Multiplayer:** na praça, em 1920 × 1080, com o `npm start`, o quadro típico foi de 13,4 ms sozinho e de 15,4 ms com 31 jogadores simulados em volta. O servidor rodava no mesmo computador.
 - **Carregamento inicial:** 7,1 MB, ou 2,4 MB com compressão gzip. Quase tudo é o motor de física.
 
 ## Organização
 
 ```
 tools/map/   pipeline do mapa (Node)
-shared/      formato dos blocos, usado pelo pipeline e pelo jogo
+server/      servidor do multiplayer
+shared/      formato dos blocos, mensagens e aparências, usados por mais de uma parte
 src/
   config/    ajustes do carro, do personagem e das câmeras
   core/      loop de passo fixo, regras e ligação entre as partes
@@ -113,7 +142,8 @@ src/
   physics/   Rapier: cenário, personagem e carro
   render/    cena, materiais, malhas e modelos
   controls/  teclado, mouse e câmeras
-  ui/        painel, HUD e debug
+  net/       conexão com o servidor e os outros jogadores
+  ui/        painel, personalização, HUD e debug
 tests/       testes, incluindo simulações no mapa real
 ```
 
