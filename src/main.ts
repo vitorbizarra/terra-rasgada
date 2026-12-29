@@ -63,7 +63,7 @@ async function main(): Promise<void> {
     const manifest = await loadManifest();
     const stage = new Stage(canvas);
     const [physics, tiles] = await Promise.all([
-      PhysicsWorld.create(manifest.bounds, manifest.terrain),
+      PhysicsWorld.create(manifest.area, manifest.terrain),
       Promise.all(manifest.tiles.map((t) => loadTile(t.file))),
     ]);
     const roads = new RoadIndex();

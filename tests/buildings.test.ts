@@ -84,8 +84,8 @@ describe('the real map', () => {
 
   it('has more real buildings than invented ones', () => {
     const count = (test: (b: Building) => boolean): number => all.filter(test).length;
-    expect(count((b) => b.traced === true)).toBeGreaterThan(1000);
-    expect(count((b) => !b.generated)).toBeGreaterThan(count((b) => b.generated === true) * 2);
+    expect(count((b) => b.traced === true)).toBeGreaterThan(200);
+    expect(count((b) => !b.generated)).toBeGreaterThan(count((b) => b.generated === true) * 1.5);
   });
 
   it('has no traced building over another one', () => {

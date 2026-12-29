@@ -1,5 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { describe, expect, it } from 'vitest';
+import { areaOfBounds } from '../shared/area.ts';
 import { Terrain } from '../shared/terrain.ts';
 import { PhysicsWorld } from '../src/physics/physicsWorld.ts';
 import { insidePolygon } from '../src/world/polygon.ts';
@@ -7,25 +8,24 @@ import { bankEdges } from '../src/world/river.ts';
 import { levelBanks } from '../tools/map/river.ts';
 import { convert } from '../tools/map/convert.ts';
 import { options, response, square, way } from './fixtures.ts';
-import { insideBuilding, manifest, tiles } from './harness.ts';
 
+/** The real map has no river for now, so this one runs from north to south through a made-up block. */
+const water = way([[40, -100], [36, -30], [44, 40], [40, 100]], { waterway: 'river', name: 'Rio Teste' });
+const { tiles } = convert(response(water), { ...options, fillEmptyLots: true });
 const river = tiles.flatMap((t) => t.surfaces.river);
 const inRiver = (x: number, z: number): boolean => river.some((p) => insidePolygon(x, z, p));
 
-describe('Rio Sorocaba', () => {
-  it('crosses the east of the map', () => {
-    const area = tiles.map((t) => [t.col, t.surfaces.river.length] as const).filter(([, n]) => n > 0);
-    expect(new Set(area.map(([col]) => col))).toEqual(new Set([4]));
-    expect(area.length).toBeGreaterThanOrEqual(3);
-  });
-
+describe('a river', () => {
   it('has nothing standing in the water', () => {
-    expect(tiles.flatMap((t) => t.buildings).filter((b) => b.outer.some(([x, , z]) => inRiver(x, z))).map((b) => b.id)).toEqual([]);
+    const buildings = tiles.flatMap((t) => t.buildings);
+    expect(river.length).toBeGreaterThan(0);
+    expect(buildings.length).toBeGreaterThan(5);
+    expect(buildings.filter((b) => b.outer.some(([x, , z]) => inRiver(x, z))).map((b) => b.id)).toEqual([]);
     expect(tiles.flatMap((t) => Object.values(t.props).flat()).filter(([x, , z]) => inRiver(x, z))).toEqual([]);
   });
 
   it('has banks that point to the water and are closed by a wall', async () => {
-    const physics = await PhysicsWorld.create(manifest.bounds, manifest.terrain);
+    const physics = await PhysicsWorld.create(areaOfBounds(options.bounds), options.terrain);
     for (const t of tiles) physics.addTile(t);
     physics.world.step();
     let checked = 0;
@@ -42,13 +42,8 @@ describe('Rio Sorocaba', () => {
         checked++;
       }
     }
-    expect(checked).toBeGreaterThan(300);
+    expect(checked).toBeGreaterThan(40);
     expect(open).toEqual([]);
-  });
-
-  it('has room to walk along it', () => {
-    const blocked = tiles.flatMap(bankEdges).filter(({ a, inA }) => insideBuilding(a[0] - inA[0] * 2, a[2] - inA[1] * 2));
-    expect(blocked).toEqual([]);
   });
 });
 

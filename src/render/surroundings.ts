@@ -1,6 +1,9 @@
 import { BoxGeometry, Color, InstancedMesh, Mesh, MeshLambertMaterial, Object3D } from 'three';
-import type { Bounds, Manifest } from '../../shared/mapFormat.ts';
+import { areaEdges, insideArea, distanceToEdge } from '../../shared/area.ts';
+import type { AreaRing } from '../../shared/area.ts';
+import type { Manifest } from '../../shared/mapFormat.ts';
 import { Terrain } from '../../shared/terrain.ts';
+import { drapeSegment } from '../world/drape.ts';
 import { GeometryBuilder } from './geometryBuilder.ts';
 import type { Point } from './geometryBuilder.ts';
 import { plainMaterial } from './materials.ts';
@@ -33,28 +36,27 @@ export function createHorizon(manifest: Manifest): Mesh {
 }
 
 /** Low wall of rammed earth where the map ends. The collider is much taller. */
-export function createBarrier(b: Bounds, terrain: Terrain): Mesh {
+export function createBarrier(area: AreaRing, terrain: Terrain): Mesh {
   const g = new GeometryBuilder();
   const color = EARTH.clone().multiplyScalar(0.85);
-  const { step } = terrain.grid;
-  const piece = (x0: number, z0: number, x1: number, z1: number, ox: number, oz: number): void => {
-    const y0 = terrain.heightAt(x0, z0);
-    const y1 = terrain.heightAt(x1, z1);
-    const top = BARRIER.height;
-    const t = BARRIER.thickness;
-    const faces: Point[][] = [
-      [[x0, y0 - BARRIER.depth, z0], [x1, y1 - BARRIER.depth, z1], [x1, y1 + top, z1], [x0, y0 + top, z0]],
-      [[x0, y0 + top, z0], [x1, y1 + top, z1], [x1 + ox * t, y1 + top, z1 + oz * t], [x0 + ox * t, y0 + top, z0 + oz * t]],
-    ];
-    for (const f of faces) g.face(f, color);
-  };
-  for (let x = b.minX; x < b.maxX; x += step) {
-    piece(x, b.minZ, x + step, b.minZ, 0, -1);
-    piece(x + step, b.maxZ, x, b.maxZ, 0, 1);
-  }
-  for (let z = b.minZ; z < b.maxZ; z += step) {
-    piece(b.minX, z + step, b.minX, z, -1, 0);
-    piece(b.maxX, z, b.maxX, z + step, 1, 0);
+  const { depth, height: top, thickness } = BARRIER;
+  for (const { a, b, out } of areaEdges(area)) {
+    const cuts = drapeSegment(a[0], a[1], b[0], b[1], terrain);
+    const [ox, oz] = [out[0] * thickness, out[1] * thickness];
+    for (let k = 1; k < cuts.length; k++) {
+      const at = (t: number): Point => {
+        const x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t;
+        return [x, terrain.heightAt(x, z), z];
+      };
+      const [x0, y0, z0] = at(cuts[k - 1]!), [x1, y1, z1] = at(cuts[k]!);
+      const faces: Point[][] = [
+        [[x0, y0 - depth, z0], [x1, y1 - depth, z1], [x1, y1 + top, z1], [x0, y0 + top, z0]],
+        [[x0, y0 + top, z0], [x1, y1 + top, z1], [x1 + ox, y1 + top, z1 + oz], [x0 + ox, y0 + top, z0 + oz]],
+      ];
+      // Seen from inside the area, whichever way round the ring goes.
+      const flip = (b[1] - a[1]) * out[0] - (b[0] - a[0]) * out[1] < 0;
+      for (const f of faces) g.face(flip ? f.reverse() : f, color);
+    }
   }
   const mesh = new Mesh(g.build(), plainMaterial);
   mesh.receiveShadow = true;
@@ -63,8 +65,10 @@ export function createBarrier(b: Bounds, terrain: Terrain): Mesh {
 
 /** Plain blocks beyond the edge, so that the city seems to go on. They are not real buildings. */
 export function createSkyline(manifest: Manifest): InstancedMesh {
-  const { bounds: b } = manifest;
-  const terrain = new Terrain(manifest.surroundings);
+  const { area, bounds } = manifest;
+  const near = new Terrain(manifest.terrain), far = new Terrain(manifest.surroundings);
+  const edges = areaEdges(area);
+  const around = edges.reduce((sum, e) => sum + e.length, 0);
   let seed = 20261229;
   const random = (): number => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -74,23 +78,28 @@ export function createSkyline(manifest: Manifest): InstancedMesh {
   const mesh = new InstancedMesh(geometry, new MeshLambertMaterial(), SKYLINE.count);
   const dummy = new Object3D();
   const color = new Color();
-  for (let i = 0; i < SKYLINE.count; i++) {
+  let count = 0;
+  while (count < SKYLINE.count) {
     // Denser near the map, where it matters.
     const away = SKYLINE.from + random() ** 1.6 * SKYLINE.reach;
-    const share = random() - 0.5;
-    const x0 = b.minX - away, x1 = b.maxX + away, z0 = b.minZ - away, z1 = b.maxZ + away;
-    const alongX = (x0 + x1) / 2 + share * (x1 - x0), alongZ = (z0 + z1) / 2 + share * (z1 - z0);
-    const side = Math.floor(random() * 4);
-    const [x, z] = side === 0 ? [alongX, z0] : side === 1 ? [alongX, z1] : side === 2 ? [x0, alongZ] : [x1, alongZ];
+    // Straight out from a random point of the edge, spreading sideways with the distance.
+    let along = random() * around;
+    const { a, b, length, out } = edges.find((e) => (along -= e.length) < 0) ?? edges.at(-1)!;
+    const share = (along + (random() - 0.5) * away * 2) / length;
+    const x = a[0] + (b[0] - a[0]) * share + out[0] * away, z = a[1] + (b[1] - a[1]) * share + out[1] * away;
+    // The outline has dents, where straight out can lead back in.
+    if (insideArea(area, x, z) || distanceToEdge(area, x, z) < SKYLINE.from) continue;
+    const onTiles = x > bounds.minX && x < bounds.maxX && z > bounds.minZ && z < bounds.maxZ;
+    const ground = (onTiles ? near : far).heightAt(x, z);
     const tower = random() < 0.07;
     const height = tower ? 18 + random() * 38 : 4 + random() * 5;
-    dummy.position.set(x!, terrain.heightAt(x!, z!) - 2, z!);
+    dummy.position.set(x, ground - 2, z);
     dummy.rotation.y = Math.floor(random() * 2) * 0.35 + 0.5;
     dummy.scale.set(9 + random() * 10, height + 2, 9 + random() * 12);
     dummy.updateMatrix();
-    mesh.setMatrixAt(i, dummy.matrix);
+    mesh.setMatrixAt(count, dummy.matrix);
     const palette = tower ? TOWERS : random() < 0.4 ? TILE_ROOFS : WALLS;
-    mesh.setColorAt(i, color.copy(palette[Math.floor(random() * palette.length)]!).multiplyScalar(0.92));
+    mesh.setColorAt(count++, color.copy(palette[Math.floor(random() * palette.length)]!).multiplyScalar(0.92));
   }
   mesh.computeBoundingSphere();
   return mesh;

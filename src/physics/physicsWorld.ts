@@ -1,5 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import type { Bounds, PropKind, Tile } from '../../shared/mapFormat.ts';
+import { areaEdges, insideArea } from '../../shared/area.ts';
+import type { AreaRing } from '../../shared/area.ts';
+import type { PropKind, Tile } from '../../shared/mapFormat.ts';
 import { Terrain } from '../../shared/terrain.ts';
 import type { TerrainGrid } from '../../shared/terrain.ts';
 import { FIXED_STEP } from '../core/loop.ts';
@@ -45,18 +47,18 @@ const BANK_WALL = { bottom: 2, top: 8, halfThickness: 0.15 };
 /** Rapier world with everything that does not move. */
 export class PhysicsWorld {
   readonly world: RAPIER.World;
-  readonly bounds: Bounds;
+  readonly area: AreaRing;
   readonly terrain: Terrain;
 
-  static async create(bounds: Bounds, terrain: TerrainGrid): Promise<PhysicsWorld> {
+  static async create(area: AreaRing, terrain: TerrainGrid): Promise<PhysicsWorld> {
     await RAPIER.init();
-    return new PhysicsWorld(bounds, new Terrain(terrain));
+    return new PhysicsWorld(area, new Terrain(terrain));
   }
 
-  private constructor(bounds: Bounds, terrain: Terrain) {
+  private constructor(area: AreaRing, terrain: Terrain) {
     this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
     this.world.timestep = FIXED_STEP;
-    this.bounds = bounds;
+    this.area = area;
     this.terrain = terrain;
 
     // Rapier loses precision on very large boxes: the player sinks into a floor of 1 km.
@@ -75,22 +77,19 @@ export class PhysicsWorld {
     );
 
     const t = BARRIER_THICKNESS / 2;
-    const wall = (x: number, z: number, halfX: number, halfZ: number): void => {
-      this.world.createCollider(
-        RAPIER.ColliderDesc.cuboid(halfX, BARRIER_HEIGHT / 2, halfZ)
-          .setTranslation(x, 0, z)
-          .setFriction(0)
-          .setCollisionGroups(groups(BARRIER, 0xffff)),
-      );
-    };
-    const half = BARRIER_PIECE / 2;
-    for (let x = bounds.minX + half; x < bounds.maxX + half; x += BARRIER_PIECE) {
-      wall(x, bounds.minZ - t, half, t);
-      wall(x, bounds.maxZ + t, half, t);
-    }
-    for (let z = bounds.minZ + half; z < bounds.maxZ + half; z += BARRIER_PIECE) {
-      wall(bounds.minX - t, z, t, half);
-      wall(bounds.maxX + t, z, t, half);
+    for (const { a, b, length, out } of areaEdges(area)) {
+      const turn = Math.atan2(b[0] - a[0], b[1] - a[1]) / 2;
+      const pieces = Math.ceil(length / BARRIER_PIECE);
+      for (let i = 0; i < pieces; i++) {
+        const s = (i + 0.5) / pieces;
+        this.world.createCollider(
+          RAPIER.ColliderDesc.cuboid(t, BARRIER_HEIGHT / 2, length / pieces / 2)
+            .setTranslation(a[0] + (b[0] - a[0]) * s + out[0] * t, 0, a[1] + (b[1] - a[1]) * s + out[1] * t)
+            .setRotation({ x: 0, y: Math.sin(turn), z: 0, w: Math.cos(turn) })
+            .setFriction(0)
+            .setCollisionGroups(groups(BARRIER, 0xffff)),
+        );
+      }
     }
   }
 
@@ -145,8 +144,7 @@ export class PhysicsWorld {
   }
 
   isInside(x: number, z: number, margin: number): boolean {
-    const b = this.bounds;
-    return x > b.minX + margin && x < b.maxX - margin && z > b.minZ + margin && z < b.maxZ - margin;
+    return insideArea(this.area, x, z, margin);
   }
 }
 

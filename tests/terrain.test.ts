@@ -1,5 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { describe, expect, it } from 'vitest';
+import { areaOfBounds } from '../shared/area.ts';
 import { Terrain } from '../shared/terrain.ts';
 import { PhysicsWorld } from '../src/physics/physicsWorld.ts';
 import { drapePolygon, drapeSegment } from '../src/world/drape.ts';
@@ -17,7 +18,7 @@ describe('terrain', () => {
   });
 
   it('is the same surface in the physics', async () => {
-    const { world } = await PhysicsWorld.create(bounds, grid);
+    const { world } = await PhysicsWorld.create(areaOfBounds(bounds), grid);
     world.step();
     for (let i = 0; i < 300; i++) {
       const x = (next() - 0.5) * 78;

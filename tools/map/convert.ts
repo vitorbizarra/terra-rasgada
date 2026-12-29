@@ -1,3 +1,5 @@
+import { areaOfBounds, insideArea } from '../../shared/area.ts';
+import type { AreaRing } from '../../shared/area.ts';
 import { MAP_FORMAT_VERSION, PROP_KINDS, SURFACE_KINDS } from '../../shared/mapFormat.ts';
 import type {
   Bounds,
@@ -20,10 +22,12 @@ import {
   circle,
   cleanRings,
   clipLine,
+  clipLineToRing,
   clipToBounds,
   grow,
   overlap,
   overlapArea,
+  rectPath,
   readOutline,
   roundCorners,
   shapeArea,
@@ -55,13 +59,18 @@ import { COMMON_TRADES, buildingUse, tradeOf } from './uses.ts';
 
 const MIN_BUILDING_AREA = 2;
 const CANOPY_THICKNESS = 0.4;
+const EVERYTHING = rectPath({ minX: -1e4, minZ: -1e4, maxX: 1e4, maxZ: 1e4 });
 const STREAM_WIDTH: Record<string, number> = { river: 12, canal: 6, stream: 3, drain: 1.5, ditch: 1.5 };
+/** Share of a building that has to be inside the area. The edge of the map passes behind the others. */
+const MIN_INSIDE = 0.3;
 /** Overlaps smaller than this come from the default street widths and are harmless. */
 const MIN_REPORTED_OVERLAP = 5;
 
 export interface ConvertOptions {
   origin: LatLon;
   bounds: Bounds;
+  /** Playable part of the bounds. Without it, all of them. */
+  area?: AreaRing;
   tileSize: number;
   /** Heights relative to the origin. */
   terrain: TerrainGrid;
@@ -141,7 +150,8 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
 
   const ground = levelBanks(options.terrain, readRiver(osm.elements, projection));
   const terrain = new Terrain(ground);
-  const { bounds } = options;
+  const { bounds, area = areaOfBounds(options.bounds) } = options;
+  const edge = ringOf(area);
   const places = options.places ?? NO_PLACES;
   const buildings = readBuildings(osm.elements, projection, options, terrain, report);
   const real = new Raster({ minX: bounds.minX - 10, minZ: bounds.minZ - 10, maxX: bounds.maxX + 10, maxZ: bounds.maxZ + 10 });
@@ -158,11 +168,8 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
         use: extra.use, look: extra.look, fronts: [], generated: true, ...toPolygon(shape, terrain),
       },
     });
-    report.generated++;
   }
   const layers = buildLayers(osm.elements, roads, projection, places, buildings, report);
-  findOverlaps(roads, buildings, report);
-
   const around = { minX: bounds.minX - 10, minZ: bounds.minZ - 10, maxX: bounds.maxX + 10, maxZ: bounds.maxZ + 10 };
   const rasterOf = (...groups: Paths[]): Raster => {
     const raster = new Raster(around);
@@ -176,7 +183,6 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
       ...grow(buildings.flatMap((b) => shapePaths([b.shape])), 0.1),
     ]);
     for (const { footprint, shape } of fitFootprints(options.footprints, occupied, bounds, projection, drop)) {
-      report.traced++;
       buildings.push({
         shape,
         centre: centroid(shape),
@@ -187,7 +193,7 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
   }
   const { regionalHeights } = options;
   const tall = (p: PlanePoint): number => (regionalHeights ? tallness(regionalHeights, projection.toLatLon(p)) : 0);
-  if (regionalHeights) estimateHeights(buildings, places, tall, report);
+  if (regionalHeights) estimateHeights(buildings, places, tall);
 
   const open = rasterOf(layers.road, layers.sidewalk, layers.plaza);
   const built = new Raster(around);
@@ -201,7 +207,6 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
       const shape = { outer: lot.ring, holes: [] };
       const centre = centroid(shape);
       if (!contains(bounds, centre)) continue;
-      report.generated++;
       built.fill([lot.ring]);
       buildings.push({
         shape,
@@ -255,14 +260,24 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
     bounds,
   });
 
+  // Only now, so that what is beyond the edge still counts for heights and street widths.
+  const kept = buildings.filter((b) => overlapArea(shapePaths([b.shape]), [edge]) >= MIN_INSIDE * shapeArea(b.shape));
+  countBuildings(kept, buildings.length, report);
+  findOverlaps(roads, kept.filter((b) => !b.data.traced && !b.data.id.startsWith('g')), report);
+  const surfaces = cutLayers(layers, edge);
+  const lines = roads.map((r) => clipLineToRing(r.line, edge));
+  report.roads = lines.filter((l) => l.length).length;
+  report.unnamedVehicleRoads = roads.filter((r, i) => lines[i]!.length && !r.name && r.use === 'vehicle').length;
+  const inArea = ([x, , z]: readonly number[]): boolean => insideArea(area, x!, z!);
+
   const tiles: Tile[] = [];
   const infos: TileInfo[] = [];
   for (const cell of createTileCells(bounds, options.tileSize)) {
-    const inCell = ([x, , z]: readonly number[]): boolean => contains(cell.bounds, { x: x!, z: z! });
-    const own = buildings.filter((b) => contains(cell.bounds, b.centre));
-    const surfaces = {} as Tile['surfaces'];
+    const inCell = (p: readonly number[]): boolean => contains(cell.bounds, { x: p[0]!, z: p[2]! }) && inArea(p);
+    const own = kept.filter((b) => contains(cell.bounds, b.centre));
+    const ground = {} as Tile['surfaces'];
     for (const kind of SURFACE_KINDS) {
-      surfaces[kind] = clipToBounds(layers[kind], cell.bounds).map((s) => toPolygon(s, terrain));
+      ground[kind] = clipToBounds(surfaces[kind], cell.bounds).map((s) => toPolygon(s, terrain));
     }
     tiles.push({
       version: MAP_FORMAT_VERSION,
@@ -270,29 +285,30 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
       row: cell.row,
       bounds: cell.bounds,
       buildings: own.map((b) => b.data),
-      roads: roads.flatMap(({ line: whole, area: _area, sidewalks: _sidewalks, narrowest: _narrowest, ...road }) =>
-        clipLine(whole, cell.bounds)
+      roads: roads.flatMap(({ line: _line, area: _area, sidewalks: _sidewalks, narrowest: _narrowest, ...road }, i) =>
+        lines[i]!.flatMap((line) => clipLine(line, cell.bounds))
           .filter((line) => line.length >= 2)
           .map((line): Road => ({ ...road, lanes: places.streets[road.id]?.lanes ?? road.lanes, line: toVec3(line, terrain) })),
       ),
-      surfaces,
+      surfaces: ground,
       junctions: junctions
-        .filter((j) => contains(cell.bounds, j))
+        .filter((j) => inCell([j.x, 0, j.z]))
         .map((j) => ({ x: j.x, z: j.z, radius: round(j.radius) })),
       crosswalks: crosswalks.filter((c) => inCell(c.position)),
       bays: bays.filter((b) => inCell(b.position)),
       signs: signs.filter((s) => inCell(s.position)),
       props: Object.fromEntries(PROP_KINDS.map((k) => [k, props[k].filter(inCell)])) as Tile['props'],
       landmarks: places.landmarks
-        .filter((l) => contains(cell.bounds, l))
+        .filter((l) => inCell([l.x, 0, l.z]))
         .map((l) => ({ kind: l.kind, position: [l.x, round(terrain.heightAt(l.x, l.z) + (l.lift ?? 0)), l.z], heading: round(l.heading, 1000) })),
       paving: places.paving
         .map((p) => ({ ...p, ring: toVec3(ringOf(p.ring), terrain) }))
         .filter((p) => inCell(p.ring[0]!)),
-      wires: wires.filter(([from]) => inCell(from)),
+      wires: wires.filter(([from, to]) => inCell(from) && inArea(to)),
     });
     const real = own.filter((b) => !b.data.generated);
-    const area = real.reduce((sum, b) => sum + shapeArea(b.shape), 0);
+    const covered = real.reduce((sum, b) => sum + shapeArea(b.shape), 0);
+    const playable = overlapArea([edge], [rectPath(cell.bounds)]);
     infos.push({
       file: tileFileName(cell),
       col: cell.col,
@@ -301,7 +317,7 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
       buildingCount: real.length,
       tracedCount: real.filter((b) => b.data.traced).length,
       generatedCount: own.length - real.length,
-      buildingCoverage: Number((area / options.tileSize ** 2).toFixed(3)),
+      buildingCoverage: playable ? Number((covered / playable).toFixed(3)) : 0,
     });
   }
 
@@ -313,6 +329,7 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
       origin: options.origin,
       tileSize: options.tileSize,
       bounds,
+      area,
       dataTimestamp: osm.osm3s.timestamp_osm_base,
       attribution: '© colaboradores do OpenStreetMap, Overture Maps Foundation',
       license: 'ODbL-1.0',
@@ -324,8 +341,27 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
   };
 }
 
+function countBuildings(kept: BuildingShape[], all: number, report: Report): void {
+  report.outsideMap += all - kept.length;
+  for (const { data } of kept) {
+    if (data.generated) report.generated++;
+    else if (data.traced) report.traced++;
+    // The other parts of a building that was split by hand do not count.
+    else if (!data.id.includes('-')) report.buildings++;
+    else continue;
+    if (!data.generated) report.heightSources[data.heightSource]++;
+  }
+}
+
+/** Beyond the edge there is only earth. */
+function cutLayers(layers: Record<SurfaceKind, Paths>, edge: Path): Record<SurfaceKind, Paths> {
+  const cut = Object.fromEntries(SURFACE_KINDS.map((kind) => [kind, overlap(layers[kind], [edge])])) as Record<SurfaceKind, Paths>;
+  const paved = unite(SURFACE_KINDS.filter((kind) => kind !== 'earth').flatMap((kind) => cut[kind]));
+  return { ...cut, earth: subtract([EVERYTHING], paved) };
+}
+
 /** Gives a height to the buildings that nobody measured. Those detailed by hand keep theirs. */
-function estimateHeights(buildings: BuildingShape[], places: Places, tall: (p: PlanePoint) => number, report: Report): void {
+function estimateHeights(buildings: BuildingShape[], places: Places, tall: (p: PlanePoint) => number): void {
   const known = buildings.filter((b) => b.data.base === 0 && (b.data.heightSource === 'height' || b.data.heightSource === 'levels')).map((b) => ({ ...b.centre, height: b.data.height }));
   for (const b of buildings) {
     const { data, centre, shape } = b;
@@ -335,8 +371,6 @@ function estimateHeights(buildings: BuildingShape[], places: Places, tall: (p: P
     const around = lengthOf([...shape.outer, shape.outer[0]!]);
     data.height = estimateHeight(data.id, shapeArea(shape), around, region, usualHeight(centre.x, centre.z, region, known));
     data.heightSource = 'estimated';
-    if (!data.traced) report.heightSources.default--;
-    report.heightSources.estimated++;
   }
 }
 
@@ -490,10 +524,6 @@ function readBuildings(
       }
       const part = known?.parts?.[i];
       const look = part?.look ?? known?.look;
-      if (i === 0) {
-        report.buildings++;
-        report.heightSources[source]++;
-      }
       result.push({
         shape,
         centre,
@@ -540,8 +570,6 @@ function readRoads(elements: OsmElement[], projection: Projection, report: Repor
     const tagged = Math.max(parseLength(tags['lanes']) ?? 0, usual.get(streetOf(tags)) ?? 0) || null;
     const width = roadWidth(tags, tagged);
     const name = tags['name'] ?? null;
-    report.roads++;
-    if (!name && use === 'vehicle') report.unnamedVehicleRoads++;
     const lanes = Math.max(1, Math.round(tagged ?? (width >= 6 ? 2 : 1)));
     const oneway = tags['oneway'] === 'yes' || tags['oneway'] === '-1' || tags['junction'] === 'roundabout';
     roads.push({ id: elementId(el), name, kind, use, width, narrowest: narrowestWidth(tags, tagged), lanes, oneway, line, area: bufferLine(line, width), sidewalks: sidewalks(tags) });
@@ -625,12 +653,6 @@ function buildLayers(
   const vegetationArea = claim([...joined(places.greens), ...vegetation, ...(river.length ? grow(unite(river), GREEN_BANK) : [])]);
   const squareArea = claim(squares);
   const parkArea = claim(parks);
-  const everything = toPath([
-    { x: -1e4, z: -1e4 },
-    { x: 1e4, z: -1e4 },
-    { x: 1e4, z: 1e4 },
-    { x: -1e4, z: 1e4 },
-  ]);
   return {
     road,
     sidewalk,
@@ -638,7 +660,7 @@ function buildLayers(
     river: riverArea,
     water: waterArea,
     green: unite([...vegetationArea, ...parkArea]),
-    earth: subtract([everything], taken),
+    earth: subtract([EVERYTHING], taken),
   };
 }
 

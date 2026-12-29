@@ -1,10 +1,11 @@
+import type { AreaRing } from './area.ts';
 import type { TerrainGrid } from './terrain.ts';
 
 /**
  * Format of the files in public/map. Written by tools/map, read by the game.
  * Units are metres on a local plane: X points east, Z points south, Y is elevation.
  */
-export const MAP_FORMAT_VERSION = 5;
+export const MAP_FORMAT_VERSION = 6;
 
 export type Vec3 = [x: number, y: number, z: number];
 
@@ -182,7 +183,7 @@ export interface TileInfo {
   /** Those of `buildingCount` that come from Overture Maps. */
   tracedCount: number;
   generatedCount: number;
-  /** Share of the tile covered by real buildings, from 0 to 1. */
+  /** Share of the playable part of the tile covered by real buildings, from 0 to 1. */
   buildingCoverage: number;
 }
 
@@ -196,7 +197,10 @@ export interface Manifest {
   version: number;
   origin: { lat: number; lon: number };
   tileSize: number;
+  /** Rectangle covered by the tiles. */
   bounds: Bounds;
+  /** Where the player can go. Between it and the bounds there is only bare ground. */
+  area: AreaRing;
   dataTimestamp: string;
   attribution: string;
   license: string;

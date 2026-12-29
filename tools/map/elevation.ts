@@ -43,6 +43,20 @@ export function smooth(g: TerrainGrid, sigma: number): TerrainGrid {
   return { ...g, heights };
 }
 
+/** Part of a grid. The area has to be on its points. */
+export function crop(g: TerrainGrid, area: Bounds): TerrainGrid {
+  const part = emptyGrid(area, g.step);
+  const col = (area.minX - g.minX) / g.step, row = (area.minZ - g.minZ) / g.step;
+  if (![col, row].every(Number.isInteger) || col < 0 || row < 0 || col + part.cols > g.cols || row + part.rows > g.rows) {
+    throw new Error('O relevo em cache não cobre o mapa. Rode "npm run map:fetch -- --force".');
+  }
+  for (let j = 0; j < part.rows; j++) {
+    const from = (row + j) * g.cols + col;
+    part.heights.push(...g.heights.slice(from, from + part.cols));
+  }
+  return part;
+}
+
 /** Moves the grid so that the given elevation becomes 0, rounded to centimetres. */
 export const lower = (g: TerrainGrid, by: number): TerrainGrid => ({
   ...g,

@@ -1,9 +1,11 @@
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { AreaRing } from '../../shared/area.ts';
 import type { Manifest } from '../../shared/mapFormat.ts';
 import { Terrain } from '../../shared/terrain.ts';
 import {
+  BEYOND_STREETS,
   CACHE_FILE,
   ELEVATION_CACHE_FILE,
   FOOTPRINT_CACHE_FILE,
@@ -13,6 +15,7 @@ import {
   ORIGIN,
   ORIGIN_FEATURE_NAME,
   ORIGIN_TOLERANCE_M,
+  OUTER_STREETS,
   OUTPUT_DIR,
   SURROUNDINGS,
   TERRAIN,
@@ -20,8 +23,9 @@ import {
 } from './config.ts';
 import { convert, distanceToFeature } from './convert.ts';
 import type { Report } from './convert.ts';
-import { lower, smooth } from './elevation.ts';
+import { crop, lower, smooth } from './elevation.ts';
 import type { ElevationCache } from './elevation.ts';
+import { grow, overlap, rectPath, shapeArea, toPath } from './geometry.ts';
 import type { RegionalHeights } from './heights.ts';
 import type { FootprintCache } from './overture.ts';
 import { PLACES } from './places.ts';
@@ -59,7 +63,20 @@ function printReport(report: Report, manifest: Manifest, bytes: number): void {
   }
   const low = manifest.tiles.filter((t) => t.buildingCoverage < LOW_COVERAGE).length;
   if (low) console.log(`Atenção: ${low} de ${manifest.tiles.length} blocos têm menos de ${LOW_COVERAGE * 100}% de área construída.`);
-  console.log(`\n${manifest.tiles.length} blocos em ${OUTPUT_DIR} (${(bytes / 1024).toFixed(0)} KB)`);
+  const hectares = shapeArea({ outer: toPath(manifest.area.map(([x, z]) => ({ x, z }))), holes: [] }) / 1e4;
+  console.log(`\nÁrea do jogo: ${hectares.toFixed(1)} hectares`);
+  console.log(`${manifest.tiles.length} blocos em ${OUTPUT_DIR} (${(bytes / 1024).toFixed(0)} KB)`);
+}
+
+/** Outer streets with the buildings on their other side, inside the bounds. */
+function playableArea(): AreaRing {
+  const streets = toPath(OUTER_STREETS.map(([x, z]) => ({ x, z })));
+  const inset = 2;
+  const { minX, minZ, maxX, maxZ } = MAP_BOUNDS;
+  const whole = rectPath({ minX: minX + inset, minZ: minZ + inset, maxX: maxX - inset, maxZ: maxZ - inset });
+  const rings = overlap(grow([streets], BEYOND_STREETS), [whole]);
+  if (rings.length !== 1) throw new Error('O contorno do mapa precisa ser uma área só. Corrija OUTER_STREETS.');
+  return rings[0]!.map((p) => [p.x / 100, p.y / 100]);
 }
 
 async function main(): Promise<void> {
@@ -79,8 +96,13 @@ async function main(): Promise<void> {
   const ground = smooth(elevation.terrain, TERRAIN.smoothing);
   const zero = new Terrain(ground).heightAt(0, 0);
 
+  const { margin } = TERRAIN;
+  const { minX, minZ, maxX, maxZ } = MAP_BOUNDS;
+  const near = crop(ground, { minX: minX - margin, minZ: minZ - margin, maxX: maxX + margin, maxZ: maxZ + margin });
+  const area = playableArea();
   const { tiles, manifest, report } = convert(osm, {
-    terrain: lower(ground, zero),
+    area,
+    terrain: lower(near, zero),
     surroundings: lower(smooth(elevation.surroundings, SURROUNDINGS.step), zero),
     ...(onlyOsm ? {} : { footprints: (await readCache<FootprintCache>(FOOTPRINT_CACHE_FILE)).footprints }),
     regionalHeights: await readCache<RegionalHeights>(HEIGHT_CACHE_FILE),

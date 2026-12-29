@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { insideArea } from '../shared/area.ts';
 import { TERRACE_BACK, TERRACE_FRONT, TERRACE_STAIRS, largoPoint, terraceFront, terraceGround, terraceLevel, terraceLift } from '../shared/largoTerrace.ts';
 import { LANDMARK_KINDS } from '../shared/mapFormat.ts';
 import type { Landmark, LandmarkKind, Polygon } from '../shared/mapFormat.ts';
@@ -11,20 +12,24 @@ import { PLACES } from '../tools/map/places.ts';
 import { createHarness, insideBuilding, manifest, tiles } from './harness.ts';
 
 const landmarks = tiles.flatMap((t) => t.landmarks);
+/** Places beyond the edge stay in the code, for when the map grows. */
+const onMap = PLACES.landmarks.filter((l) => insideArea(manifest.area, l.x, l.z));
+const BEYOND: LandmarkKind[] = ['marketFront', 'clockColumn', 'palaceCorner', 'stationFront'];
+const BUILDINGS_BEYOND = ['w362464962', 'w325402127', 'w325402125', 'w482953888', 'w449202777', 'w482953883', 'w482953885'];
 const find = (kind: LandmarkKind): Landmark => landmarks.find((l) => l.kind === kind)!;
 const world = (l: Landmark, x: number, z: number): [number, number, number] => placer(l)([x, 0, z]);
 const polygon = (ring: readonly (readonly [number, number])[]): Polygon => ({ outer: ring.map(([x, z]) => [x, 0, z]), holes: [] });
 
 describe('real places', () => {
   it('are all on the map', () => {
-    expect(new Set(landmarks.map((l) => l.kind))).toEqual(new Set(LANDMARK_KINDS));
-    expect(landmarks).toHaveLength(PLACES.landmarks.length);
+    expect(new Set(landmarks.map((l) => l.kind))).toEqual(new Set(LANDMARK_KINDS.filter((k) => !BEYOND.includes(k))));
+    expect(landmarks).toHaveLength(onMap.length);
   });
 
   it('keep invented buildings out of their squares and gardens', () => {
     const areas = [...PLACES.plazas, ...PLACES.greens].map(polygon);
     const invented = tiles.flatMap((t) => t.buildings).filter((b) => b.id.startsWith('g'));
-    expect(invented.length).toBeGreaterThan(500);
+    expect(invented.length).toBeGreaterThan(100);
     const inside = invented.filter((b) => {
       const x = b.outer.reduce((s, p) => s + p[0], 0) / b.outer.length;
       const z = b.outer.reduce((s, p) => s + p[2], 0) / b.outer.length;
@@ -55,7 +60,7 @@ describe('real places', () => {
 
   it('refer to buildings that exist in OpenStreetMap', () => {
     const ids = new Set(tiles.flatMap((t) => t.buildings).map((b) => b.id));
-    expect(Object.keys(PLACES.buildings).filter((id) => !ids.has(id))).toEqual([]);
+    expect(Object.keys(PLACES.buildings).filter((id) => !ids.has(id)).sort()).toEqual([...BUILDINGS_BEYOND].sort());
   });
 
   it('have valid pieces', () => {
@@ -129,7 +134,7 @@ describe('parking bays', () => {
   it('are on the streets, away from the crossings', () => {
     const streets = tiles.flatMap((t) => t.surfaces.road);
     const bays = tiles.flatMap((t) => t.bays);
-    expect(bays.length).toBeGreaterThan(200);
+    expect(bays.length).toBeGreaterThan(60);
     expect(bays.filter((b) => !streets.some((s) => insidePolygon(b.position[0], b.position[2], s)))).toEqual([]);
     const crosswalks = tiles.flatMap((t) => t.crosswalks);
     expect(bays.filter((b) => crosswalks.some((c) => Math.hypot(b.position[0] - c.position[0], b.position[2] - c.position[2]) < 3))).toEqual([]);

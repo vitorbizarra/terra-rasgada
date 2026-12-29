@@ -29,7 +29,7 @@ export function random(seed: number): () => number {
 
 /** A simulation on the real map, with shortcuts for the tests. */
 export async function createHarness() {
-  const physics = await PhysicsWorld.create(manifest.bounds, manifest.terrain);
+  const physics = await PhysicsWorld.create(manifest.area, manifest.terrain);
   for (const t of tiles) physics.addTile(t);
   const sim = new Simulation(physics, roads, manifest.spawn);
   return {

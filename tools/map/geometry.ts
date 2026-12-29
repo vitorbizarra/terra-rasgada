@@ -15,6 +15,8 @@ import {
   union,
 } from 'clipper2-ts';
 import type { Path64, Paths64, Rect64 } from 'clipper2-ts';
+import { insideArea } from '../../shared/area.ts';
+import type { AreaRing } from '../../shared/area.ts';
 import type { Bounds, Polygon, Vec3 } from '../../shared/mapFormat.ts';
 import type { OsmElement } from './osm.ts';
 import type { Terrain } from '../../shared/terrain.ts';
@@ -145,6 +147,45 @@ export function clipToBounds(paths: Paths64, bounds: Bounds): Shape[] {
 export function clipLine(line: Path64, b: Bounds): Paths64 {
   const rect: Rect64 = { left: b.minX * CM, top: b.minZ * CM, right: b.maxX * CM, bottom: b.maxZ * CM };
   return rectClipLines(rect, [line]);
+}
+
+/** Pieces of a line that are inside a ring. */
+export function clipLineToRing(line: Path64, ring: Path64): Paths64 {
+  const area: AreaRing = ring.map((p) => [p.x, p.y]);
+  const pieces: Paths64 = [];
+  let piece: Path64 = [];
+  const close = (): void => {
+    if (piece.length >= 2) pieces.push(piece);
+    piece = [];
+  };
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1]!, b = line[i]!;
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const cuts = [0, 1];
+    ring.forEach((p, k) => {
+      const q = ring[(k + 1) % ring.length]!;
+      const ex = q.x - p.x, ey = q.y - p.y;
+      const cross = dx * ey - dy * ex;
+      if (cross === 0) return;
+      const t = ((p.x - a.x) * ey - (p.y - a.y) * ex) / cross;
+      const u = ((p.x - a.x) * dy - (p.y - a.y) * dx) / cross;
+      if (t > 0 && t < 1 && u >= 0 && u <= 1) cuts.push(t);
+    });
+    cuts.sort((s, t) => s - t);
+    const at = (t: number): Path64[number] => ({ x: Math.round(a.x + dx * t), y: Math.round(a.y + dy * t) });
+    for (let k = 1; k < cuts.length; k++) {
+      const from = at(cuts[k - 1]!), to = at(cuts[k]!);
+      if (from.x === to.x && from.y === to.y) continue;
+      if (!insideArea(area, (from.x + to.x) / 2, (from.y + to.y) / 2)) {
+        close();
+        continue;
+      }
+      if (!piece.length) piece.push(from);
+      piece.push(to);
+    }
+  }
+  close();
+  return pieces;
 }
 
 /** Polygon covering a line with the given total width in metres. */

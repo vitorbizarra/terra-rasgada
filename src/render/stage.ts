@@ -98,7 +98,7 @@ export class Stage {
     this.addStatic(createWires(tiles));
     this.addStatic(createHorizon(manifest));
     this.addStatic(createSkyline(manifest));
-    this.addStatic(createBarrier(manifest.bounds, terrain));
+    this.addStatic(createBarrier(manifest.area, terrain));
   }
 
   private addStatic(object: Object3D): void {
