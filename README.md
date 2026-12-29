@@ -8,14 +8,14 @@ A versão beta está em **https://terra-rasgada.vercel.app**, para jogar sozinho
 
 ## Como rodar
 
-Requer Node.js 22.18 ou mais novo e um navegador de computador com WebGL 2.
+Requer Node.js 22.18 ou mais novo e um navegador com WebGL 2, no computador ou no celular.
 
 ```bash
 npm install
 npm run dev
 ```
 
-Abra o endereço que aparece no terminal e clique em **Explorar**. O mapa já vem no repositório.
+Abra o endereço que aparece no terminal e clique em **Jogar**. O mapa já vem no repositório.
 
 | Comando | O que faz |
 | --- | --- |
@@ -79,7 +79,13 @@ As opções e os estilos ficam em `shared/look.ts`. Opções novas entram sempre
 | W A S D ou setas | Andar | Acelerar, frear, dar ré e virar |
 | Shift | Correr | |
 | Espaço | Pular | Freio de mão |
-| E | Entrar no seu carro ou pegar carona | Sair, com o carro quase parado |
+| E | Entrar no carro, pegar carona, sentar, comprar, entregar | Sair, com o carro quase parado |
+| T | Celular | |
+| G | Tocar ou guardar o violão | |
+| B | Gestos | |
+| Q | Beber, comer ou, no violão, tocar sozinho | |
+| X | Largar o que está na mão | |
+| 1 a 9 | Escolher uma opção ou tocar um acorde (com Shift, dedilhado) | |
 | F | | Trocar de lugar, na carona |
 | H | | Buzina |
 | R | Voltar à rua mais próxima | Voltar à rua mais próxima |
@@ -97,6 +103,25 @@ O dia passa durante o jogo: manhã, tarde e noite duram dez minutos cada, e o ho
 Durante o jogo, a barra de baixo mostra o que cada tecla faz naquele momento, e a tecla que não serve para nada fica apagada. O minimapa gira com a câmera e mostra o seu carro e as pessoas por perto. A pé, uma marca mostra onde o carro ficou e a que distância. O nome da praça aparece quando você chega a ela.
 
 Os sons (motor, buzina, pneus, batidas, passos, portas, pássaros e vento) são criados pelo navegador na hora, sem arquivos de áudio.
+
+### No celular
+
+O jogo é jogado com o aparelho deitado. No Android, ele abre em tela cheia e vira sozinho ao tocar em **Jogar**. O iPhone não permite isso a um site: vire o aparelho e, para ter a tela cheia, use Compartilhar e **Adicionar à Tela de Início**.
+
+- **Lado esquerdo:** arraste para andar ou virar o carro. Até a borda, corre.
+- **Lado direito:** arraste para olhar em volta.
+- **Botões:** são as mesmas ações da barra de teclas e mudam conforme a situação. No carro, viram pedais.
+
+O celular usa menos pixels e sombras menores (`LIGHT_VIEW`, em `src/config/tuning.ts`), e reduz mais a resolução se os quadros atrasarem. Os toques ficam em `src/controls/touch.ts`.
+
+## O que fazer na cidade
+
+- **Sentar** nos bancos e nas cadeiras dos bares, ou no chão, pelos gestos.
+- **Comer e beber:** cinco lojas vendem café, caldo de cana, coxinha, picolé, flores e outras coisas. O copo vazio vai para a lixeira.
+- **Violão:** escolha-o em Personagem, Acessórios, Bolsa. São sete acordes, e três músicas feitas para o jogo tocam sozinhas. Quem está por perto escuta.
+- **Celular:** câmera com selfie (a foto é baixada), entregas pagas, chamar o carro para a rua mais próxima e a lista de lugares a conhecer.
+
+O dinheiro, os lugares e as entregas ficam guardados só neste navegador. As lojas, as portas de entrega e os lugares para sentar ficam em `src/world/spots.ts`, e as regras em `src/core/activities.ts`.
 
 Opções na URL:
 
@@ -193,7 +218,7 @@ src/
   landmarks/ modelos dos lugares reais, usados no desenho e na colisão
   physics/   Rapier: cenário, personagem e carro
   render/    cena, materiais, malhas e modelos
-  controls/  teclado, mouse e câmeras
+  controls/  teclado, mouse, toque e câmeras
   survey/    página das fichas das construções
   net/       conexão com o servidor e os outros jogadores
   ui/        painel, personalização, HUD, conversa, mapas e debug
