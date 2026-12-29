@@ -11,7 +11,7 @@ import { Terrain } from '../shared/terrain.ts';
 import { overlapArea, toPath } from '../tools/map/geometry.ts';
 import type { Path } from '../tools/map/geometry.ts';
 import { PLACES } from '../tools/map/places.ts';
-import { REGISTRY_YARD, SCHOOL_YARD } from '../tools/map/places.ts';
+import { CROSSING_AXIS, REGISTRY_YARD, SCHOOL_YARD } from '../tools/map/places.ts';
 import { createHarness, insideBuilding, manifest, tiles } from './harness.ts';
 
 const landmarks = tiles.flatMap((t) => t.landmarks);
@@ -378,5 +378,16 @@ describe('gardens and yards', () => {
       return other ? [`${l.kind} in ${other.l.kind} at ${x.toFixed(1)}, ${z.toFixed(1)}`] : [];
     });
     expect(inside).toEqual([]);
+  });
+
+  it('have the crossing of the Fórum between the promenade and the stairs', () => {
+    const [from, to] = CROSSING_AXIS;
+    const red = tiles.flatMap((t) => t.paving).filter((p) => p.onRoad && p.color === 'red');
+    expect(red).toHaveLength(1);
+    const [x, z] = [0, 2].map((k) => red[0]!.ring.reduce((s, p) => s + p[k]!, 0) / red[0]!.ring.length) as [number, number];
+    const l = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    expect(Math.abs((x - from[0]) * (to[1] - from[1]) - (z - from[1]) * (to[0] - from[0])) / l).toBeLessThan(1);
+    const stairs = find('forumFront').position;
+    expect(Math.hypot(x - stairs[0], z - stairs[2])).toBeLessThan(14);
   });
 });

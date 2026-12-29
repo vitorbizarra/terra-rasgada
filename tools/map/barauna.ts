@@ -229,6 +229,8 @@ const paving: PlacedPaving[] = [
   ...bays(west, 1, -32, 40), ...bays(west, -1, -20, 40), ...bays(east, 1, -8, 40),
 ];
 
+/** Middle of the promenade, from the obelisk to the Fórum. */
+export const CROSSING_AXIS: readonly [XZ, XZ] = [OBELISK, at(0, 47.6)];
 export const REGISTRY_YARD: readonly XZ[] = [registry.south, ...REGISTRY_WALL];
 
 const START = at(-3.9, -38.6);

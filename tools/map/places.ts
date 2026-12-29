@@ -5,7 +5,7 @@ import { BARAUNA } from './barauna.ts';
 import { CARLOS } from './carlos.ts';
 import { FORUM, FORUM_BACK } from './forum.ts';
 import { LARGO } from './largo.ts';
-export { REGISTRY_YARD } from './barauna.ts';
+export { CROSSING_AXIS, REGISTRY_YARD } from './barauna.ts';
 export { SCHOOL_YARD } from './barBlock.ts';
 import { cm, headingTo, landmark, mid, onWall, row, strip } from './placing.ts';
 import type { Places, Ring, XZ } from './placing.ts';

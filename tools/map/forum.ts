@@ -109,8 +109,8 @@ const along = (t: number): XZ => {
 /** `t` runs from the west, and `side` is positive towards the building. */
 const onStreet = (t0: number, t1: number, width: number, side: number, color: PlacedPaving['color']): PlacedPaving => ({ ring: strip(along(t0), along(t1), width, side), color, onRoad: true });
 const PARKING = 1.4;
-/** The raised crossing at the end of the stairs. */
-const CROSSING = 70.5;
+/** The raised crossing continues the promenade of Praça Frei Baraúna, up to the middle of the stairs. */
+export const CROSSING = 58.8;
 const street: PlacedPaving[] = [
   ...[-1, 1].flatMap((side) => [
     // Blue line of the paid parking, with white dashes beside it.
