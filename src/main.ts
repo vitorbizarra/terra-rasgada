@@ -22,6 +22,8 @@ const CONTROLS: ControlList = [
   ['Esc', 'Pausar'],
 ];
 
+const hasWebGL = (): boolean => document.createElement('canvas').getContext('webgl2') !== null;
+
 async function main(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
   const uiRoot = document.querySelector<HTMLElement>('#ui')!;
@@ -73,7 +75,11 @@ async function main(): Promise<void> {
     });
   } catch (error) {
     console.error(error);
-    ui.fail('Não foi possível carregar a cidade. Recarregue a página para tentar de novo.');
+    ui.fail(
+      hasWebGL()
+        ? 'Não foi possível carregar a cidade. Recarregue a página para tentar de novo.'
+        : 'Este navegador está sem WebGL 2. Ative a aceleração de hardware ou use outro navegador.',
+    );
   }
 }
 

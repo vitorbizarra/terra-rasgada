@@ -1,5 +1,3 @@
-import './ui.css';
-
 export type ControlList = [keys: string, action: string][];
 
 /** All of the HTML interface: start and pause panel, street name and credits. */
@@ -28,6 +26,7 @@ export class Ui {
         <h1 id="title">Terra Rasgada</h1>
         <p class="status" role="status">Carregando o Centro de Sorocaba…</p>
         <button type="button" disabled>Explorar</button>
+        <h2>Controles</h2>
         <dl>${controls.map(([k, a]) => `<div><dt>${k}</dt><dd>${a}</dd></div>`).join('')}</dl>
       </section>
       <a class="credits" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© colaboradores do OpenStreetMap</a>`;

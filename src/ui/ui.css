@@ -82,8 +82,13 @@ button:disabled {
   cursor: default;
 }
 
+h2 {
+  margin: 34px 0 10px;
+  font-size: 17px;
+}
+
 dl {
-  margin: 34px 0 0;
+  margin: 0;
   font-size: 15px;
 }
 

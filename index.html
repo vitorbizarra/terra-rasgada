@@ -6,11 +6,18 @@
     <meta name="description" content="Explore as ruas reais do Centro de Sorocaba, a pé ou de carro." />
     <meta name="theme-color" content="#a8482a" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23a8482a'/%3E%3Cpath d='M9 0 6 6l3 3-3 7' fill='none' stroke='%23f6e3c8' stroke-width='2'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="/src/ui/ui.css" />
     <title>Terra Rasgada</title>
   </head>
   <body>
     <canvas id="game" aria-label="Centro de Sorocaba em 3D"></canvas>
-    <div id="ui"></div>
+    <div id="ui">
+      <section class="panel">
+        <h1>Terra Rasgada</h1>
+        <p class="status">Carregando o jogo…</p>
+        <noscript>Ative o JavaScript para jogar.</noscript>
+      </section>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
