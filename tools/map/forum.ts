@@ -1,10 +1,10 @@
 import { hash01 } from './attributes.ts';
-import { circle, distance, headingTo, landmark, onWall, strip } from './placing.ts';
+import { border, circle, distance, headingTo, landmark, onWall, outline, strip } from './placing.ts';
 import type { PlacedLandmark, PlacedPaving, Places, Ring, XZ } from './placing.ts';
 import type { PlacedProp } from './props.ts';
 
 /*
- * Garden around the Fórum Velho: bare earth under great trees, and three ways in, from the
+ * Garden around the Fórum Velho: grass under great trees, and three ways in, from the
  * corner of Praça Frei Baraúna, from Rua Doutor Arthur Martins and from Rua Voluntários de
  * Sorocaba. It follows street photos of 2025; the measures are approximate.
  */
@@ -25,22 +25,16 @@ const east: Path[] = [[[-231, 336.4], BEND, 3.6], [BEND, F(32, 9), 3.6]];
 const south: Path = [[-282.6, 373.6], F(4, 19.5), 3];
 /** Opens towards the building, from Rua Voluntários de Sorocaba. */
 const mouth: Ring = [F(-9, 16.5), F(2, 21), [-309.7, 377.6], [-314.6, 377.6]];
-const pavement: Ring[] = [
-  rect(-9, 33.6, -4.93, 0), rect(-9, 0.5, 0, 17), rect(29, 33.6, 0, 21), rect(-9, 33.6, 14, 21), mouth, circle(BEND, 2.6),
-  ...[...east, south].map(([a, b, width]) => strip(a, b, width)),
-];
-
 const KERB = 0.2;
-const kerb = (a: XZ, b: XZ, side = 0): PlacedPaving => ({ ring: strip(a, b, KERB, side), color: 'white' });
+/** All the pavement as one outline, from the sidewalks to the building, with soft corners where the paths meet. */
+export const pavement: Ring = outline([
+  rect(-9, 33.6, -5.6, 21), mouth, circle(BEND, east[0]![2] / 2), ...[...east, south].map(([a, b, width]) => strip(a, b, width)),
+], 1.6);
 const kerbs: PlacedPaving[] = [
-  // The left side goes around the bend on the outside.
-  kerb([-235.5, 336.86], [-261.6, 339.26], -1.9), kerb([-237, 337], [-261.8, 339.28], 1.9),
-  kerb([-265.4, 338.4], F(33.8, 8.4), -1.9), kerb([-265.4, 338.4], F(33.8, 9.6), 1.9),
-  kerb([-285.2, 371.2], F(4.4, 21.2), 1.6), kerb([-285.2, 371.2], F(4.4, 21.2), -1.6),
-  kerb(F(-9.1, -4.9), F(-9.1, 16.5)), kerb(F(-9.1, 16.5), [-314.7, 376]), kerb(F(2.1, 21.1), [-309.6, 376]),
-  kerb(F(6.2, 21.1), F(33.7, 21.1)), kerb(F(33.7, 21), F(33.7, 13.2)), kerb(F(33.7, 4.8), F(33.7, -4.9)),
+  // One line around it, which the sidewalks interrupt.
+  ...border(pavement, KERB).map((ring): PlacedPaving => ({ ring, color: 'white', garden: true })),
   // Gutter beside the building.
-  kerb(F(-1.4, -1), F(-1.4, 17)),
+  { ring: strip(F(-1.4, -1), F(-1.4, 17), KERB), color: 'white' },
 ];
 
 const greatTrees: XZ[] = [
@@ -129,8 +123,7 @@ const walk = (t0: number, t1: number, width: number, side: number): PlacedPaving
 const EDGE = SPEERS.width / 2;
 const sidewalks: PlacedPaving[] = [
   walk(8, 97, 2.2, -EDGE - 1.1), walk(8, 97, 2.4, EDGE + 1.2),
-  { ring: strip(along(8), along(97), KERB, -EDGE - 2.3), color: 'white' },
-  ...([[8, 33.4], [76.4, 97]] as const).map(([t0, t1]): PlacedPaving => ({ ring: strip(along(t0), along(t1), KERB, EDGE + 2.5), color: 'white' })),
+  { ring: strip(along(8), along(97), KERB, -EDGE - 2.3), color: 'white' }, { ring: strip(along(8), along(97), KERB, EDGE + 2.5), color: 'white' },
 ];
 
 const garden: Ring = [[-222, 337], [-281, 376], [-284, 384], [-358, 379], [-358, 356], [-270, 297]];
@@ -140,8 +133,8 @@ const sidewalk = (a: XZ, b: XZ, side: number): PlacedPaving =>
 
 export const FORUM_BACK = {
   streets: { [SPEERS.id]: { width: SPEERS.width, lanes: 1, bays: false } },
-  plazas: pavement,
-  bare: [garden],
+  plazas: [pavement],
+  greens: [garden],
   designed: [garden],
   landmarks,
   props: [
@@ -151,7 +144,7 @@ export const FORUM_BACK = {
     ...grove,
   ] satisfies PlacedProp[],
   paving: [
-    ...pavement.map(stones), ...kerbs, ...sidewalks, ...street,
+    stones(pavement), ...kerbs, ...sidewalks, ...street,
     sidewalk([-233, 343.93], [-268, 365.74], 4.7), sidewalk([-292, 383.47], [-348, 379.46], 4.7),
   ],
 } satisfies Partial<Places>;

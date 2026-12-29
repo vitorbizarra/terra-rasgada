@@ -173,9 +173,9 @@ const paintGround = paintWith(
       shade = 0.8 + 0.25 * valueNoise(p * 0.35) + 0.12 * valueNoise(p * 2.3) + 0.06 * sin(blade.x * 3.0) * seen + 0.75 * (grass - 0.5) * seen;
       relief = grass * 0.045 * seen;
       diffuseColor.rgb *= mix(vec3(1.0), vec3(1.25, 1.08, 0.75), smoothstep(0.4, 0.8, valueNoise(p * 0.5 + 11.0)) * 0.6);
-      // The red earth shows where the grass is worn.
+      // The red earth barely shows where the grass is thin.
       float bare = valueNoise(p * 0.13 + 3.0) * 0.75 + valueNoise(p * 0.7) * 0.25;
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.4, 0.14, 0.06), smoothstep(0.55, 0.68, bare) * 0.6);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.4, 0.14, 0.06), smoothstep(0.55, 0.68, bare) * 0.12);
     } else if (kind == 6.0) {
       float seen = visible(vPlace, 0.08);
       shade = 0.86 + 0.2 * wide + 0.08 * valueNoise(p * 1.3) + 0.22 * (valueNoise(p * 24.0) - 0.5) * seen;

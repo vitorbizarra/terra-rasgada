@@ -52,7 +52,7 @@ export const mosaic = (kind: 'promenade' | 'loops' | 'mosaicWalk', [a, b, width]
   ring: strip(a, b, width), color: 'stone', mosaic: { kind, x: a[0], z: a[1], heading: headingTo(a, b), half: width / 2 },
 });
 const kerbs = ([a, b, width]: Path): PlacedPaving[] =>
-  [-1, 1].map((side) => ({ ring: strip(a, b, 0.26, side * (width / 2 + 0.13)), color: 'white' }));
+  [-1, 1].map((side) => ({ ring: strip(a, b, 0.26, side * (width / 2 + 0.13)), color: 'white', garden: true }));
 
 const prop = (kind: PlacedProp['kind'], [x, z]: XZ, scale = 1, heading = 0): PlacedProp => ({ kind, x, z, scale, heading });
 

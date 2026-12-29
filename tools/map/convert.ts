@@ -303,7 +303,7 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
   findOverlaps(roads, kept.filter((b) => !b.data.traced && !b.data.id.startsWith('g')), report);
   paveGaps(layers, kept, roads, joined(places.bare));
   const surfaces = cutLayers(layers, edge);
-  const paving = fitPaving(places.paving, layers.road, crosswalks, terrain);
+  const paving = fitPaving(places.paving, layers.road, layers.sidewalk, crosswalks, terrain);
   const lines = roads.map((r) => clipLineToRing(r.line, edge));
   report.roads = lines.filter((l) => l.length).length;
   report.unnamedVehicleRoads = roads.filter((r, i) => lines[i]!.length && !r.name && r.use === 'vehicle').length;
@@ -491,10 +491,11 @@ const FLOORS = ['rosette', 'loops', 'mosaicWalk', 'promenade', 'squareTiles', 'a
 const KERB_REACH = 0.35;
 
 /** Leaves only one floor at each place, and none over the street. */
-function fitPaving(all: PlacedPaving[], road: Paths, crosswalks: Crosswalk[], terrain: Terrain): Paving[] {
+function fitPaving(all: PlacedPaving[], road: Paths, sidewalk: Paths, crosswalks: Crosswalk[], terrain: Terrain): Paving[] {
   const crossings = crosswalks.map(({ position: [x, , z], heading, width }) => crosswalkArea(x, z, heading, width));
   const pieces = all.map((p) => ({ ...p, paths: [ringOf(p.ring)], rank: p.onRoad ? -1 : FLOORS.indexOf(p.mosaic?.kind ?? p.color) }));
   const paths = unite(pieces.filter((p) => p.mosaic && p.mosaic.kind !== 'squareTiles').flatMap((p) => grow(p.paths, -KERB_REACH)));
+  const walked = unite([...sidewalk, ...pieces.filter((p) => p.mosaic).flatMap((p) => p.paths)]);
   // Most pieces are far from the street, and asking for each one takes long.
   const onRoad = overlap(unite(pieces.flatMap((p) => p.paths)), road).map(box);
   const offRoad = (of: Paths): Paths => (of.some((p) => onRoad.some((q) => meet(box(p), q))) ? subtract(of, road) : of);
@@ -511,6 +512,7 @@ function fitPaving(all: PlacedPaving[], road: Paths, crosswalks: Crosswalk[], te
       const area = overlapArea(whole, whole);
       if (area < 1.5 && overlapArea(p.paths, p.paths) < area * 0.9) p.paths = [];
     }
+    else if (p.garden) p.paths = subtract(offRoad(p.paths), walked);
     else if (p.rank < 0) p.paths = offRoad(p.color === 'white' ? subtract(p.paths, paths) : p.paths);
   }
   return pieces.flatMap(({ paths: left, color, mosaic, onRoad }) =>

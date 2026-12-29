@@ -6,6 +6,7 @@ import { CARLOS } from './carlos.ts';
 import { FORUM, FORUM_BACK } from './forum.ts';
 import { LARGO } from './largo.ts';
 export { CROSSING_AXIS, REGISTRY_YARD } from './barauna.ts';
+export { pavement as FORUM_PAVEMENT } from './forum.ts';
 export { SCHOOL_YARD } from './barBlock.ts';
 import { cm, headingTo, landmark, mid, onWall, row, strip } from './placing.ts';
 import type { Places, Ring, XZ } from './placing.ts';
@@ -159,6 +160,7 @@ export const PLACES: Places = {
   greens: [
     barGarden,
     ...BAR_BLOCK.greens,
+    ...FORUM_BACK.greens,
     // Woods between Rua Padre Luiz and the hospital.
     [
       [264, 51], [294, 55], [297, 98], [337, 121], [342, 168], [331, 198], [297, 205], [241, 205], [211, 191], [209, 161],
@@ -166,7 +168,7 @@ export const PLACES: Places = {
     ],
   ],
 
-  bare: [...FORUM_BACK.bare, ...CAR_PARKS.areas],
+  bare: [...CAR_PARKS.areas],
 
   woods: [
     [[-395, 225], [-282, 222], [-200, 200], [-202, 262], [-212, 284], [-232, 300], [-223, 330], [-280, 392], [-360, 392]],

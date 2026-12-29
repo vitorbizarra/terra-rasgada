@@ -11,7 +11,7 @@ import { Terrain } from '../shared/terrain.ts';
 import { overlapArea, toPath } from '../tools/map/geometry.ts';
 import type { Path } from '../tools/map/geometry.ts';
 import { PLACES } from '../tools/map/places.ts';
-import { CROSSING_AXIS, REGISTRY_YARD, SCHOOL_YARD } from '../tools/map/places.ts';
+import { CROSSING_AXIS, FORUM_PAVEMENT, REGISTRY_YARD, SCHOOL_YARD } from '../tools/map/places.ts';
 import { createHarness, insideBuilding, manifest, tiles } from './harness.ts';
 
 const landmarks = tiles.flatMap((t) => t.landmarks);
@@ -378,6 +378,32 @@ describe('gardens and yards', () => {
       return other ? [`${l.kind} in ${other.l.kind} at ${x.toFixed(1)}, ${z.toFixed(1)}`] : [];
     });
     expect(inside).toEqual([]);
+  });
+
+  it('have an unbroken kerb around the paths behind the Fórum, with grass beside it', () => {
+    const [cx, cz] = [-300, 345];
+    const close = (p: Polygon): boolean => p.outer.some((q) => Math.hypot(q[0] - cx, q[2] - cz) < 110);
+    const paved = [
+      ...tiles.flatMap((t) => t.paving).map((p): Polygon => ({ outer: p.ring, holes: p.holes ?? [] })),
+      ...tiles.flatMap((t) => [...t.surfaces.sidewalk, ...t.surfaces.road]),
+    ].filter(close);
+    const green = tiles.flatMap((t) => t.surfaces.green);
+    const turn = Math.sign(area(FORUM_PAVEMENT as Flat));
+    let kerb = 0;
+    const missing: string[] = [];
+    FORUM_PAVEMENT.forEach((a, i) => {
+      const b = FORUM_PAVEMENT[(i + 1) % FORUM_PAVEMENT.length]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const nx = (turn * (b[1] - a[1])) / l, nz = (-turn * (b[0] - a[0])) / l;
+      for (let s = 0.05; s < l; s += 0.25) {
+        const at = (off: number): [number, number] => [a[0] + ((b[0] - a[0]) * s) / l + nx * off, a[1] + ((b[1] - a[1]) * s) / l + nz * off];
+        const on = (off: number, list: Polygon[]): boolean => list.some((p) => insidePolygon(...at(off), p));
+        if (!on(0.1, paved)) missing.push(at(0.1).map((v) => v.toFixed(1)).join());
+        if (on(0.5, green)) kerb += 0.25;
+        else if (!on(0.5, paved)) missing.push(`earth at ${at(0.5).map((v) => v.toFixed(1)).join()}`);
+      }
+    });
+    expect(missing).toEqual([]);
+    expect(kerb).toBeGreaterThan(150);
   });
 
   it('have the crossing of the Fórum between the promenade and the stairs', () => {

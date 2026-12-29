@@ -1,5 +1,6 @@
 /** Shared by the places detailed by hand: their types, and helpers to put things in line. */
 import type { BuildingLook, BuildingUse, LandmarkKind, Mosaic, PavingColor } from '../../shared/mapFormat.ts';
+import { cleanRings, roundCorners, toPath, unite } from './geometry.ts';
 import type { PlacedProp } from './props.ts';
 
 export type XZ = readonly [x: number, z: number];
@@ -44,6 +45,8 @@ export interface PlacedPaving {
   color: PavingColor;
   mosaic?: Mosaic;
   onRoad?: true;
+  /** Kerb of a garden, which ends where a sidewalk begins. */
+  garden?: true;
 }
 
 export interface PlacedPoint {
@@ -143,6 +146,33 @@ export function strip(a: XZ, b: XZ, width: number, side = 0): Ring {
   const rz = (b[0] - a[0]) / l;
   const at = (p: XZ, s: number): XZ => [cm(p[0] + rx * s), cm(p[1] + rz * s)];
   return [at(a, side - width / 2), at(b, side - width / 2), at(b, side + width / 2), at(a, side + width / 2)];
+}
+
+/** One ring around pieces that touch each other. Inner corners get a curve of this radius. */
+export function outline(rings: readonly Ring[], radius: number): Ring {
+  const oriented = rings.map((ring) => {
+    const path = toPath(ring.map(([x, z]) => ({ x, z })));
+    return turnOf(ring) < 0 ? path.reverse() : path;
+  });
+  const [whole, ...rest] = cleanRings(roundCorners(unite(oriented), radius), [], 1);
+  if (!whole || rest.length || whole.holes.length) throw new Error('The pieces of an outline must touch each other and leave no holes');
+  return whole.outer.map((p): XZ => [p.x / 100, p.y / 100]);
+}
+const turnOf = (ring: Ring): number => ring.reduce((sum, p, i) => sum + p[0] * ring[(i + 1) % ring.length]![1] - ring[(i + 1) % ring.length]![0] * p[1], 0);
+
+/** Strip around the outside of a ring. Its pieces meet exactly at the corners. */
+export function border(ring: Ring, width: number): Ring[] {
+  const sign = Math.sign(turnOf(ring)), n = ring.length;
+  const normal = (i: number): XZ => {
+    const a = ring[i % n]!, b = ring[(i + 1) % n]!, l = distance(a, b);
+    return [(sign * (b[1] - a[1])) / l, (-sign * (b[0] - a[0])) / l];
+  };
+  const outer = ring.map((p, i): XZ => {
+    const [ax, az] = normal(i + n - 1), [bx, bz] = normal(i);
+    const k = width / Math.max(0.3, 1 + ax * bx + az * bz);
+    return [p[0] + (ax + bx) * k, p[1] + (az + bz) * k];
+  });
+  return ring.map((p, i) => [p, ring[(i + 1) % n]!, outer[(i + 1) % n]!, outer[i]!]);
 }
 
 export const circle = ([x, z]: XZ, radius: number, sides = 20): Ring =>
