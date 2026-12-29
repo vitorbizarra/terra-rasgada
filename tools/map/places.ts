@@ -1,5 +1,6 @@
 import { BAR_BLOCK } from './barBlock.ts';
 import { BARAUNA } from './barauna.ts';
+import { CARLOS } from './carlos.ts';
 import { LARGO } from './largo.ts';
 import { cm, headingTo, landmark, mid, onWall, row, strip } from './placing.ts';
 import type { Places, Ring, XZ } from './placing.ts';
@@ -102,10 +103,11 @@ export const PLACES: Places = {
     w482953885: { look: 'warehouse', height: 7 },
   },
 
-  streets: { ...BARAUNA.streets, ...LARGO.streets },
+  streets: { ...BARAUNA.streets, ...LARGO.streets, ...CARLOS.streets },
 
   extraBuildings: [
     ...LARGO.extraBuildings,
+    ...CARLOS.extraBuildings,
     ...BARAUNA.extraBuildings,
     ...BAR_BLOCK.extraBuildings,
     {
@@ -131,6 +133,7 @@ export const PLACES: Places = {
   plazas: [
     bentoSquare,
     ...LARGO.plazas,
+    ...CARLOS.plazas,
     ...BARAUNA.plazas,
     ...BAR_BLOCK.plazas,
     // In front of the stairs of the Fórum.
@@ -168,6 +171,7 @@ export const PLACES: Places = {
     [lot(GARAGE.from - 1, -0.2), lot(GARAGE.to + 1, -0.2), lot(GARAGE.to + 1, GARAGE.depth + 1), lot(GARAGE.from - 1, GARAGE.depth + 1)],
     bentoSquare,
     ...LARGO.designed,
+    ...CARLOS.designed,
     ...BARAUNA.designed,
     ...BAR_BLOCK.designed,
     strip([-321, 336.7], [-295, 318.6], 8),
@@ -195,6 +199,7 @@ export const PLACES: Places = {
     ...BARAUNA.landmarks,
     ...BAR_BLOCK.landmarks,
     ...LARGO.landmarks,
+    ...CARLOS.landmarks,
     onWall('forumFront', FORUM.west, FORUM.north, FORUM.inside),
 
     onWall('cathedralFront', CATHEDRAL.north, CATHEDRAL.south, CATHEDRAL.inside),
@@ -229,6 +234,7 @@ export const PLACES: Places = {
     ...BARAUNA.props,
     ...BAR_BLOCK.props,
     ...LARGO.props,
+    ...CARLOS.props,
 
     // Praça Coronel Fernando Prestes: palms, benches and lamps in rows.
     ...row('palm', [-38, -14], [-6, 28], 8.8, 0, 1.6),
@@ -245,6 +251,7 @@ export const PLACES: Places = {
   paving: [
     // Square of tiles around the founder, with bands towards the church and the street.
     ...LARGO.paving,
+    ...CARLOS.paving,
     ...[4.2, 6.2].flatMap((r) => {
       const u: XZ = [0.562, 0.827];
       const n: XZ = [0.827, -0.562];

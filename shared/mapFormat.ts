@@ -27,6 +27,7 @@ export type BuildingUse = (typeof BUILDING_USES)[number];
 export const BUILDING_LOOKS = [
   'church', 'monastery', 'oldHouse', 'yellowHouse', 'forum', 'cathedral', 'market', 'library', 'palace', 'station', 'warehouse', 'beigeHouse', 'reading', 'greyBlock', 'registry',
   'depot', 'ivory', 'ochre', 'cream', 'mint', 'lilac', 'slate', 'store', 'rose', 'concrete', 'whiteHouse', 'paleGreen', 'yellowTower', 'steelBlue',
+  'redTile', 'brick', 'whiteTower',
 ] as const;
 export type BuildingLook = (typeof BUILDING_LOOKS)[number];
 
@@ -90,6 +91,7 @@ export const LANDMARK_KINDS = [
   'billboardWall', 'sacristyFront', 'churchyardWall', 'plantedRailing', 'wingWall', 'sunWall', 'hoop',
   'largoTerrace', 'taxiShelter', 'fencedBed', 'marbleShutters', 'marbleGlass', 'ribbonOffices', 'blackFence', 'yellowTower', 'towerSide', 'brickBalcony', 'dishYard', 'blueHouseFront', 'blueHouseSide', 'greenCorner',
   'tanWall', 'tanCornerWall', 'greyWall', 'paintedGreyWall', 'greyWallDoor', 'greenGates', 'rustyFence', 'scrollGate', 'daisyWall', 'rosyWall',
+  'tileKiosk', 'brickFlats', 'balusterHouse', 'balusterSide', 'greenOffices', 'labFront', 'carShop', 'glassShop', 'gateHall', 'blueFrame', 'antennas', 'lotFence', 'railedBed', 'roundGable',
 ] as const;
 export type LandmarkKind = (typeof LANDMARK_KINDS)[number];
 
