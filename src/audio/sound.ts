@@ -1,0 +1,266 @@
+/*
+ * Every sound of the game, made by the browser as it plays. There are no files to
+ * download, and nothing to license.
+ */
+
+/** A car that can be heard. */
+export interface AudibleCar { x: number; z: number; speed: number; throttle: number; horn: boolean; running: boolean }
+
+export interface Scene {
+  /** Where the player is, and where the camera looks. */
+  x: number;
+  z: number;
+  yaw: number;
+  paused: boolean;
+  /** Null inside a car. */
+  walk: { speed: number; grounded: boolean; soft: boolean } | null;
+  /** The car that the player is in. */
+  car: AudibleCar | null;
+  slip: number;
+  impact: number;
+  /** Trees nearby, from 0 to 1. */
+  leaves: number;
+  others: AudibleCar[];
+}
+
+export type Effect = 'door' | 'click' | 'message' | 'arrive' | 'jump' | 'refused';
+
+const HEARD = 70;
+const VOICES = 3;
+/** Speeds at which the gears change, in m/s. */
+const GEARS = [0, 5, 10, 16, 22, 40];
+
+/** Number of the gear and how far the engine is through it, from 0 to 1. */
+export function gearAt(speed: number): { gear: number; turn: number } {
+  const v = Math.abs(speed);
+  let gear = 1;
+  while (gear < GEARS.length - 1 && v >= GEARS[gear]!) gear++;
+  const low = GEARS[gear - 1]!, high = GEARS[gear]!;
+  return { gear, turn: Math.min(1, (v - low) / (high - low)) };
+}
+
+export class Sound {
+  private ctx: AudioContext | null = null;
+  private master!: GainNode;
+  private noise!: AudioBuffer;
+  private volume: number;
+  private own!: Engine;
+  private around: Engine[] = [];
+  private skid!: GainNode;
+  private wind!: GainNode;
+  private street!: GainNode;
+  private rustle!: GainNode;
+  private walked = 0;
+  private wasGrounded = true;
+  private nextBird = 2;
+  private lastImpact = 0;
+
+  constructor(volume: number) {
+    this.volume = volume;
+  }
+
+  /** Browsers only allow sound after a click. */
+  start(): void {
+    if (this.ctx) {
+      void this.ctx.resume();
+      return;
+    }
+    const ctx = (this.ctx = new AudioContext({ latencyHint: 'interactive' }));
+    this.master = ctx.createGain();
+    this.master.gain.value = this.volume ** 2;
+    const limit = ctx.createDynamicsCompressor();
+    this.master.connect(limit).connect(ctx.destination);
+    this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const data = this.noise.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+
+    this.own = new Engine(ctx, this.master, this.noise);
+    this.around = Array.from({ length: VOICES }, () => new Engine(ctx, this.master, this.noise));
+    this.skid = this.loop('bandpass', 1500, 3);
+    this.wind = this.loop('lowpass', 500, 0.4);
+    this.street = this.loop('lowpass', 130, 0.5);
+    this.rustle = this.loop('bandpass', 4200, 0.5);
+  }
+
+  setVolume(volume: number): void {
+    this.volume = volume;
+    // Ears are not linear.
+    if (this.ctx) this.master.gain.setTargetAtTime(volume ** 2, this.ctx.currentTime, 0.03);
+  }
+
+  private loop(type: BiquadFilterType, frequency: number, q: number): GainNode {
+    const ctx = this.ctx!;
+    const source = new AudioBufferSourceNode(ctx, { buffer: this.noise, loop: true });
+    const gain = new GainNode(ctx, { gain: 0 });
+    source.connect(new BiquadFilterNode(ctx, { type, frequency, Q: q })).connect(gain).connect(this.master);
+    source.start(0, Math.random());
+    return gain;
+  }
+
+  /** Short noise through a filter: steps, doors, blows. */
+  private burst(type: BiquadFilterType, frequency: number, q: number, volume: number, length: number, pan = 0): void {
+    const ctx = this.ctx!, t = ctx.currentTime;
+    const source = new AudioBufferSourceNode(ctx, { buffer: this.noise });
+    const gain = new GainNode(ctx, { gain: 0 });
+    gain.gain.setValueAtTime(volume, t);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
+    source.connect(new BiquadFilterNode(ctx, { type, frequency, Q: q })).connect(gain).connect(new StereoPannerNode(ctx, { pan })).connect(this.master);
+    source.start(t, Math.random() * 1.5, length);
+  }
+
+  private tone(type: OscillatorType, from: number, to: number, volume: number, length: number, delay = 0, pan = 0): void {
+    const ctx = this.ctx!, t = ctx.currentTime + delay;
+    const source = new OscillatorNode(ctx, { type, frequency: from });
+    source.frequency.setValueAtTime(from, t);
+    source.frequency.exponentialRampToValueAtTime(to, t + length);
+    const gain = new GainNode(ctx, { gain: 0 });
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(volume, t + Math.min(0.012, length / 3));
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
+    source.connect(gain).connect(new StereoPannerNode(ctx, { pan })).connect(this.master);
+    source.start(t);
+    source.stop(t + length);
+  }
+
+  play(effect: Effect): void {
+    if (!this.ctx) return;
+    if (effect === 'door') {
+      this.burst('lowpass', 420, 1, 0.9, 0.16);
+      this.burst('bandpass', 2300, 2, 0.25, 0.05);
+      this.tone('sine', 95, 48, 0.5, 0.14);
+    } else if (effect === 'click') this.tone('triangle', 660, 520, 0.12, 0.06);
+    else if (effect === 'message') {
+      this.tone('sine', 740, 740, 0.1, 0.09);
+      this.tone('sine', 988, 988, 0.1, 0.14, 0.07);
+    } else if (effect === 'arrive') {
+      this.tone('sine', 523, 523, 0.09, 0.14);
+      this.tone('sine', 784, 784, 0.09, 0.22, 0.11);
+    } else if (effect === 'jump') this.burst('bandpass', 700, 0.8, 0.16, 0.12);
+    else this.tone('square', 170, 140, 0.07, 0.16);
+  }
+
+  update(dt: number, scene: Scene): void {
+    const { ctx } = this;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const level = (gain: GainNode, value: number, ease = 0.12): void => {
+      gain.gain.setTargetAtTime(scene.paused ? 0 : value, t, ease);
+    };
+    const { car, walk } = scene;
+    level(this.street, 0.5 - 0.25 * scene.leaves, 0.8);
+    level(this.rustle, 0.018 * scene.leaves * (1 + 0.5 * Math.sin(t * 0.37)), 0.8);
+    level(this.wind, car ? Math.min(0.3, (Math.abs(car.speed) / 25) ** 2 * 0.35) : 0.012);
+    level(this.skid, car && scene.slip > 2.2 ? Math.min(0.3, (scene.slip - 2.2) * 0.07) : 0, 0.05);
+    this.own.set(car?.running && !scene.paused ? car : null, 0.8, 0, t);
+
+    const near = scene.others
+      .map((other) => ({ other, d: Math.hypot(other.x - scene.x, other.z - scene.z) }))
+      .filter(({ other, d }) => d < HEARD && (other.running || other.horn)).sort((a, b) => a.d - b.d);
+    this.around.forEach((voice, i) => {
+      const n = near[i];
+      if (!n || scene.paused) voice.set(null, 0, 0, t);
+      else voice.set(n.other, 0.75 / (1 + (n.d / 7) ** 1.6), this.panTo(n.other, n.d, scene), t);
+    });
+    if (scene.paused) return;
+
+    this.lastImpact -= dt;
+    if (car && scene.impact > 2.2 && this.lastImpact <= 0) {
+      const force = Math.min(1, scene.impact / 12);
+      this.burst('lowpass', 260 + 500 * force, 0.8, 0.5 + 0.9 * force, 0.22 + 0.25 * force);
+      if (force > 0.35) this.burst('highpass', 3200, 0.7, 0.3 * force, 0.5);
+      this.lastImpact = 0.35;
+    }
+    if (walk) this.steps(dt, walk);
+    else this.wasGrounded = true;
+
+    this.nextBird -= dt;
+    if (this.nextBird < 0) {
+      this.nextBird = 1.5 + Math.random() * 7 * (1.4 - scene.leaves);
+      if (Math.random() < scene.leaves) this.bird();
+    }
+  }
+
+  private panTo(p: { x: number; z: number }, distance: number, { x, z, yaw }: Scene): number {
+    if (distance < 1) return 0;
+    return Math.max(-0.85, Math.min(0.85, ((p.x - x) * Math.cos(yaw) - (p.z - z) * Math.sin(yaw)) / distance));
+  }
+
+  private steps(dt: number, { speed, grounded, soft }: NonNullable<Scene['walk']>): void {
+    const landed = grounded && !this.wasGrounded;
+    this.wasGrounded = grounded;
+    this.walked = grounded && speed > 0.4 ? this.walked + speed * dt : landed ? this.walked : Math.min(this.walked, 0.5);
+    const stride = speed > 4.5 ? 1.45 : 0.95;
+    if (!landed && this.walked < stride) return;
+    this.walked = 0;
+    const loud = (landed ? 1.6 : speed > 4.5 ? 1.1 : 0.7) * (0.85 + Math.random() * 0.3);
+    if (soft) this.burst('bandpass', 900 + Math.random() * 300, 0.6, 0.13 * loud, 0.13);
+    else {
+      this.burst('bandpass', 1700 + Math.random() * 500, 1.2, 0.12 * loud, 0.055);
+      this.burst('lowpass', 210, 1, 0.32 * loud, 0.08);
+    }
+  }
+
+  private bird(): void {
+    const pan = Math.random() * 1.6 - 0.8, base = 2300 + Math.random() * 1900, volume = 0.018 + Math.random() * 0.025;
+    // The two notes of the bem-te-vi end in a long third one. The others only chirp.
+    if (Math.random() < 0.3) {
+      this.tone('sine', 2500, 3100, 0.04, 0.12, 0, pan);
+      this.tone('sine', 2900, 2700, 0.035, 0.1, 0.19, pan);
+      this.tone('sine', 3400, 2400, 0.045, 0.32, 0.36, pan);
+      return;
+    }
+    const notes = 2 + Math.floor(Math.random() * 5);
+    for (let i = 0; i < notes; i++) this.tone('sine', base * (1 + Math.random() * 0.25), base * (0.8 + Math.random() * 0.4), volume, 0.07 + Math.random() * 0.05, i * 0.11, pan);
+  }
+}
+
+/** Engine and horn of one car. */
+class Engine {
+  private readonly low: OscillatorNode;
+  private readonly high: OscillatorNode;
+  private readonly filter: BiquadFilterNode;
+  private readonly body: GainNode;
+  private readonly horn: GainNode;
+  private readonly out: GainNode;
+  private readonly pan: StereoPannerNode;
+
+  constructor(ctx: AudioContext, to: AudioNode, noise: AudioBuffer) {
+    this.out = new GainNode(ctx, { gain: 0 });
+    this.pan = new StereoPannerNode(ctx);
+    this.out.connect(this.pan).connect(to);
+    this.filter = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 300, Q: 1.5 });
+    this.body = new GainNode(ctx, { gain: 0 });
+    this.filter.connect(this.body).connect(this.out);
+    this.low = new OscillatorNode(ctx, { type: 'sawtooth', frequency: 30 });
+    this.high = new OscillatorNode(ctx, { type: 'square', frequency: 60 });
+    const air = new AudioBufferSourceNode(ctx, { buffer: noise, loop: true });
+    this.low.connect(this.filter);
+    this.high.connect(new GainNode(ctx, { gain: 0.3 })).connect(this.filter);
+    air.connect(new GainNode(ctx, { gain: 0.22 })).connect(this.filter);
+    this.horn = new GainNode(ctx, { gain: 0 });
+    for (const frequency of [415, 523]) {
+      const note = new OscillatorNode(ctx, { type: 'sawtooth', frequency });
+      note.connect(this.horn);
+      note.start();
+    }
+    this.horn.connect(new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 2200 })).connect(this.out);
+    for (const source of [this.low, this.high, air]) source.start();
+  }
+
+  set(car: AudibleCar | null, volume: number, pan: number, t: number): void {
+    this.out.gain.setTargetAtTime(car ? volume : 0, t, 0.08);
+    if (!car) {
+      this.horn.gain.setTargetAtTime(0, t, 0.02);
+      return;
+    }
+    const { gear, turn } = gearAt(car.speed);
+    const load = Math.min(1, Math.abs(car.throttle));
+    const pitch = 27 + (gear === 1 ? 46 : 34) * turn + (gear > 1 ? 17 : 0) + gear * 1.5 + load * 5;
+    this.low.frequency.setTargetAtTime(pitch, t, 0.07);
+    this.high.frequency.setTargetAtTime(pitch * 2.01, t, 0.07);
+    this.filter.frequency.setTargetAtTime(190 + 420 * turn + 480 * load, t, 0.08);
+    this.body.gain.setTargetAtTime(car.running ? 0.2 + 0.1 * turn + 0.14 * load : 0, t, 0.1);
+    this.horn.gain.setTargetAtTime(car.horn ? 0.16 : 0, t, 0.012);
+    this.pan.pan.setTargetAtTime(pan, t, 0.06);
+  }
+}

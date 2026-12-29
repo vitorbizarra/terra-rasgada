@@ -33,6 +33,10 @@ export class Car {
   /** Forward speed in m/s. Negative in reverse. */
   speed = 0;
   steer = 0;
+  /** Sideways speed in m/s, when the tyres lose their grip. */
+  slip = 0;
+  /** Sudden change of speed in the last step, in m/s. */
+  impact = 0;
   /** The driver is stopping the car. */
   braking = false;
   readonly body: RAPIER.RigidBody;
@@ -40,6 +44,7 @@ export class Car {
   private readonly vehicle: RAPIER.DynamicRayCastVehicleController;
   private readonly forward = new Vector3();
   private readonly velocity = new Vector3();
+  private readonly before = new Vector3();
   private readonly up = new Vector3();
   private readonly rotation = new Quaternion();
   private readonly euler = new Euler();
@@ -104,6 +109,8 @@ export class Car {
     this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     this.speed = 0;
     this.steer = 0;
+    this.slip = 0;
+    this.before.set(0, 0, 0);
     this.pose.reset(this.body);
   }
 
@@ -112,6 +119,10 @@ export class Car {
     this.body.rotation(this.rotation);
     this.forward.set(0, 0, -1).applyQuaternion(this.rotation);
     this.speed = this.forward.dot(this.body.linvel(this.velocity) as Vector3);
+    this.impact = Math.hypot(this.velocity.x - this.before.x, this.velocity.z - this.before.z);
+    this.before.copy(this.velocity);
+    this.up.set(1, 0, 0).applyQuaternion(this.rotation);
+    this.slip = Math.abs(this.up.dot(this.velocity));
     this.up.set(0, 1, 0).applyQuaternion(this.rotation);
     if (this.up.y < T.righting.uprightness) {
       const push = T.righting.torque * dt;
