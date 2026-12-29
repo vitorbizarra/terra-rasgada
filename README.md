@@ -66,8 +66,9 @@ O relatório conta o que foi descartado e mostra a área construída de cada blo
 - **Do OpenStreetMap:** traçado, nome e sentido das ruas, contorno de 619 prédios, tipo de parte do comércio, semáforos, praças, áreas verdes e água.
 - **Relevo:** vem do SRTM, com um ponto a cada 25 m, suavizado para apagar o efeito dos prédios sobre a medição do satélite. A diferença entre o ponto mais baixo e o mais alto é de 54 m.
 - **Lugares feitos à mão:** Largo de São Bento, Praça Frei Baraúna com o obelisco, Fórum Velho, Catedral, Praça Cel. Fernando Prestes, Mercado Municipal, relógio da Praça Nicolau Scarpa, Biblioteca Infantil, Palacete Scarpa, Estação Ferroviária e o bar da esquina da Praça Frei Baraúna, com a floricultura e a garagem de sinuca. As formas e cores seguem fotos, mas as medidas são aproximadas. A posição de jardins, caminhos, palmeiras, bancos, bustos e pergolado também é aproximada. O interior da garagem de sinuca segue fotos de quem frequenta o lugar, com o número e a posição das mesas aproximados; o do bar segue só o que se vê da rua. Os letreiros não usam o nome real dos comércios. Nenhuma foto é usada no jogo.
-- **Prédios gerados:** o OSM tem poucos prédios em 9 dos 16 blocos. Para a cidade não ficar vazia, o pipeline preenche os lotes livres com 1.853 casas, lojas, muros e edifícios plausíveis, mas inventados. Eles têm `generated: true` nos blocos.
-- **Altura dos prédios:** 162 dos 619 têm altura ou número de andares no OSM. Os outros usam um valor estimado, sempre o mesmo para cada prédio.
+- **Praça Frei Baraúna:** é onde o jogo começa e o lugar mais detalhado. O eixo da Rua Cesário Mota ao Fórum, a entrada pela Rua Frei Baraúna, a banca, o ponto de ônibus, o ponto de táxi e as fachadas em volta seguem imagens aéreas e de rua de outubro de 2025. O desenho do mosaico, a entrada do lado do bar, os caminhos para os cantos e a posição de cada árvore, canteiro e banco são aproximados.
+- **Prédios gerados:** o OSM tem poucos prédios em 9 dos 16 blocos. Para a cidade não ficar vazia, o pipeline preenche os lotes livres com 1.857 casas, lojas, muros e edifícios plausíveis, mas inventados. Eles têm `generated: true` nos blocos.
+- **Altura dos prédios:** 161 dos 621 têm altura ou número de andares no OSM. Os outros usam um valor estimado, sempre o mesmo para cada prédio.
 - **Largura das ruas:** vem do número de faixas ou de um padrão por tipo de rua. Por isso, alguns prédios avançam um pouco sobre a pista.
 - **Aparência:** fachadas, telhados, letreiros, postes, árvores, bancos, faixas de pedestre e carros estacionados são criados pelo jogo. Os letreiros mostram só o ramo da loja, sem marcas nem nomes reais.
 - **Horizonte:** o relevo além do 1 km² é real, mas os prédios ali são blocos decorativos.
@@ -87,6 +88,7 @@ Medido em 29/12/2026 no build de produção, em 1920 × 1080, com a câmera para
 - **Com a memória do computador esgotada por outros programas**, o jogo caiu para 12 a 30 FPS. Se estiver lento, feche outros programas e abas.
 - **Resolução automática:** quando o FPS cai, o jogo reduz a resolução até 70% e volta a subir quando há folga.
 - **Depois dos lugares feitos à mão**, a versão nova e a anterior foram comparadas em cinco pontos, em 1920 × 1080: as duas ficaram entre 10 e 13 ms por quadro (valor mediano), sem diferença além da variação da medição.
+- **Praça Frei Baraúna**, depois de detalhada: de 10 a 12,5 ms por quadro (valor mediano) em seis pontos, em 1920 × 1080, com pouca memória livre no computador. Um em cada dez quadros passou de 18 a 33 ms, conforme o ponto. Medido no servidor de desenvolvimento.
 - **Carregamento inicial:** 6,2 MB, ou 2,1 MB com compressão gzip. Quase tudo é o motor de física.
 
 ## Organização
@@ -106,7 +108,7 @@ src/
 tests/       testes, incluindo simulações no mapa real
 ```
 
-Para detalhar mais um lugar real, edite `tools/map/places.ts` (posição, piso e jardins) e `src/landmarks/models.ts` (forma), e rode `npm run map:build`.
+Para detalhar mais um lugar real, edite `tools/map/places.ts` (posição, piso e jardins) e os modelos em `src/landmarks/` (forma), e rode `npm run map:build`. A Praça Frei Baraúna e o ponto inicial do jogo ficam em `tools/map/barauna.ts`.
 
 Para mudar a sensação de dirigir ou andar, edite `src/config/tuning.ts`.
 
