@@ -1,3 +1,5 @@
+import type { Instrument } from '../../shared/samba.ts';
+import { Percussion } from './percussion.ts';
 import { Strings } from './strings.ts';
 
 /*
@@ -42,7 +44,7 @@ export interface Scene {
 export type Effect = 'door' | 'click' | 'message' | 'arrive' | 'jump' | 'refused' | 'sip' | 'bite' | 'sniff' | 'coin' | 'shutter' | 'drop';
 
 const HEARD = 70;
-const GUITAR_HEARD = 45;
+export const MUSIC_HEARD = 45;
 const VOICES = 3;
 /** Speeds at which the gears change, in m/s. */
 const GEARS = [0, 5, 10, 16, 22, 40];
@@ -62,6 +64,7 @@ export class Sound {
   private noise!: AudioBuffer;
   private volume: number;
   private strings!: Strings;
+  private percussion!: Percussion;
   private own!: Engine;
   private around: Engine[] = [];
   private skid!: GainNode;
@@ -93,6 +96,7 @@ export class Sound {
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
 
     this.strings = new Strings(ctx, this.master);
+    this.percussion = new Percussion(ctx, this.master);
     this.own = new Engine(ctx, this.master, this.noise);
     this.around = Array.from({ length: VOICES }, () => new Engine(ctx, this.master, this.noise));
     this.skid = this.loop('bandpass', 1500, 3);
@@ -172,11 +176,19 @@ export class Sound {
     else this.tone('square', 170, 140, 0.07, 0.16);
   }
 
-  /** A chord of somebody, `at` some place, or of the player when there is none. */
-  strum(code: number, at: { x: number; z: number } | null, scene: { x: number; z: number; yaw: number }): void {
+  /** A chord or a beat of somebody, `at` some place, or of the player when there is none. `when` is in the clock of `time`. */
+  music(kind: Instrument, code: number, at: { x: number; z: number } | null, scene: { x: number; z: number; yaw: number }, when = 0): void {
     if (!this.ctx) return;
     const d = at ? Math.hypot(at.x - scene.x, at.z - scene.z) : 0;
-    if (d < GUITAR_HEARD) this.strings.play(code, 0.34 / (1 + (d / 8) ** 1.7), at ? this.panTo(at, d, scene) : 0);
+    if (d >= MUSIC_HEARD) return;
+    const volume = 0.34 / (1 + (d / 8) ** 1.7), pan = at ? this.panTo(at, d, scene) : 0, start = Math.max(when, this.ctx.currentTime);
+    if (kind === 'guitar' || kind === 'cavaco') this.strings.play(code, kind === 'cavaco' ? volume * 0.8 : volume, pan, start, kind === 'cavaco');
+    else this.percussion.play(kind, code, volume * 1.5, pan, start);
+  }
+
+  /** Seconds in the clock of the sounds. 0 before the first click. */
+  get time(): number {
+    return this.ctx?.currentTime ?? 0;
   }
 
   /** Shows how a horn sounds, out of the car. */

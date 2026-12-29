@@ -5,10 +5,10 @@
 export const POSTURES = ['stand', 'sit', 'floor'] as const;
 export type Posture = (typeof POSTURES)[number];
 
-export const ACTS = ['none', 'wave', 'clap', 'dance', 'phone', 'selfie', 'guitar', 'use'] as const;
+export const ACTS = ['none', 'wave', 'clap', 'dance', 'phone', 'selfie', 'play', 'use'] as const;
 export type Act = (typeof ACTS)[number];
 
-export const ITEMS = ['none', 'coffee', 'soda', 'water', 'cane', 'snack', 'icecream', 'flower', 'empty', 'parcel'] as const;
+export const ITEMS = ['none', 'coffee', 'soda', 'water', 'cane', 'snack', 'icecream', 'flower', 'empty', 'parcel', 'guitar', 'cavaco', 'pandeiro', 'surdo', 'tamborim', 'cuica', 'agogo'] as const;
 export type Item = (typeof ITEMS)[number];
 
 /** What somebody is doing, as the others see it. */
@@ -32,7 +32,7 @@ export const CHORDS = [
 ] as const;
 /** All the strings at once, or one after the other. */
 export type Touch = 'strum' | 'pick';
-/** One number for a chord and how it is played. */
+/** One number for a chord and how it is played. The drums use the first ones for their beats. */
 export const strumCode = (chord: number, touch: Touch): number => chord + (touch === 'pick' ? CHORDS.length : 0);
 export const isStrum = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0 && (value as number) < CHORDS.length * 2;
 export const readStrum = (code: number): { chord: number; touch: Touch } => ({ chord: code % CHORDS.length, touch: code >= CHORDS.length ? 'pick' : 'strum' });

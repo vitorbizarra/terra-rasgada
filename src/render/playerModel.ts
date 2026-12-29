@@ -3,11 +3,13 @@ import type { BufferGeometry } from 'three';
 import { choiceOf } from '../../shared/look.ts';
 import type { Look } from '../../shared/look.ts';
 import type { Seat } from '../../shared/seats.ts';
+import { hasChords, isInstrument } from '../../shared/samba.ts';
+import type { Instrument } from '../../shared/samba.ts';
 import { STILL } from '../../shared/things.ts';
 import type { Gesture } from '../../shared/things.ts';
 import { HEIGHT, JOINTS, buildCharacter } from './characterGeometry.ts';
 import type { Joint } from './characterGeometry.ts';
-import { GUITAR, heldGeometry } from './heldItems.ts';
+import { PLACED, heldGeometry } from './heldItems.ts';
 import type { Held } from './heldItems.ts';
 import { litAtNight } from './nightLight.ts';
 
@@ -56,7 +58,8 @@ export class PlayerModel {
   private worn: BufferGeometry;
   private readonly held = new Mesh(undefined, material);
   private holding: Held | null = null;
-  private readonly guitar: Mesh;
+  private readonly instrument = new Mesh(undefined, material);
+  private playing: Instrument | null = null;
   /** From 0 to 1, how much the arms follow the gesture instead of the walk. */
   private left = 0;
   private right = 0;
@@ -91,12 +94,10 @@ export class PlayerModel {
     this.held.visible = false;
     this.held.castShadow = true;
     this.bones.forearmR.add(this.held);
-    this.guitar = new Mesh(heldGeometry('guitar'), material);
-    this.guitar.position.set(GUITAR.x, GUITAR.y, GUITAR.z);
-    this.guitar.rotation.set(-0.12, 0, GUITAR.tilt, 'ZXY');
-    this.guitar.visible = false;
-    this.guitar.castShadow = true;
-    this.bones.spine.add(this.guitar);
+    this.instrument.rotation.order = 'ZXY';
+    this.instrument.visible = false;
+    this.instrument.castShadow = true;
+    this.bones.spine.add(this.instrument);
   }
 
   setLook(look: Look): void {
@@ -114,15 +115,24 @@ export class PlayerModel {
     this.mesh.skeleton.dispose();
   }
 
-  /** Moves the hand over the strings. */
+  /** Moves the hand over the strings, or beats the drum. */
   strum(): void {
     this.strummed = 0;
   }
 
   /** What is in the hands. */
-  private hold(item: Held | null, guitar: boolean): void {
-    if (this.guitar.visible !== guitar) {
-      this.guitar.visible = guitar;
+  private hold(item: Held | null, playing: Instrument | null): void {
+    if (this.playing !== playing) {
+      this.playing = playing;
+      this.instrument.visible = playing !== null;
+      if (playing) {
+        const { at, turn, scale } = PLACED[playing];
+        this.instrument.geometry = heldGeometry(playing);
+        this.instrument.position.set(...at);
+        this.instrument.rotation.set(...turn);
+        this.instrument.scale.setScalar(scale);
+      }
+      const guitar = playing === 'guitar';
       if (guitar && choiceOf(this.look, 'backpack') === 'guitar') this.bare ??= buildCharacter({ ...this.look, backpack: 0 });
       this.mesh.geometry = guitar && this.bare ? this.bare : this.worn;
     }
@@ -165,7 +175,9 @@ export class PlayerModel {
     this.strummed += dt;
     const phone = act === 'phone' || act === 'selfie';
     const parcel = item === 'parcel' && act === 'none';
-    this.hold(act === 'guitar' || act === 'clap' ? null : phone ? 'phone' : item === 'none' ? null : item === 'parcel' && !parcel ? null : item, act === 'guitar');
+    const playing = act === 'play' && isInstrument(item) ? item : null;
+    const tool = playing === 'surdo' ? 'mallet' : playing === 'tamborim' || playing === 'agogo' ? 'stick' : null;
+    this.hold(act === 'play' ? tool : act === 'clap' || isInstrument(item) ? null : phone ? 'phone' : item === 'none' ? null : item === 'parcel' && !parcel ? null : item, playing);
 
     const sitting = posture !== 'stand';
     // A chair is far enough for the change to be seen as a jump, so the body does not take long.
@@ -175,28 +187,56 @@ export class PlayerModel {
       b.hips.position.y = mix(b.hips.position.y, floor ? 0.13 : 0.56, k);
       b.spine.rotation.x = mix(b.spine.rotation.x, floor ? -0.12 : 0.04, k);
       for (const [side, leg, shin] of [[-1, b.legL, b.shinL], [1, b.legR, b.shinR]] as const) {
-        leg.rotation.set(mix(leg.rotation.x, floor ? 1.78 : 1.52, k), 0, side * (floor ? 0.14 : 0.06) * k);
+        // The surdo goes between the knees.
+        leg.rotation.set(mix(leg.rotation.x, floor ? 1.78 : 1.52, k), 0, side * (playing === 'surdo' ? 0.5 : floor ? 0.14 : 0.06) * k);
         shin.rotation.set(mix(shin.rotation.x, floor ? -0.62 : -1.5, k), 0, 0);
       }
     }
 
-    const both = act === 'guitar' || act === 'clap' || act === 'dance' || parcel;
+    const both = playing !== null || act === 'clap' || act === 'dance' || parcel;
     const rests = sitting && !both;
     this.left = MathUtils.damp(this.left, both || rests ? 1 : 0, 12, dt);
     this.right = MathUtils.damp(this.right, both || rests || act !== 'none' || this.holding !== null ? 1 : 0, 12, dt);
     let l: Hand = posture === 'floor' ? [-0.26, 0.1, -0.24] : [-0.13, 0.14, -0.33];
     let r: Hand = posture === 'floor' ? [0.26, 0.1, -0.24] : [0.13, 0.14, -0.33];
     let tilt = 0, turn = 0, out = 0.5;
-    if (act === 'guitar') {
+    const { at } = PLACED[playing ?? 'guitar'];
+    const s = Math.min(1, this.strummed / 0.22), stroke = Math.sin(s * Math.PI);
+    if (playing && hasChords(playing)) {
       // The left hand goes along the neck, and the right one across the strings.
-      const along = 0.36 + 0.03 * Math.sin(t * 0.9);
-      const s = Math.min(1, this.strummed / 0.22), stroke = Math.sin(s * Math.PI) * 0.075;
-      l = [GUITAR.x - Math.sin(GUITAR.tilt) * along, GUITAR.y + Math.cos(GUITAR.tilt) * along - 0.02, GUITAR.z - 0.015];
-      r = [GUITAR.x + 0.02, GUITAR.y + 0.055 - stroke * 1.5, GUITAR.z - 0.075];
+      const { turn: [, , lean], scale } = PLACED[playing];
+      const along = (0.36 + 0.03 * Math.sin(t * 0.9)) * scale;
+      l = [at[0] - Math.sin(lean) * along, at[1] + Math.cos(lean) * along - 0.02, at[2] - 0.015];
+      r = [at[0] + 0.02, at[1] + 0.055 - stroke * 0.11 * scale, at[2] - 0.075];
       out = 0.9;
       b.head.rotation.x = -0.22;
       b.head.rotation.y = 0.18 + 0.08 * Math.sin(t * 0.8);
       b.spine.rotation.z = 0.02 * Math.sin(t * 1.7);
+    } else if (playing) {
+      const sway = Math.sin(t * 3.3);
+      // Sitting, the surdo stands on the ground.
+      if (playing === 'surdo') this.instrument.position.y = posture === 'floor' ? 0.1 : sitting ? -0.24 : at[1];
+      const y = this.instrument.position.y;
+      out = 0.8;
+      if (playing === 'pandeiro') {
+        l = [at[0] - 0.1, y - 0.04, at[2] + 0.03];
+        r = [at[0] + 0.07, y + 0.11 - stroke * 0.07, at[2] + 0.04];
+        this.instrument.rotation.z = PLACED.pandeiro.turn[2] + stroke * 0.12;
+      } else if (playing === 'surdo') {
+        l = [-0.1, y + 0.24, at[2] + 0.06];
+        r = [0.17, y + 0.38 - stroke * 0.12, at[2] + 0.14];
+        [tilt, turn] = [-1.15 - stroke * 0.45, 0.45];
+      } else if (playing === 'cuica') {
+        l = [at[0] - 0.13, y + 0.02, at[2] - 0.05];
+        r = [at[0] + 0.17 - stroke * 0.07, y - 0.01, at[2] + 0.02];
+      } else {
+        l = [at[0] - 0.03, y - 0.06, at[2] + 0.02];
+        r = [0.12, y + 0.06 - stroke * 0.03, at[2] + 0.06];
+        [tilt, turn] = [-1 - stroke * 0.5, 1.15];
+      }
+      b.head.rotation.x = -0.14 - 0.05 * stroke;
+      b.head.rotation.y = 0.14 * sway;
+      b.spine.rotation.z = 0.035 * sway;
     } else if (act === 'clap') {
       const open = 0.03 + 0.13 * Math.abs(Math.sin(t * 9));
       l = [-open, 0.36, -0.33];
@@ -290,7 +330,7 @@ export class PlayerModel {
   /** At the wheel. `root` has to be inside the group of the car. */
   sit(steer: number): void {
     const b = this.bones;
-    this.hold(null, false);
+    this.hold(null, null);
     this.root.position.set(SEAT.x, SEAT.y - HIPS[1], SEAT.z);
     this.root.rotation.set(0, 0, 0);
     // Every seat fits the same size.
@@ -314,7 +354,7 @@ export class PlayerModel {
   /** In one of the other seats. `root` has to be inside the group of the car. */
   ride(seat: Seat, dt: number): void {
     const b = this.bones;
-    this.hold(null, false);
+    this.hold(null, null);
     this.time += dt;
     this.root.position.set(seat.x, seat.y - HIPS[1], seat.z);
     this.root.rotation.set(0, seat.heading, 0);

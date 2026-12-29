@@ -10,6 +10,8 @@ import { STATE_LENGTH } from '../../shared/protocol.ts';
 import type { NetState, Ride } from '../../shared/protocol.ts';
 import { passengerSeats } from '../../shared/seats.ts';
 import { STILL, writeGesture } from '../../shared/things.ts';
+import { Band } from '../audio/band.ts';
+import { MUSIC_HEARD } from '../audio/sound.ts';
 import type { Scene as SoundScene, Sound } from '../audio/sound.ts';
 import type { RemotePlayers } from '../net/remotePlayers.ts';
 import { Speech } from '../render/speech.ts';
@@ -51,6 +53,8 @@ export interface GameParts {
   physics: PhysicsWorld;
   others: RemotePlayers;
   sound: Sound;
+  /** Time of the server in milliseconds, for what everybody does together. */
+  clock(): number;
   surroundings: SurroundingsIndex;
   spots: Spots;
   /** Tells the others about a chord. */
@@ -61,6 +65,11 @@ export interface GameParts {
 
 const isNamed = (r: Road): boolean => r.name !== null;
 const isVehicleRoad = (r: Road): boolean => r.use === 'vehicle';
+
+/** How far somebody can be to join a song. */
+const RODA_RANGE = 14;
+/** Nobody else has this number. */
+const OWN = -1;
 
 /** Connects input, simulation, models, camera and interface. */
 export class Game {
@@ -82,6 +91,9 @@ export class Game {
   private ride: Ride | null = null;
   private asking = 0;
   private horn = false;
+  private readonly band = new Band();
+  /** The clock of the sounds minus that of the server, in seconds. */
+  private beatOffset = 0;
   private impact = 0;
   private soft = false;
   private leaves = 0;
@@ -112,14 +124,14 @@ export class Game {
     stage.scene.add(this.playerModel.root, this.carModel.root);
     this.activities = new Activities({
       sim: this.sim, spots: parts.spots, pocket: loadPocket(), places: PLACE_NAMES,
-      hasGuitar: () => choiceOf(this.look, 'backpack') === 'guitar',
+      songNear: () => parts.others.musicians().find((m) => m.distance < RODA_RANGE)?.song ?? 0,
       isTaken: ({ x, z }) => parts.others.isSeated(x, z),
       isCarBusy: () => parts.others.passengers(parts.others.self) > 0,
       notify: (text) => this.notify(text),
       play: (effect) => parts.sound.play(effect),
-      strum: (code) => {
+      strum: (kind, code) => {
         this.playerModel.strum();
-        parts.sound.strum(code, null, this.ears);
+        parts.sound.music(kind, code, null, this.ears);
         parts.sendStrum(code);
       },
     });
@@ -278,7 +290,7 @@ export class Game {
   /** What the others need to know, as it is drawn. Reused. */
   readState(): NetState {
     const { sim, walker: w, vehicle: { position: p, rotation: r, steer, braking }, state } = this;
-    [sim.mode === 'drive' ? 1 : 0, w.x, w.y, w.z, w.heading, w.grounded ? 0 : 1, p.x, p.y, p.z, r.x, r.y, r.z, r.w, steer, braking ? 1 : 0, this.horn ? 1 : 0, ...writeGesture(sim.mode === 'walk' ? this.activities.gesture : STILL)].forEach((v, i) => (state[i] = v));
+    [sim.mode === 'drive' ? 1 : 0, w.x, w.y, w.z, w.heading, w.grounded ? 0 : 1, p.x, p.y, p.z, r.x, r.y, r.z, r.w, steer, braking ? 1 : 0, this.horn ? 1 : 0, ...writeGesture(sim.mode === 'walk' ? this.activities.gesture : STILL), sim.mode === 'walk' ? this.activities.song : 0].forEach((v, i) => (state[i] = v));
     return state;
   }
 
@@ -307,7 +319,30 @@ export class Game {
     this.stage.setFocus(p.x - Math.sin(this.camera.yaw) * 70, p.y, p.z - Math.cos(this.camera.yaw) * 70);
     if (!paused) this.updateHud(p.x, p.z, time);
     parts.sound.update(dt, this.listen(p.x, p.z, dt, paused));
+    if (!paused) this.playSongs();
     this.impact = 0;
+  }
+
+  /** The songs of everybody around, by the same clock. */
+  private playSongs(): void {
+    const { parts: { others, sound, clock }, activities: { instrument, song } } = this;
+    const now = clock() / 1000, offset = sound.time - now;
+    // The clock of the sounds advances in small jumps, which would be heard in the rhythm.
+    this.beatOffset = Math.abs(offset - this.beatOffset) > 0.08 ? offset : this.beatOffset + (offset - this.beatOffset) * 0.03;
+    const all = others.musicians().filter((m) => m.distance < MUSIC_HEARD);
+    for (const { id, instrument: kind, code, delay } of this.band.play(now, instrument && song ? [{ id: OWN, song, instrument }, ...all] : all)) {
+      sound.music(kind, code, id === OWN ? null : others.whereIs(id), this.ears, now + delay + this.beatOffset);
+      if (id === OWN) this.playerModel.strum();
+      else others.strum(id);
+    }
+  }
+
+  /** What somebody else played with the hands. */
+  hearStrum(id: number, code: number): void {
+    const { others, sound } = this.parts, at = others.whereIs(id), kind = others.instrumentOf(id);
+    if (!at || !kind) return;
+    others.strum(id);
+    sound.music(kind, code, at, this.ears);
   }
 
   /** The picture of the phone: what the player sees, or the player. */

@@ -1,5 +1,15 @@
 import { CHORDS, readStrum } from '../../shared/things.ts';
 
+/** Open strings of the cavaquinho. */
+const CAVACO = [62, 67, 71, 74];
+/** On each string, the first note from the open one that belongs to the chord. */
+export const cavacoNotes = (chord: number): number[] =>
+  CAVACO.map((open) => {
+    let note = open;
+    while (!CHORDS[chord]!.notes.some((n) => (n - note) % 12 === 0)) note++;
+    return note;
+  });
+
 const RATE = 22_050;
 const LENGTH = 2.4;
 /** Seconds between the strings. */
@@ -30,7 +40,7 @@ export function pluck(note: number): Float32Array<ArrayBuffer> {
   return out;
 }
 
-/** An acoustic guitar. Its strings are made the first time that each note sounds. */
+/** The guitar and the cavaquinho. Their strings are made the first time that each note sounds. */
 export class Strings {
   private readonly notes = new Map<number, AudioBuffer>();
   private readonly body: BiquadFilterNode;
@@ -42,12 +52,12 @@ export class Strings {
     this.body.connect(new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 4600 })).connect(to);
   }
 
-  play(code: number, volume: number, pan: number): void {
+  play(code: number, volume: number, pan: number, when: number, small: boolean): void {
     const { ctx } = this;
     const { chord, touch } = readStrum(code);
     const out = new StereoPannerNode(ctx, { pan });
     out.connect(this.body);
-    CHORDS[chord]!.notes.forEach((note, i) => {
+    (small ? cavacoNotes(chord) : CHORDS[chord]!.notes).forEach((note, i) => {
       let buffer = this.notes.get(note);
       if (!buffer) {
         buffer = ctx.createBuffer(1, RATE * LENGTH, RATE);
@@ -56,7 +66,7 @@ export class Strings {
       }
       const source = new AudioBufferSourceNode(ctx, { buffer });
       source.connect(new GainNode(ctx, { gain: volume * (0.85 + Math.random() * 0.3) })).connect(out);
-      source.start(ctx.currentTime + i * GAP[touch]);
+      source.start(when + i * GAP[touch] * (small ? 0.6 : 1));
     });
   }
 }

@@ -31,15 +31,15 @@ const CONTROLS: ControlList = [
     ['Espaço', 'Pular'],
     ['E', 'Entrar no carro, pegar carona, sentar, comprar'],
     ['T', 'Celular: câmera, entregas, chamar o carro'],
-    ['G', 'Tocar violão, se ele estiver nas costas'],
+    ['G', 'Pegar um instrumento e tocar'],
     ['B', 'Gestos: acenar, dançar, sentar no chão'],
     ['Q', 'Beber ou comer'],
     ['X', 'Largar o que está na mão'],
   ]],
-  ['No violão', [
-    ['1 a 7', 'Tocar um acorde'],
-    ['Shift 1 a 7', 'Dedilhar o acorde'],
-    ['Q', 'Tocar sozinho e trocar de música'],
+  ['Na roda de samba', [
+    ['1 a 7', 'Tocar um acorde ou uma batida'],
+    ['Shift 1 a 7', 'Dedilhar, no violão e no cavaquinho'],
+    ['Q', 'Entrar na roda, tocar sozinho e trocar de música'],
     ['G', 'Guardar'],
   ]],
   ['No carro', [
@@ -157,7 +157,7 @@ async function main(): Promise<void> {
     stage.addMap(manifest, tiles);
 
     const others = new RemotePlayers(stage.scene);
-    const game = new Game({ stage, input, ui, roads, physics, others, sound, surroundings: new SurroundingsIndex(tiles), spots: findSpots(tiles), sendStrum: (code) => connection?.strum(code), askRide: (to) => connection?.ride(to) }, manifest.spawn);
+    const game = new Game({ stage, input, ui, roads, physics, others, sound, clock: () => Date.now() + clockError, surroundings: new SurroundingsIndex(tiles), spots: findSpots(tiles), sendStrum: (code) => connection?.strum(code), askRide: (to) => connection?.ride(to) }, manifest.spawn);
     const map = new CityMap(ui.smallMap, ui.largeMap, tiles, manifest.bounds, manifest.area);
     game.setLook(profile.look);
     onLook = () => game.setLook(profile.look);
@@ -182,10 +182,7 @@ async function main(): Promise<void> {
           sound.play('arrive');
         }
         others.receive(message, performance.now());
-        if (message.t === 'strum') {
-          const at = others.whereIs(message.id);
-          if (at) sound.strum(message.c, at, game.ears);
-        }
+        if (message.t === 'strum') game.hearStrum(message.id, message.c);
         if (message.t === 'chat') {
           const mine = message.id === self.id;
           if (mine) game.say(message.text);

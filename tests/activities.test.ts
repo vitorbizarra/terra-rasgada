@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_LOOK, LOOK } from '../shared/look.ts';
 import { PROTOCOL, STATE_LENGTH, isState } from '../shared/protocol.ts';
 import type { ServerMessage } from '../shared/protocol.ts';
+import { INSTRUMENT_KINDS, SONGS } from '../shared/samba.ts';
 import { ACTS, CHORDS, ITEMS, POSTURES, isStrum, readGesture, readStrum, strumCode, writeGesture } from '../shared/things.ts';
 import { Room } from '../server/room.ts';
 import { pluck } from '../src/audio/strings.ts';
@@ -67,6 +68,7 @@ describe('activities', () => {
   let act: Activities;
   let told: string[];
   let chords: number[];
+  let near = 0;
   let world: World;
   const at = (p: { x: number; z: number }, away = 0): void => {
     h.sim.stand();
@@ -78,9 +80,10 @@ describe('activities', () => {
     h = await createHarness();
     told = [];
     chords = [];
+    near = 0;
     world = {
       sim: h.sim, spots, pocket: cleanPocket(null), places: PLACE_NAMES,
-      hasGuitar: () => true, isTaken: () => false, isCarBusy: () => false, notify: (t) => told.push(t), play: () => {}, strum: (c) => chords.push(c),
+      songNear: () => near, isTaken: () => false, isCarBusy: () => false, notify: (t) => told.push(t), play: () => {}, strum: (_, c) => chords.push(c),
     };
     act = new Activities(world, () => 0);
   });
@@ -160,20 +163,40 @@ describe('activities', () => {
 
   it('plays chords, and songs by itself', () => {
     press('KeyG');
-    expect(act.gesture.act).toBe('guitar');
+    expect(act.sheet!.options.length).toBe(INSTRUMENT_KINDS.length);
+    press('Digit1');
+    expect(act.gesture).toMatchObject({ act: 'play', item: 'guitar' });
     press('Digit3');
     press('Digit3', 'ShiftLeft');
     expect(chords).toEqual([2, 2 + CHORDS.length]);
     press('KeyQ');
-    for (let i = 0; i < 600; i++) act.update(1 / 60, '');
-    expect(chords.length).toBeGreaterThan(8);
-    // Slow enough for the server.
-    expect(chords.length).toBeLessThan(80);
-    world.hasGuitar = () => false;
+    expect(act.song).toBe(1);
+    // A number takes the player out of the song.
+    press('Digit1');
+    expect(act.song).toBe(0);
     press('KeyG');
+    expect(act.gesture).toMatchObject({ act: 'none', item: 'none' });
+  });
+
+  it('beats the drums, and joins the song of who is near', () => {
     press('KeyG');
-    expect(act.gesture.act).toBe('none');
-    expect(told.at(-1)).toContain('violão');
+    press(`Digit${INSTRUMENT_KINDS.indexOf('agogo') + 1}`);
+    press('Digit2', 'ShiftLeft');
+    press('Digit3');
+    expect(chords).toEqual([1]);
+    near = 2;
+    expect(act.special!.find((a) => a.key === 'Q')!.name).toBe('Entrar na roda');
+    press('KeyQ');
+    expect(act.song).toBe(2);
+    expect(told.at(-1)).toContain(SONGS[1]!.name);
+    // Only the songs with a part for it, and then none.
+    press('KeyQ');
+    press('KeyQ');
+    expect(act.song).toBe(0);
+    // This one has no agogô.
+    near = 4;
+    press('KeyQ');
+    expect(act.song).toBe(1);
   });
 
   it('takes pictures, and calls the car', () => {
@@ -256,12 +279,12 @@ describe('gestures', () => {
   });
 
   it('draws everything that goes in the hands', () => {
-    for (const kind of [...ITEMS.slice(1), 'phone', 'guitar'] as Parameters<typeof heldGeometry>[0][]) {
+    for (const kind of [...ITEMS.slice(1), 'phone', 'stick', 'mallet'] as Parameters<typeof heldGeometry>[0][]) {
       const g = heldGeometry(kind);
       g.computeBoundingBox();
       const size = g.boundingBox!.getSize(new Vector3());
       expect(size.length(), kind).toBeGreaterThan(0.08);
-      expect(size.length(), kind).toBeLessThan(kind === 'guitar' ? 1.1 : 0.6);
+      expect(size.length(), kind).toBeLessThan(kind === 'guitar' || kind === 'cavaco' ? 1.1 : kind === 'surdo' ? 0.8 : 0.6);
       expect(g.getAttribute('position').count, kind).toBeLessThan(1500);
     }
   });

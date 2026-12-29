@@ -1,5 +1,7 @@
-import { CHORDS, strumCode } from '../../shared/things.ts';
-import type { Act, Gesture, Item, Touch } from '../../shared/things.ts';
+import { INSTRUMENTS, INSTRUMENT_KINDS, SONGS, hasChords, hasPart } from '../../shared/samba.ts';
+import type { Instrument } from '../../shared/samba.ts';
+import { strumCode } from '../../shared/things.ts';
+import type { Act, Gesture, Item } from '../../shared/things.ts';
 import type { Effect } from '../audio/sound.ts';
 import { PLAYER } from '../config/tuning.ts';
 import type { Input } from '../controls/input.ts';
@@ -17,14 +19,15 @@ export interface World {
   pocket: Pocket;
   /** Places to visit. */
   places: readonly string[];
-  hasGuitar(): boolean;
+  /** The song that somebody plays by, from 1, or 0. */
+  songNear(): number;
   isTaken(perch: Perch): boolean;
   /** Somebody sits in the own car. */
   isCarBusy(): boolean;
   notify(text: string): void;
   play(effect: Effect): void;
-  /** Sounds the chord here and for the others. */
-  strum(code: number): void;
+  /** Sounds a chord or a beat here and for the others. */
+  strum(kind: Instrument, code: number): void;
 }
 
 export interface Option { label: string; note?: string; off?: boolean; act(): void }
@@ -52,13 +55,6 @@ const SHOP_RANGE = 2.6;
 /** Closer than this, a delivery is not worth the trip. */
 const SHORTEST_JOB = 70;
 
-/** Songs of three kinds, made for the game. A bar has eight steps: p picks, s strums. */
-const SONGS: { name: string; step: number; bars: number[]; rhythm: string }[] = [
-  { name: 'Toada', step: 0.3, bars: [0, 5, 3, 4], rhythm: 'p.....s.' },
-  { name: 'Balanço', step: 0.21, bars: [5, 3, 0, 4], rhythm: 's..s.ss.' },
-  { name: 'Modinha', step: 0.33, bars: [5, 1, 6, 5, 3, 0, 6, 5], rhythm: 'p.....p.' },
-];
-
 const reais = (n: number): string => `R$ ${n}`;
 const minutes = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
@@ -74,10 +70,9 @@ export class Activities {
   private useTime = 0;
   private emote: Extract<Act, 'wave' | 'clap' | 'dance'> | null = null;
   private emoteTime = 0;
-  private guitar = false;
-  private song: number | null = null;
-  private songTime = 0;
-  private songStep = 0;
+  /** What the player plays, and the song that it plays by itself, from 1. */
+  instrument: Instrument | null = null;
+  song = 0;
   private job: Job | null = null;
   private offers: Job[] = [];
   private readonly world: World;
@@ -90,8 +85,8 @@ export class Activities {
 
   get gesture(): Gesture {
     const { perch } = this.world.sim;
-    const act: Act = this.guitar ? 'guitar' : this.photo === 'selfie' ? 'selfie' : this.photo || this.sheet?.kind === 'phone' ? 'phone' : this.useTime > 0 ? 'use' : (this.emote ?? 'none');
-    return { posture: perch ? (perch.floor ? 'floor' : 'sit') : 'stand', act, item: this.carrying ? 'parcel' : this.item };
+    const act: Act = this.instrument ? 'play' : this.photo === 'selfie' ? 'selfie' : this.photo || this.sheet?.kind === 'phone' ? 'phone' : this.useTime > 0 ? 'use' : (this.emote ?? 'none');
+    return { posture: perch ? (perch.floor ? 'floor' : 'sit') : 'stand', act, item: this.carrying ? 'parcel' : (this.instrument ?? this.item) };
   }
 
   get sheet(): Sheet | null {
@@ -100,10 +95,6 @@ export class Activities {
 
   get money(): number {
     return this.world.pocket.money;
-  }
-
-  get playing(): boolean {
-    return this.guitar;
   }
 
   private get carrying(): boolean {
@@ -134,7 +125,7 @@ export class Activities {
     }
     if (input.consume('KeyT')) this.togglePhone();
     if (input.consume('KeyB')) this.toggleGestures();
-    if (input.consume('KeyG')) this.toggleGuitar();
+    if (input.consume('KeyG')) this.toggleMusic();
     if (input.consume('KeyX')) this.putAway();
     const click = input.consume('Click');
     if (this.photo) {
@@ -142,11 +133,12 @@ export class Activities {
       if (input.consume('KeyF')) this.photo = this.photo === 'front' ? 'selfie' : 'front';
       return;
     }
-    if (this.guitar) {
+    const { instrument } = this;
+    if (instrument) {
       if (input.consume('KeyQ')) this.nextSong();
-      if (digit > 0 && digit <= CHORDS.length) {
-        this.song = null;
-        this.touch(digit - 1, input.isDown('ShiftLeft') || input.isDown('ShiftRight') ? 'pick' : 'strum');
+      if (digit > 0 && digit <= INSTRUMENTS[instrument].hits.length) {
+        this.song = 0;
+        this.world.strum(instrument, strumCode(digit - 1, hasChords(instrument) && (input.isDown('ShiftLeft') || input.isDown('ShiftRight')) ? 'pick' : 'strum'));
       }
       return;
     }
@@ -187,8 +179,8 @@ export class Activities {
 
   /** Nothing of this goes on inside a car, except the delivery. */
   stop(): void {
-    this.page = this.photo = this.emote = this.song = null;
-    this.guitar = false;
+    this.page = this.photo = this.emote = this.instrument = null;
+    this.song = 0;
     this.useTime = 0;
   }
 
@@ -196,7 +188,7 @@ export class Activities {
     const { sim } = this.world;
     if (this.job?.picked) this.job.left = Math.max(0, this.job.left - dt);
     if (sim.mode !== 'walk') {
-      if (this.page || this.photo || this.guitar || this.emote) this.stop();
+      if (this.page || this.photo || this.instrument || this.emote) this.stop();
       this.target = null;
       this.visit(place);
       return;
@@ -204,7 +196,6 @@ export class Activities {
     if (this.useTime > 0 && (this.useTime -= dt) <= 0) this.finishUse();
     if (this.emote === 'wave' && (this.emoteTime -= dt) <= 0) this.emote = null;
     if (sim.player.speed > 0.5) this.emote = null;
-    this.playSong(dt);
     this.visit(place);
     this.target = this.findTarget();
   }
@@ -277,7 +268,8 @@ export class Activities {
     this.earn(-good.price);
     this.item = good.item;
     this.left = USES[good.item]!.uses;
-    this.guitar = false;
+    this.instrument = null;
+    this.song = 0;
     this.useTime = 0;
     this.page = null;
     play('coin');
@@ -313,41 +305,51 @@ export class Activities {
     }
   }
 
-  // --- Guitar
+  // --- Music
 
-  private toggleGuitar(): void {
-    const { hasGuitar, notify } = this.world;
-    if (this.guitar) {
-      this.guitar = false;
-      this.song = null;
-    } else if (!hasGuitar()) notify('Escolha o violão no menu: Personagem, Acessórios, Bolsa');
-    else if (this.carrying) notify('Suas mãos estão ocupadas com a entrega');
-    else {
-      this.stop();
-      this.guitar = true;
+  private toggleMusic(): void {
+    if (this.instrument) {
+      this.instrument = null;
+      this.song = 0;
+      return;
     }
+    if (this.sheet?.title === 'Instrumentos') {
+      this.page = null;
+      return;
+    }
+    if (this.carrying) {
+      this.world.notify('Suas mãos estão ocupadas com a entrega');
+      return;
+    }
+    this.stop();
+    this.page = () => ({
+      kind: 'board', title: 'Instrumentos', close: 'G',
+      options: INSTRUMENT_KINDS.map((kind) => ({
+        label: INSTRUMENTS[kind].name,
+        act: () => {
+          this.stop();
+          this.instrument = kind;
+        },
+      })),
+    });
   }
 
-  private touch(chord: number, touch: Touch): void {
-    this.world.strum(strumCode(chord, touch));
+  /** The song of the closest person, when this instrument can join it. */
+  private get around(): number {
+    const song = this.world.songNear();
+    return this.instrument && hasPart(song, this.instrument) ? song : 0;
   }
 
   private nextSong(): void {
-    this.song = this.song === null ? 0 : this.song + 1 < SONGS.length ? this.song + 1 : null;
-    this.songTime = this.songStep = 0;
-    this.world.notify(this.song === null ? 'Agora é com você: toque com os números' : `Tocando sozinho: ${SONGS[this.song]!.name}`);
-  }
-
-  private playSong(dt: number): void {
-    if (!this.guitar || this.song === null) return;
-    const { step, bars, rhythm } = SONGS[this.song]!;
-    this.songTime -= dt;
-    if (this.songTime > 0) return;
-    // After a long pause, it goes on from now.
-    this.songTime = Math.max(0, this.songTime + step);
-    const bar = Math.floor(this.songStep / rhythm.length) % bars.length, kind = rhythm[this.songStep % rhythm.length];
-    if (kind !== '.') this.touch(bars[bar]!, kind === 'p' ? 'pick' : 'strum');
-    this.songStep++;
+    const kind = this.instrument!, { around } = this;
+    if (!this.song && around) {
+      this.song = around;
+      this.world.notify(`Você entrou na roda: ${SONGS[around - 1]!.name}`);
+      return;
+    }
+    do this.song = (this.song + 1) % (SONGS.length + 1);
+    while (this.song && !hasPart(this.song, kind));
+    this.world.notify(this.song ? `Tocando sozinho: ${SONGS[this.song - 1]!.name}` : 'Agora é com você: toque com os números');
   }
 
   // --- Gestures
@@ -358,8 +360,8 @@ export class Activities {
       this.page = null;
       return;
     }
-    this.guitar = false;
-    this.photo = this.song = null;
+    this.photo = this.instrument = null;
+    this.song = 0;
     const start = (emote: NonNullable<Activities['emote']>) => (): void => {
       this.page = null;
       this.useTime = 0;
@@ -497,7 +499,8 @@ export class Activities {
     const job = this.job!;
     job.picked = true;
     job.left = job.limit;
-    this.guitar = false;
+    this.instrument = null;
+    this.song = 0;
     this.world.play('drop');
     this.world.notify(`Leve ${job.shop.delivers} até: ${job.door.name}`);
   }
@@ -523,10 +526,11 @@ export class Activities {
         { key: 'T', icon: 'phone', name: 'Fechar', held: false },
       ];
     }
-    if (!this.guitar) return null;
+    const { instrument, song } = this;
+    if (!instrument) return null;
     return [
-      ...CHORDS.map(({ name }, i): Action => ({ key: String(i + 1), icon: 'note', name, held: false })),
-      { key: 'Q', icon: 'play', name: this.song === null ? 'Tocar sozinho' : 'Outra música', held: false },
+      ...INSTRUMENTS[instrument].hits.map((name, i): Action => ({ key: String(i + 1), icon: 'note', name, held: false })),
+      { key: 'Q', icon: 'play', name: song ? 'Outra música' : this.around ? 'Entrar na roda' : 'Tocar sozinho', held: false },
       { key: 'G', icon: 'guitar', name: 'Guardar', held: false },
     ];
   }
@@ -537,7 +541,7 @@ export class Activities {
     return [
       ...(use && !this.carrying ? [{ key: 'Q', icon: use.icon, name: use.verb, held: this.useTime > 0 }] : []),
       ...(this.item !== 'none' && !this.carrying ? [{ key: 'X', icon: 'bin' as const, name: 'Largar', held: false }] : []),
-      ...(this.world.hasGuitar() ? [{ key: 'G', icon: 'guitar' as const, name: 'Violão', held: false }] : []),
+      { key: 'G', icon: 'guitar', name: 'Tocar', held: this.sheet?.title === 'Instrumentos' },
       { key: 'T', icon: 'phone', name: 'Celular', held: this.sheet?.kind === 'phone' },
       { key: 'B', icon: 'wave', name: 'Gestos', held: this.sheet?.title === 'Gestos' },
     ];

@@ -1,5 +1,6 @@
 import { Color } from 'three';
 import type { BufferGeometry } from 'three';
+import type { Instrument } from '../../shared/samba.ts';
 import type { Item } from '../../shared/things.ts';
 import { addBox, addFrustum } from './frustumBox.ts';
 import { GeometryBuilder } from './geometryBuilder.ts';
@@ -7,18 +8,35 @@ import type { Point } from './geometryBuilder.ts';
 import { faceTo, loft, tube } from './loft.ts';
 
 /** Things for the hands. */
-export type Held = Exclude<Item, 'none'> | 'phone' | 'guitar';
+export type Held = Exclude<Item, 'none'> | 'phone' | 'stick' | 'mallet';
 
-/** Middle of the guitar from the spine of whoever plays it, and how much its neck leans to the left. */
-export const GUITAR = { x: 0.07, y: 0.17, z: -0.24, tilt: 1.22 } as const;
+/** Where each instrument is, from the spine of whoever plays it, and how it turns. Strings lean to the left. */
+export const PLACED: Record<Instrument, { at: Point; turn: Point; scale: number }> = {
+  guitar: { at: [0.07, 0.17, -0.24], turn: [-0.12, 0, 1.22], scale: 1 },
+  cavaco: { at: [0.06, 0.24, -0.2], turn: [-0.12, 0, 1.15], scale: 0.66 },
+  pandeiro: { at: [-0.03, 0.27, -0.37], turn: [0.5, 0, -0.15], scale: 1 },
+  surdo: { at: [0, -0.02, -0.4], turn: [0, 0, 0], scale: 1 },
+  tamborim: { at: [-0.1, 0.32, -0.36], turn: [0.55, 0, -0.35], scale: 1 },
+  cuica: { at: [-0.06, 0.16, -0.27], turn: [0, 0.25, 1.45], scale: 1 },
+  agogo: { at: [-0.1, 0.3, -0.36], turn: [0.35, 0, 0.1], scale: 1 },
+};
 
 const c = (hex: number): Color => new Color(hex);
-const PAPER = c(0xf4efe4), CARD = c(0xb98a58), WOOD = c(0xc98a45), DARK_WOOD = c(0x5a3018), STEEL = c(0xd8dcdc), BLACK = c(0x1b1c20);
+const PAPER = c(0xf4efe4), CARD = c(0xb98a58), WOOD = c(0xc98a45), DARK_WOOD = c(0x5a3018), STEEL = c(0xd8dcdc), SKIN = c(0xf6f1e2), BLACK = c(0x1b1c20);
 
 /** Round thing, from the bottom to the top: height and radius of each level. */
 function turned(g: GeometryBuilder, levels: [y: number, r: number][], colors: Color[], x = 0, z = 0): void {
   loft(g, levels.map(([y, r]) => ({ y, x: r, z: r, cx: x, cz: z })), (_, level) => colors[Math.min(level, colors.length - 1)]!);
 }
+
+/** A drum around the axis Y, with its skin on top. `y` is the middle. */
+function drum(g: GeometryBuilder, r: number, height: number, shell: Color, hoop: Color, y = 0): void {
+  const top = y + height / 2, low = y - height / 2, lip = Math.min(0.016, height * 0.2);
+  turned(g, [[low, r], [low + lip, r * 1.03], [top - lip, r * 1.03], [top, r]], [hoop, shell, hoop]);
+  const disc = Array.from({ length: 16 }, (_, i): Point => [Math.cos((i / 16) * 6.2832) * r * 0.94, top + 0.002, Math.sin((i / 16) * 6.2832) * r * 0.94]);
+  faceTo(g, disc, SKIN, 0, 1, 0);
+}
+const drawGuitar = (g: GeometryBuilder): void => DRAWINGS.guitar(g);
 
 /** Each one is held at the origin, with its top up. */
 const DRAWINGS: Record<Held, (g: GeometryBuilder) => void> = {
@@ -59,6 +77,37 @@ const DRAWINGS: Record<Held, (g: GeometryBuilder) => void> = {
   empty(g) {
     // Crushed in the middle.
     turned(g, [[-0.045, 0.027], [-0.01, 0.022], [0.02, 0.031], [0.045, 0.036]], [PAPER, c(0xd8cfbe), c(0xc7bda9)]);
+  },
+  cavaco: drawGuitar,
+  pandeiro(g) {
+    drum(g, 0.135, 0.045, c(0xb5382c), STEEL);
+    // Pairs of small cymbals, in the holes of the frame.
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * 6.2832 + 0.4, x = Math.cos(a) * 0.137, z = Math.sin(a) * 0.137;
+      turned(g, [[-0.007, 0.021], [0.007, 0.021]], [c(0xe3c35a)], x, z);
+    }
+  },
+  surdo(g) {
+    drum(g, 0.21, 0.42, c(0x2f6f9f), STEEL);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * 6.2832;
+      addBox(g, [Math.cos(a) * 0.222, 0, Math.sin(a) * 0.222], [0.01, 0.38, 0.01], STEEL);
+    }
+  },
+  tamborim: (g) => drum(g, 0.082, 0.045, c(0xe0a52c), STEEL),
+  cuica(g) {
+    drum(g, 0.095, 0.24, STEEL, c(0x9aa3a6));
+    addBox(g, [0, -0.1, 0], [0.008, 0.16, 0.008], CARD);
+  },
+  agogo(g) {
+    // Two bells on one bent rod.
+    for (const [x, r, h] of [[-0.05, 0.03, 0.12], [0.06, 0.038, 0.15]] as const) turned(g, [[0.02, r * 0.45], [0.02 + h * 0.5, r * 0.8], [0.02 + h, r]], [c(0xd9a93a), c(0xe8c25a)], x);
+    tube(g, [[-0.05, 0.03, 0], [-0.03, -0.05, 0], [0.04, -0.05, 0], [0.06, 0.03, 0]], 0.006, STEEL);
+  },
+  stick: (g) => addBox(g, [0, 0.09, 0], [0.011, 0.26, 0.011], WOOD),
+  mallet(g) {
+    addBox(g, [0, 0.09, 0], [0.016, 0.26, 0.016], WOOD);
+    turned(g, [[0.2, 0.02], [0.215, 0.036], [0.25, 0.036], [0.265, 0.018]], [PAPER]);
   },
   parcel(g) {
     addBox(g, [0, 0.14, 0], [0.36, 0.24, 0.26], CARD);

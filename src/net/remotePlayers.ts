@@ -5,7 +5,10 @@ import type { Look } from '../../shared/look.ts';
 import { STATE } from '../../shared/protocol.ts';
 import type { PlayerInfo, Ride, ServerMessage } from '../../shared/protocol.ts';
 import { passengerSeats } from '../../shared/seats.ts';
+import { isInstrument } from '../../shared/samba.ts';
+import type { Instrument } from '../../shared/samba.ts';
 import { readGesture } from '../../shared/things.ts';
+import type { Musician } from '../audio/band.ts';
 import type { AudibleCar } from '../audio/sound.ts';
 import { CAR, PLAYER } from '../config/tuning.ts';
 import { CarModel, createCarState } from '../render/carModel.ts';
@@ -75,9 +78,6 @@ export class RemotePlayers {
         if (other) other.ride = message.to;
         break;
       }
-      case 'strum':
-        this.others.get(message.id)?.strum();
-        break;
       case 'chat':
         this.others.get(message.id)?.speech.say(message.text);
         break;
@@ -125,6 +125,21 @@ export class RemotePlayers {
   whereIs(id: number): { x: number; z: number } | null {
     const other = this.others.get(id);
     return other && !other.moves.empty ? { x: other.x, z: other.z } : null;
+  }
+
+  /** What somebody has in the hands to play, or null. */
+  instrumentOf(id: number): Instrument | null {
+    return this.others.get(id)?.instrument ?? null;
+  }
+
+  /** Moves the hands of somebody who plays. */
+  strum(id: number): void {
+    this.others.get(id)?.strum();
+  }
+
+  /** Who plays a song by itself, closest first. */
+  musicians(): (Musician & { distance: number })[] {
+    return [...this.others.values()].flatMap(({ id, song, instrument, distance }) => (instrument && song ? [{ id, song, instrument, distance }] : [])).sort((a, b) => a.distance - b.distance);
   }
 
   /** Whether somebody sits at this point. */
@@ -240,6 +255,17 @@ class Remote implements OwnCar {
 
   get isSitting(): boolean {
     return !this.inCar && this.moves.state[STATE.posture]! > 0;
+  }
+
+  get instrument(): Instrument | null {
+    const { moves: { empty, state: s } } = this;
+    if (empty || this.inCar) return null;
+    const { act, item } = readGesture(s[STATE.posture]!, s[STATE.act]!, s[STATE.item]!);
+    return act === 'play' && isInstrument(item) ? item : null;
+  }
+
+  get song(): number {
+    return this.moves.state[STATE.song]!;
   }
 
   strum(): void {
