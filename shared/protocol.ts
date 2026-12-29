@@ -2,23 +2,28 @@ import type { Look } from './look.ts';
 
 /*
  * Messages between the game and the multiplayer server, in JSON. The server
- * only relays: each game simulates its own player and car.
+ * only relays: each game simulates its own player and car. The exception is who sits
+ * where, which the server decides, or two people could take the same seat.
  */
 
 /** Change it with any change to the messages or to the lists of looks. */
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 export const MULTIPLAYER_PATH = '/multiplayer';
 /** Updates per second, in both directions. */
 export const SEND_RATE = 15;
 export const MAX_PLAYERS = 32;
 
 /**
- * [driving, x, y, z, heading, in the air, car x, y, z, qx, qy, qz, qw, steer, braking].
+ * [driving, x, y, z, heading, in the air, car x, y, z, qx, qy, qz, qw, steer, braking, horn].
  * The first position is that of the feet. Heights are those that are drawn.
  */
 export type NetState = number[];
-export const STATE = { driving: 0, x: 1, y: 2, z: 3, heading: 4, air: 5, carX: 6, carY: 7, carZ: 8, qx: 9, qy: 10, qz: 11, qw: 12, steer: 13, braking: 14 } as const;
-export const STATE_LENGTH = 15;
+export const STATE = { driving: 0, x: 1, y: 2, z: 3, heading: 4, air: 5, carX: 6, carY: 7, carZ: 8, qx: 9, qy: 10, qz: 11, qw: 12, steer: 13, braking: 14, horn: 15 } as const;
+export const STATE_LENGTH = 16;
+/** How far from the centre of a car somebody can be to get in, with room for the delay of the network. */
+export const RIDE_REACH = 9;
+/** Somebody whose connection broke keeps the place for this long, in milliseconds. */
+export const GRACE = 8000;
 /** Nothing on the map is further than this from the origin. */
 const FARTHEST = 5000;
 
@@ -29,27 +34,42 @@ export function isState(value: unknown): value is NetState {
   return q > 0.9 && q < 1.1;
 }
 
+/** `car` is the id of its owner, and `seat` a position in the list of shared/seats.ts, from 1. */
+export interface Ride { car: number; seat: number }
+
 export interface PlayerInfo {
   id: number;
   nick: string;
   look: Look;
   state: NetState | null;
+  ride: Ride | null;
 }
 
+/** A secret of each visit: with it, a new connection continues as the same person. */
+export const isKey = (value: unknown): value is string => typeof value === 'string' && /^[\w-]{16,64}$/.test(value);
+
 export type ClientMessage =
-  | { t: 'join'; v: number; nick: string; look: Look }
+  | { t: 'join'; v: number; key: string; nick: string; look: Look }
   | { t: 'look'; nick: string; look: Look }
-  | { t: 'state'; s: NetState };
+  | { t: 'state'; s: NetState }
+  /** Asks for a seat in somebody's car, or gets out. The answer goes to everybody. */
+  | { t: 'ride'; to: Ride | null }
+  | { t: 'chat'; text: string };
 
 export type ServerMessage =
   /**
    * `slot` is the lowest number that no other player has, used to spread the players at the start.
-   * `time` is the clock of the server in milliseconds.
+   * `time` is the clock of the server in milliseconds. `room` changes when it is another server,
+   * where the same numbers are other people.
    */
-  | { t: 'welcome'; id: number; slot: number; time: number; nick: string; players: PlayerInfo[] }
+  | { t: 'welcome'; room: string; id: number; slot: number; time: number; nick: string; ride: Ride | null; players: PlayerInfo[] }
   /** Somebody arrived, or changed the nick or the look. */
   | { t: 'player'; p: PlayerInfo }
   | { t: 'leave'; id: number }
   /** States that changed since the last one. */
   | { t: 'states'; time: number; s: [id: number, state: NetState][] }
+  | { t: 'ride'; id: number; to: Ride | null }
+  | { t: 'chat'; id: number; text: string }
+  /** The last message was not sent, because there were too many. */
+  | { t: 'slow' }
   | { t: 'refused'; why: 'full' | 'version' };

@@ -81,11 +81,14 @@ export function shuffleLook(look: Look, group: LookGroup, random: () => number =
 }
 
 export const MAX_NICK = 16;
+export const MAX_CHAT = 120;
 
 /** One line of visible text. Empty when nothing is left. */
-export function cleanNick(value: unknown): string {
+function cleanLine(value: unknown, longest: number): string {
   if (typeof value !== 'string') return '';
   // Composed first, so that accents survive the removal of loose marks.
-  const text = value.slice(0, 200).normalize('NFKC').replace(/[\p{C}\p{M}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ').trim();
-  return [...text].slice(0, MAX_NICK).join('').trim();
+  const text = value.slice(0, 600).normalize('NFKC').replace(/[\p{C}\p{M}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ').trim();
+  return [...text].slice(0, longest).join('').trim();
 }
+export const cleanNick = (value: unknown): string => cleanLine(value, MAX_NICK);
+export const cleanChat = (value: unknown): string => cleanLine(value, MAX_CHAT);

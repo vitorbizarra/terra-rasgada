@@ -1,5 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import type { Manifest, SpawnPoint } from '../../shared/mapFormat.ts';
+import { Euler } from 'three';
+import type { Quaternion, Vector3 } from 'three';
 import { CAR, PLAYER } from '../config/tuning.ts';
 import { Car, PARKED } from '../physics/car.ts';
 import type { DriveIntent } from '../physics/car.ts';
@@ -10,7 +12,9 @@ import type { WalkIntent } from '../physics/player.ts';
 import { createRoadHit } from '../world/roadIndex.ts';
 import type { RoadIndex } from '../world/roadIndex.ts';
 
-export type Mode = 'walk' | 'drive';
+export type Mode = 'walk' | 'drive' | 'ride';
+/** Car of another player, as it is drawn. This game does not simulate it. */
+export interface Host { readonly position: Vector3; readonly rotation: Quaternion; readonly speed: number }
 export type ExitResult = 'ok' | 'too-fast' | 'blocked';
 
 export interface Intent extends WalkIntent, DriveIntent {}
@@ -34,6 +38,9 @@ const NO_ROTATION = { x: 0, y: 0, z: 0, w: 1 };
 /** Game rules and physics, with no dependency on the screen. Always advances in fixed steps. */
 export class Simulation {
   mode: Mode = 'walk';
+  /** The car that carries the player, in the mode 'ride'. */
+  host: Host | null = null;
+  private readonly euler = new Euler();
   readonly player: Player;
   readonly car: Car;
   readonly physics: PhysicsWorld;
@@ -85,6 +92,8 @@ export class Simulation {
     if (this.mode === 'walk') {
       this.player.step(dt, intent);
       this.car.step(dt, PARKED);
+    } else if (this.mode === 'ride') {
+      this.car.step(dt, PARKED);
     } else {
       this.car.step(dt, intent);
     }
@@ -95,6 +104,7 @@ export class Simulation {
   }
 
   private hasFallen(): boolean {
+    if (this.mode === 'ride') return false;
     const p = this.active.translation(this.a);
     return p.y < this.groundAt(p.x, p.z) - 3;
   }
@@ -114,6 +124,21 @@ export class Simulation {
     return Math.hypot(p.x - c.x, p.y - c.y, p.z - c.z) < PLAYER.enterRange;
   }
 
+  /** Height, place and movement of the car that the player is in. */
+  get ride(): { position: { x: number; y: number; z: number }; heading: number; speed: number } {
+    const { host, car } = this;
+    if (this.mode !== 'ride' || !host) return { position: car.pose.position, heading: car.heading, speed: car.speed };
+    return { position: host.position, heading: this.euler.setFromQuaternion(host.rotation, 'YXZ').y, speed: host.speed };
+  }
+
+  /** Takes a seat in the car of another player. */
+  board(host: Host): void {
+    if (this.mode === 'drive') return;
+    this.player.setEnabled(false);
+    this.host = host;
+    this.mode = 'ride';
+  }
+
   enter(): boolean {
     if (!this.canEnter) return false;
     this.player.setEnabled(false);
@@ -121,11 +146,12 @@ export class Simulation {
     return true;
   }
 
-  exit(): ExitResult {
-    if (this.mode !== 'drive') return 'blocked';
-    if (Math.abs(this.car.speed) > CAR.maxExitSpeed) return 'too-fast';
-    const c = this.car.body.translation();
-    const heading = this.car.heading;
+  /** `force` is for a car that goes away: the player is left on the street, whatever its speed. */
+  exit(force = false): ExitResult {
+    if (this.mode === 'walk') return 'blocked';
+    const { position, heading, speed } = this.ride;
+    if (!force && Math.abs(speed) > CAR.maxExitSpeed) return 'too-fast';
+    const c = this.mode === 'drive' ? this.car.body.translation() : { x: position.x, y: position.y, z: position.z };
     const sin = Math.sin(heading);
     const cos = Math.cos(heading);
     for (const [x, z] of EXITS) {
@@ -136,13 +162,21 @@ export class Simulation {
       this.player.setEnabled(true);
       this.player.place(px, ground, pz, heading);
       this.mode = 'walk';
+      this.host = null;
       return 'ok';
     }
-    return 'blocked';
+    if (!force) return 'blocked';
+    this.player.setEnabled(true);
+    this.player.place(c.x, this.groundAt(c.x, c.z), c.z, heading);
+    this.mode = 'walk';
+    this.host = null;
+    this.recover();
+    return 'ok';
   }
 
   /** Puts the player or the car back on the closest street with enough room. */
   recover(): boolean {
+    if (this.mode === 'ride') return false;
     const p = this.active.translation();
     const driving = this.mode === 'drive';
     const found = this.roads.nearestClear(

@@ -32,7 +32,8 @@ export class FollowCamera {
 
   update(dt: number, input: Input, camera: PerspectiveCamera): void {
     const { sim } = this;
-    const driving = sim.mode === 'drive';
+    const driving = sim.mode !== 'walk';
+    const { ride } = sim;
     const settings = driving ? T.car : T.walk;
     if (driving !== this.driving) {
       this.driving = driving;
@@ -45,13 +46,13 @@ export class FollowCamera {
     this.pitch = MathUtils.clamp(this.pitch - input.mouseY * T.mouseSensitivity, T.minPitch, T.maxPitch);
     if (driving && this.idleTime >= T.recentreDelay) {
       // In reverse the camera stays where it is, or it would spin around at every manoeuvre.
-      const strength = MathUtils.clamp(sim.car.speed / 4, 0, 1);
+      const strength = MathUtils.clamp(ride.speed / 4, 0, 1);
       const ease = 1 - Math.exp(-T.car.followResponse * strength * dt);
-      this.yaw += angleBetween(this.yaw, sim.car.heading) * ease;
+      this.yaw += angleBetween(this.yaw, ride.heading) * ease;
       this.pitch += (T.car.pitch - this.pitch) * ease;
     }
 
-    const body = driving ? sim.car.pose.position : sim.player.pose.position;
+    const body = driving ? ride.position : sim.player.pose.position;
     // The height of the car shakes with the suspension; the position does not need smoothing.
     this.target.x = body.x;
     this.target.z = body.z;
@@ -79,7 +80,7 @@ export class FollowCamera {
       undefined,
       GROUPS.camera,
       undefined,
-      this.sim.mode === 'drive' ? this.sim.car.body : this.sim.player.body,
+      this.sim.mode === 'walk' ? this.sim.player.body : this.sim.car.body,
     );
     return hit ? Math.max(0.05, hit.time_of_impact) : wanted;
   }

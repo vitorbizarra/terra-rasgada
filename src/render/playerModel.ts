@@ -1,5 +1,6 @@
 import { Bone, Group, MathUtils, MeshLambertMaterial, Skeleton, SkinnedMesh, Sphere, Vector3 } from 'three';
 import type { Look } from '../../shared/look.ts';
+import type { Seat } from '../../shared/seats.ts';
 import { JOINTS, buildCharacter } from './characterGeometry.ts';
 import type { Joint } from './characterGeometry.ts';
 
@@ -122,6 +123,31 @@ export class PlayerModel {
       shin.rotation.x = -0.27;
       arm.rotation.set(0.95 + side * steer * 0.35, 0, -side * 0.1);
       forearm.rotation.x = 0.5;
+    }
+    this.moving = this.running = this.flying = 0;
+  }
+
+  /** In one of the other seats. `root` has to be inside the group of the car. */
+  ride(seat: Seat, dt: number): void {
+    const b = this.bones;
+    this.time += dt;
+    this.root.position.set(seat.x, seat.y - HIPS[1], seat.z);
+    this.root.rotation.set(0, seat.heading, 0);
+    b.hips.position.set(...HIPS);
+    b.hips.rotation.set(0, 0, 0);
+    b.spine.rotation.set(seat.floor ? 0.1 : 0.2, 0, 0);
+    // Looks around, as passengers do.
+    b.head.rotation.set(-0.12, Math.sin(this.time * 0.5) * 0.45, 0);
+    // There is less room for the legs behind.
+    const [thigh, knee] = seat.floor ? [1.5, -0.12] : seat.z > 0.6 ? [2.05, -1.6] : [1.64, -0.27];
+    for (const [side, leg, shin, arm, forearm] of [
+      [-1, b.legL, b.shinL, b.armL, b.forearmL],
+      [1, b.legR, b.shinR, b.armR, b.forearmR],
+    ] as const) {
+      leg.rotation.x = thigh;
+      shin.rotation.x = knee;
+      arm.rotation.set(0.35, 0, side * 0.05);
+      forearm.rotation.x = 0.75;
     }
     this.moving = this.running = this.flying = 0;
   }

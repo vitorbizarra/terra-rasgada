@@ -183,6 +183,7 @@ function addDetails(g: GeometryBuilder, s: Shape, paint: Color): void {
   };
   seat(-0.34, 0.32, 0.23);
   seat(0.34, 0.32, 0.23);
+  if (s.roof && !s.bed) addFrustum(g, { y: -0.3, x: 0.6, front: 0.68, back: 1.06 }, { y: -0.18, x: 0.6, front: 0.66, back: 1.04 }, SEATS);
   if (s.roof && !s.bed) addFrustum(g, { y: -0.2, x: 0.6, front: 0.98, back: 1.08 }, { y: 0.28, x: 0.58, front: 1.1, back: 1.18 }, SEATS);
   const rim = 10, r = 0.17;
   const point = (i: number, k: number): Point => {

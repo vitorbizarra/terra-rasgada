@@ -12,14 +12,14 @@ const HEARTBEAT = 15_000;
 const MAX_WAITING = 64 * 1024;
 
 /** Adds the multiplayer to an HTTP server, without touching its other connections. Returns a function that stops it. */
-export function attachMultiplayer(server: Server): () => void {
+export function attachMultiplayer(server: Server, path = MULTIPLAYER_PATH): () => void {
   const room = new Room();
   const sockets = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE, perMessageDeflate: false });
   const alive = new WeakSet<WebSocket>();
 
   server.on('upgrade', (request, socket, head) => {
     // Other paths belong to somebody else, such as the reloading of Vite.
-    if (new URL(request.url ?? '/', 'http://localhost').pathname !== MULTIPLAYER_PATH) return;
+    if (new URL(request.url ?? '/', 'http://localhost').pathname !== path) return;
     if (sockets.clients.size >= MAX_SOCKETS) {
       socket.destroy();
       return;
@@ -29,20 +29,26 @@ export function attachMultiplayer(server: Server): () => void {
 
   sockets.on('connection', (ws) => {
     const session = room.connect({
-      send: (text) => ws.send(text),
+      send: (text) => {
+        if (ws.readyState === ws.OPEN) ws.send(text);
+      },
       get busy() { return ws.bufferedAmount > MAX_WAITING; },
     }, performance.now());
     alive.add(ws);
+    let refused = false;
     const waiting = setTimeout(() => {
       if (!session.joined) ws.terminate();
     }, JOIN_TIME);
     ws.on('pong', () => alive.add(ws));
     ws.on('message', (data, binary) => {
-      if (binary || !session.receive(String(data), performance.now())) ws.close(1008);
+      if (!binary && session.receive(String(data), performance.now())) return;
+      refused = true;
+      ws.close(1008);
     });
-    ws.on('close', () => {
+    ws.on('close', (code) => {
       clearTimeout(waiting);
-      session.close();
+      // 1000 and 1001: the game said goodbye, or its page was closed.
+      session.close(refused || code === 1000 || code === 1001, performance.now());
     });
     // Without a listener, a broken connection would stop the server. It is followed by 'close'.
     ws.on('error', () => {});

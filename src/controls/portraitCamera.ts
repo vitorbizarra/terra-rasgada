@@ -38,9 +38,11 @@ export class PortraitCamera {
     // The driver is seen through the windscreen, from further away.
     const onFoot = group === 'character' && sim.mode === 'walk';
     const view = onFoot ? VIEWS.character : VIEWS.car;
-    target.copy(onFoot ? sim.player.pose.position : sim.car.pose.position);
+    // Somebody who rides is in the car of another player.
+    const place = group === 'character' ? sim.ride : { position: sim.car.pose.position, heading: sim.car.heading };
+    target.copy(onFoot ? sim.player.pose.position : (place.position as Vector3));
     target.y += view.height;
-    const heading = onFoot ? sim.player.heading : sim.car.heading;
+    const heading = onFoot ? sim.player.heading : place.heading;
     if (group !== this.group) {
       this.group = group;
       this.time = 0;

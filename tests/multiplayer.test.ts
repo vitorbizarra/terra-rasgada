@@ -5,9 +5,10 @@ import { WebSocket } from 'ws';
 import { attachMultiplayer } from '../server/multiplayer.ts';
 import { addTag } from '../server/page.ts';
 import { Room } from '../server/room.ts';
-import { DEFAULT_LOOK, LOOK_KEYS, MAX_NICK, cleanLook, cleanNick, optionsOf, shuffleLook } from '../shared/look.ts';
-import { MAX_PLAYERS, MULTIPLAYER_PATH, PROTOCOL, STATE, STATE_LENGTH, isState } from '../shared/protocol.ts';
+import { DEFAULT_LOOK, LOOK, LOOK_KEYS, MAX_CHAT, MAX_NICK, cleanChat, cleanLook, cleanNick, optionsOf, shuffleLook } from '../shared/look.ts';
+import { GRACE, MAX_PLAYERS, MULTIPLAYER_PATH, PROTOCOL, STATE, STATE_LENGTH, isState } from '../shared/protocol.ts';
 import type { NetState, ServerMessage } from '../shared/protocol.ts';
+import { passengerSeats } from '../shared/seats.ts';
 import { SnapshotBuffer } from '../src/net/snapshotBuffer.ts';
 import { insideBuilding, createHarness, manifest } from './harness.ts';
 
@@ -38,13 +39,18 @@ describe('looks and nicks', () => {
   });
 });
 
+let visitors = 0;
+const newKey = (): string => `visitor-${String(visitors++).padStart(12, '0')}`;
+const body = (name: string): number => LOOK.carBody.choices.findIndex(([id]) => id === name);
+
 describe('room', () => {
-  const visitor = (room: Room, nick = 'Ana') => {
+  const visitor = (room: Room, nick = 'Ana', look: object = {}, key = newKey()) => {
     const got: ServerMessage[] = [];
     const session = room.connect({ send: (t) => got.push(JSON.parse(t) as ServerMessage) }, 0);
     const say = (message: unknown, now = 0): boolean => session.receive(typeof message === 'string' ? message : JSON.stringify(message), now);
-    const joined = say({ t: 'join', v: PROTOCOL, nick, look: {} });
-    return { got, session, say, joined };
+    const joined = say({ t: 'join', v: PROTOCOL, key, nick, look });
+    const { id } = got[0] as { id: number };
+    return { got, session, say, joined, id, key };
   };
 
   it('introduces everybody to everybody', () => {
@@ -52,7 +58,7 @@ describe('room', () => {
     const a = visitor(room), b = visitor(room, 'Bia');
     expect(a.got).toMatchObject([{ t: 'welcome', slot: 0, players: [] }, { t: 'player', p: { nick: 'Bia', state: null } }]);
     expect(b.got).toMatchObject([{ t: 'welcome', slot: 1, players: [{ nick: 'Ana' }] }]);
-    a.session.close();
+    a.session.close(true, 0);
     expect(b.got.at(-1)).toEqual({ t: 'leave', id: 1 });
     expect(visitor(room, 'Caio').got[0]).toMatchObject({ slot: 0 });
   });
@@ -97,6 +103,81 @@ describe('room', () => {
     const late = visitor(room);
     expect(late.joined).toBe(false);
     expect(late.got).toEqual([{ t: 'refused', why: 'full' }]);
+  });
+
+  it('gives each seat to one person, only near the car', () => {
+    const room = new Room();
+    const owner = visitor(room, 'Ana', { carBody: body('hatch') }), b = visitor(room, 'Bia'), c = visitor(room, 'Caio');
+    const ask = (who: typeof b, seat: number, car = owner.id): unknown => {
+      who.say({ t: 'ride', to: { car, seat } });
+      return who.got.at(-1);
+    };
+    owner.say({ t: 'state', s: at({ carX: 100 }) });
+    b.say({ t: 'state', s: at({ x: 50 }) });
+    c.say({ t: 'state', s: at({ x: 101 }) });
+    expect(ask(b, 1)).toEqual({ t: 'ride', id: b.id, to: null });
+    b.say({ t: 'state', s: at({ x: 98 }) });
+    expect(ask(b, 1)).toEqual({ t: 'ride', id: b.id, to: { car: owner.id, seat: 1 } });
+    expect(owner.got.at(-1)).toEqual({ t: 'ride', id: b.id, to: { car: owner.id, seat: 1 } });
+    expect(ask(c, 1)).toEqual({ t: 'ride', id: c.id, to: null });
+    expect(ask(c, 4)).toEqual({ t: 'ride', id: c.id, to: null });
+    expect(ask(c, 3)).toMatchObject({ to: { seat: 3 } });
+    expect(ask(owner, 2)).toEqual({ t: 'ride', id: owner.id, to: null });
+    // Changing places does not depend on the distance, which the passenger no longer reports.
+    b.say({ t: 'state', s: at({ x: 0 }) });
+    expect(ask(b, 2)).toMatchObject({ to: { seat: 2 } });
+    expect((visitor(room, 'Davi').got[0] as { players: unknown[] }).players).toMatchObject([{ ride: null }, { ride: { seat: 2 } }, { ride: { seat: 3 } }]);
+    // A convertible has a single seat to offer.
+    owner.say({ t: 'look', nick: 'Ana', look: { carBody: body('convertible') } });
+    expect(b.got.slice(-2)).toEqual([{ t: 'ride', id: b.id, to: null }, { t: 'ride', id: c.id, to: null }]);
+    ask(b, 1);
+    c.say({ t: 'state', s: at() });
+    b.say({ t: 'state', s: at({ x: 100 }) });
+    expect(ask(b, 1)).toMatchObject({ to: { seat: 1 } });
+    owner.session.close(true, 0);
+    expect(b.got.slice(-2)).toEqual([{ t: 'ride', id: b.id, to: null }, { t: 'leave', id: owner.id }]);
+    for (const to of [5, { car: 1 }, { car: 1, seat: 0 }, { car: 1.5, seat: 1 }, undefined]) expect(visitor(room).say({ t: 'ride', to })).toBe(false);
+  });
+
+  it('delivers the chat to everybody, and slows down whoever floods it', () => {
+    const room = new Room();
+    const a = visitor(room), b = visitor(room);
+    a.say({ t: 'chat', text: '  oi,\n <b>gente</b>\u202e ' });
+    for (const who of [a, b]) expect(who.got.at(-1)).toEqual({ t: 'chat', id: a.id, text: 'oi, <b>gente</b>' });
+    expect([...cleanChat('x'.repeat(500))]).toHaveLength(MAX_CHAT);
+    const before = b.got.length;
+    expect(a.say({ t: 'chat', text: '\u200b' })).toBe(true);
+    expect(b.got).toHaveLength(before);
+    for (let i = 0; i < 12; i++) expect(a.say({ t: 'chat', text: 'oi' })).toBe(true);
+    expect(b.got.length - before).toBe(4);
+    expect(a.got.at(-1)).toEqual({ t: 'slow' });
+    a.say({ t: 'chat', text: 'voltei' }, 5000);
+    expect(b.got.at(-1)).toMatchObject({ text: 'voltei' });
+  });
+
+  it('keeps the place of a connection that broke, for a while', () => {
+    const room = new Room();
+    const a = visitor(room), b = visitor(room, 'Bia');
+    b.say({ t: 'state', s: at() });
+    a.say({ t: 'state', s: at() });
+    b.say({ t: 'ride', to: { car: a.id, seat: 1 } });
+    b.session.close(false, 1000);
+    room.tick(1000 + GRACE - 1);
+    expect(a.got.some((m) => m.t === 'leave')).toBe(false);
+    const again = visitor(room, 'Bia', {}, b.key);
+    expect(again.got[0]).toMatchObject({ t: 'welcome', id: b.id, nick: 'Bia', ride: { car: a.id, seat: 1 } });
+    // The old connection closes later, and it changes nothing.
+    b.session.close(true, 1100);
+    room.tick(1e6);
+    expect(room.size).toBe(2);
+    again.session.close(false, 1e6);
+    room.tick(1e6 + GRACE);
+    expect(a.got.at(-1)).toEqual({ t: 'leave', id: b.id });
+  });
+
+  it('has the same number of seats as the models of cars', () => {
+    const count = (name: string): number => passengerSeats({ ...DEFAULT_LOOK, carBody: body(name) }).length;
+    expect(['hatch', 'sedan', 'pickup', 'convertible'].map(count)).toEqual([3, 3, 3, 1]);
   });
 
   it('refuses other versions of the game', () => {
@@ -157,7 +238,7 @@ describe('server', () => {
       const got: ServerMessage[] = [];
       ws.on('message', (d) => got.push(JSON.parse(String(d)) as ServerMessage));
       await new Promise((done) => ws.on('open', done));
-      ws.send(JSON.stringify({ t: 'join', v: PROTOCOL, nick, look: DEFAULT_LOOK }));
+      ws.send(JSON.stringify({ t: 'join', v: PROTOCOL, key: newKey(), nick, look: DEFAULT_LOOK }));
       return { ws, got, until: async (t: ServerMessage['t']) => { while (!got.some((m) => m.t === t)) await new Promise((r) => setTimeout(r, 5)); return got.find((m) => m.t === t)!; } };
     };
     const a = await enter('Ana');
@@ -193,4 +274,36 @@ it('gives each player a free place at the start', async () => {
     expect(Math.hypot(c.x - manifest.spawn.player.position[0], c.z - manifest.spawn.player.position[2])).toBeGreaterThan(5);
     seen.push({ x: c.x, z: c.z });
   }
+});
+
+describe('riding with somebody', () => {
+  it('follows the car, and gets out beside it', async () => {
+    const { sim, run, playerAt, walkToCar } = await createHarness();
+    walkToCar();
+    const c = sim.car.pose.position;
+    const host = { position: c.clone(), rotation: sim.car.pose.rotation.clone(), speed: 9 };
+    sim.board(host);
+    run(0.2, { forward: 1, throttle: 1 });
+    expect(sim.mode).toBe('ride');
+    expect(Math.abs(sim.car.speed)).toBeLessThan(0.5);
+    expect(sim.exit()).toBe('too-fast');
+    host.speed = 0;
+    // Away from the own car, which would be in the way.
+    host.position.x -= Math.sin(sim.car.heading) * 7;
+    host.position.z -= Math.cos(sim.car.heading) * 7;
+    expect(sim.exit()).toBe('ok');
+    run(0.5, {});
+    const p = playerAt();
+    expect(Math.hypot(p.x - host.position.x, p.z - host.position.z)).toBeLessThan(4);
+    expect(insideBuilding(p.x, p.z)).toBeUndefined();
+  });
+
+  it('leaves the player on a street when the car goes away', async () => {
+    const { sim, run, playerAt } = await createHarness();
+    sim.board({ position: sim.car.pose.position.clone(), rotation: sim.car.pose.rotation.clone(), speed: 20 });
+    expect(sim.exit(true)).toBe('ok');
+    run(0.3, {});
+    expect(sim.mode).toBe('walk');
+    expect(insideBuilding(playerAt().x, playerAt().z)).toBeUndefined();
+  });
 });
