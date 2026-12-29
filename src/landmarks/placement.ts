@@ -24,7 +24,8 @@ export function corners(part: Part): P3[] {
     case 'plate':
       return part.ring.flatMap(([x, y]): P3[] => [[x, y, part.z0], [x, y, part.z1]]);
     case 'sheet':
-      return part.points;
+      // The ground of a terrace is thick, so that nothing falls through it.
+      return part.solid ? part.points.flatMap(([x, y, z]): P3[] => [[x, y, z], [x, y - 1, z]]) : part.points;
     case 'ramp': {
       const { x0, x1, back, front } = part;
       const low = -1.2;

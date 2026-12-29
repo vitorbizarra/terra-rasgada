@@ -91,7 +91,7 @@ interface BuildingShape {
 }
 
 const NO_PLACES: Places = {
-  buildings: {}, extraBuildings: [], greenSquares: [], plazas: [], greens: [], woods: [], designed: [], props: [], landmarks: [], paving: [],
+  buildings: {}, streets: {}, extraBuildings: [], greenSquares: [], plazas: [], greens: [], woods: [], designed: [], props: [], landmarks: [], paving: [],
 };
 
 /** All rings go the same way round, or overlapping ones would cancel each other. */
@@ -193,8 +193,9 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
   const obstacles = rasterOf(layers.road);
   for (const b of buildings) obstacles.fill(shapePaths([b.shape]));
   const signs = placeSigns(junctions, obstacles, terrain);
-  const { props, wires } = placeProps({
+  const { props, wires, bays } = placeProps({
     roads,
+    streets: places.streets,
     junctions,
     terrain,
     built,
@@ -227,7 +228,7 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
       row: cell.row,
       bounds: cell.bounds,
       buildings: own.map((b) => b.data),
-      roads: roads.flatMap(({ line: whole, area: _, ...road }) =>
+      roads: roads.flatMap(({ line: whole, area: _area, sidewalks: _sidewalks, ...road }) =>
         clipLine(whole, cell.bounds)
           .filter((line) => line.length >= 2)
           .map((line): Road => ({ ...road, line: toVec3(line, terrain) })),
@@ -237,11 +238,12 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
         .filter((j) => contains(cell.bounds, j))
         .map((j) => ({ x: j.x, z: j.z, radius: round(j.radius) })),
       crosswalks: crosswalks.filter((c) => inCell(c.position)),
+      bays: bays.filter((b) => inCell(b.position)),
       signs: signs.filter((s) => inCell(s.position)),
       props: Object.fromEntries(PROP_KINDS.map((k) => [k, props[k].filter(inCell)])) as Tile['props'],
       landmarks: places.landmarks
         .filter((l) => contains(cell.bounds, l))
-        .map((l) => ({ kind: l.kind, position: [l.x, round(terrain.heightAt(l.x, l.z)), l.z], heading: round(l.heading, 1000) })),
+        .map((l) => ({ kind: l.kind, position: [l.x, round(terrain.heightAt(l.x, l.z) + (l.lift ?? 0)), l.z], heading: round(l.heading, 1000) })),
       paving: places.paving
         .map((p) => ({ ...p, ring: toVec3(ringOf(p.ring), terrain) }))
         .filter((p) => inCell(p.ring[0]!)),

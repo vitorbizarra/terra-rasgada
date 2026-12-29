@@ -47,10 +47,12 @@ export interface Plate extends Common {
   back: boolean;
 }
 
-/** Flat piece that is visible from both sides, as in a flag or a leaf. */
+/** Flat piece that is visible from both sides, as in a flag or a leaf. A solid one can be walked on. */
 export interface Sheet extends Common {
   shape: 'sheet';
   points: P3[];
+  /** Draws small square floor tiles. */
+  floor?: true;
 }
 
 /** Invisible slope that makes stairs easy to climb. */
@@ -111,7 +113,7 @@ export function round(x: number, z: number, y0: number, y1: number, r0: number, 
 export const plate = (ring: P2[], z0: number, z1: number, color: number, o: Partial<Pick<Plate, 'back' | 'solid' | 'turn'>> = {}): Plate =>
   ({ shape: 'plate', ring, z0, z1, back: false, color, ...o });
 
-export const sheet = (points: P3[], color: number): Sheet => ({ shape: 'sheet', points, color });
+export const sheet = (points: P3[], color: number, o: Partial<Pick<Sheet, 'solid' | 'floor' | 'turn'>> = {}): Sheet => ({ shape: 'sheet', points, color, ...o });
 
 /** Rectangle around x, from y0 to y1. */
 export const rect = (x: number, y0: number, y1: number, width: number): P2[] =>

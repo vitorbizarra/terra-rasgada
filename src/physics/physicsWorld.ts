@@ -27,7 +27,8 @@ export const GROUPS = {
 const FOUNDATION = 1;
 /** Radius of the props that are thin and upright. */
 const POSTS: Partial<Record<PropKind, number>> = {
-  tree: 0.24, ipeYellow: 0.2, ipePink: 0.2, palm: 0.22, pole: 0.16, lamp: 0.1, trafficLight: 0.1, bin: 0.28,
+  tree: 0.24, ipeYellow: 0.2, ipePink: 0.2, palm: 0.22, sibipiruna: 0.3, pole: 0.16, transformerPole: 0.18, lamp: 0.1, twinLamp: 0.1,
+  trafficLight: 0.1, signPost: 0.04, phoneBooth: 0.16, bin: 0.28,
 };
 const POST_HALF_HEIGHT = 1.5;
 const SIGN_POST_RADIUS = 0.06;

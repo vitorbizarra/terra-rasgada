@@ -29,7 +29,7 @@ const NOISE = `
  * First component of the attribute of the ground: which pattern to draw. The
  * mosaics also use the others: position along and across, and half of the width.
  */
-export const GROUND_PATTERN = { road: 1, sidewalk: 2, plaza: 3, water: 4, green: 5, earth: 6, promenade: 7, mosaicWalk: 8, rosette: 9 } as const;
+export const GROUND_PATTERN = { road: 1, sidewalk: 2, plaza: 3, water: 4, green: 5, earth: 6, promenade: 7, mosaicWalk: 8, rosette: 9, squareTiles: 10 } as const;
 
 const paintGround = paintWith(
   'ground',
@@ -78,6 +78,8 @@ const paintGround = paintWith(
     } else if (kind == 6.0) {
       shade = 0.86 + 0.2 * wide + 0.08 * valueNoise(p * 1.3);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.19, 0.24, 0.07), smoothstep(0.55, 0.8, valueNoise(p * 0.16 + 7.0)) * 0.55);
+    } else if (kind == 10.0) {
+      shade = 0.95 + 0.09 * hash2(floor(vExtra.yz / 0.42)) + 0.05 * wide - 0.17 * lines(vExtra.yz / 0.42, 0.03);
     } else if (kind > 6.5) {
       vec2 q = vExtra.yz;
       float edge = vExtra.w - abs(q.y);
@@ -123,7 +125,7 @@ const paintGround = paintWith(
  * Third component of the attribute of the buildings: what is drawn on the face.
  * The first two count bays and floors, or metres on the roof; the fourth is a seed.
  */
-export const FACADE = { plain: 0, house: 1, shop: 2, apartments: 3, office: 4, church: 5, tiles: 6, side: 7 } as const;
+export const FACADE = { plain: 0, house: 1, shop: 2, apartments: 3, office: 4, church: 5, tiles: 6, side: 7, floor: 8 } as const;
 
 /** Doors and windows are drawn in the shader, so that they cost no geometry. */
 export const buildingMaterial = new MeshLambertMaterial({ vertexColors: true });
@@ -143,7 +145,13 @@ buildingMaterial.onBeforeCompile = paintWith(
     vec2 aa = fwidth(p) * 0.75 + 1e-4;
     float near = 1.0 - smoothstep(0.3, 0.75, max(aa.x, aa.y));
     vec3 wall = diffuseColor.rgb;
-    if (style == 6.0) {
+    if (style == 8.0) {
+      // Follows Largo de São Bento, the only place with a raised floor so far.
+      vec2 q = vec2(vPlace.x * 0.6047 + vPlace.z * 0.7965, vPlace.z * 0.6047 - vPlace.x * 0.7965) / 0.42;
+      vec2 w = fwidth(q);
+      vec2 d = 1.0 - smoothstep(vec2(0.03), vec2(0.03) + w, abs(fract(q - 0.5) - 0.5));
+      diffuseColor.rgb *= 0.97 + 0.09 * hash2(floor(q)) - 0.17 * max(d.x, d.y) * (1.0 - smoothstep(0.25, 0.6, max(w.x, w.y)));
+    } else if (style == 6.0) {
       float row = abs(fract(p.y * 2.6) - 0.5) * 2.0;
       float column = abs(fract(p.x * 3.2) - 0.5) * 2.0;
       float detail = 1.0 - smoothstep(0.1, 0.35, max(aa.x, aa.y));

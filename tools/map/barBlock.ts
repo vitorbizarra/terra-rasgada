@@ -66,9 +66,6 @@ const railing: PlacedLandmark[] = ([
 ] as [XZ, XZ, number, number][]).map(([a, b, t, side]) =>
   landmark('plantedRailing', along(a, b, t, side), headingTo(along(a, b, t, side), along(a, b, t))));
 
-const stoneWalls: PlacedLandmark[] = [9, 15.1, 21.2, 34, 40.1, 46.2, 52.3, 58.4].map((t) =>
-  landmark('stoneWall', along(EAST_STREET.a, EAST_STREET.b, t, 8), headingTo(along(EAST_STREET.a, EAST_STREET.b, t, 8), along(EAST_STREET.a, EAST_STREET.b, t))));
-
 const palms: PlacedLandmark[] = ([
   // Leaning row along the wall of the parking lot, and the group in the empty lot.
   ...[3.2, 5.9, 8.4, 11.2, 13.8, 16.6, 20.5, 25].map((d, i) => mota(S.pink + 1.5 + (i % 2) * 0.5, d)),
@@ -138,12 +135,10 @@ export const BAR_BLOCK = {
     onWall('billboardWall', along(HOUSE.north, HOUSE.backNorth, 0, 0.13), along(HOUSE.north, HOUSE.backNorth, 22, 0.13), houseInside),
     onWall('sacristyFront', HOUSE.north, HOUSE.south, houseInside),
     onWall('churchyardWall', HOUSE.south, [-218.2, 186.9], houseInside),
-    ...railing, ...stoneWalls,
+    ...railing,
     ...sections(['wingWall', 'sunWall'], SCHOOL.north, SCHOOL.south, SCHOOL.inside),
     onWall('yellowHouseFront', YELLOW.north, YELLOW.corner, YELLOW.inside),
     onWall('yellowHouseFront', YELLOW.corner, YELLOW.west, YELLOW.inside),
-    landmark('taxiStand', [-173.5, 198.5], headingTo([0, 0], [0.8, -0.6])),
-    landmark('dumpster', along(EAST_STREET.a, EAST_STREET.b, 32, 6.9), headingTo([0, 0], [0.797, -0.605])),
     landmark('hoop', mid(court[0]!, court[1]!), headingTo(mid(court[0]!, court[1]!), mid(court[2]!, court[3]!))),
     landmark('hoop', mid(court[2]!, court[3]!), headingTo(mid(court[2]!, court[3]!), mid(court[0]!, court[1]!))),
 
@@ -167,8 +162,8 @@ export const BAR_BLOCK = {
     prop('tree', onSquare(17.5, 6), 1.5), prop('ipeYellow', onSquare(29.5, 5.5), 0.8), prop('tree', onSquare(40, 4.5), 1.55), prop('tree', onSquare(34, 14), 1.4),
     // Largo de São Bento.
     prop('palm', [-216.6, 180.2], 1.3), prop('palm', [-232.5, 164.6], 1.1),
-    ...[9, 27, 45].flatMap((t) => [prop('palm', along(SCHOOL.north, YELLOW.corner, t, -7.2), 1.35, t), prop('lamp', along(SCHOOL.north, YELLOW.corner, t + 4, -9.6))]),
-    ...[18, 36].map((t) => prop('bench', along(SCHOOL.north, YELLOW.corner, t, -8.6), 1, headingTo([0, 0], [-0.813, 0.582]))),
+    ...[9, 27, 45].flatMap((t) => [prop('palm', along(SCHOOL.north, YELLOW.corner, t, -7.2), 1.35, t), prop('twinLamp', along(SCHOOL.north, YELLOW.corner, t + 4, -6.8))]),
+    ...[18, 36].map((t) => prop('bench', along(SCHOOL.north, YELLOW.corner, t, -7), 1, headingTo([0, 0], [-0.813, 0.582]))),
     prop('tree', [-196, 270], 1.2), prop('tree', [-187, 276], 1.1),
   ] satisfies PlacedProp[],
 
@@ -184,7 +179,7 @@ export const BAR_BLOCK = {
     ...court.map((p, i) => white(strip(mid(p, [-182.2, 261.6], 0.06), mid(court[(i + 1) % 4]!, [-182.2, 261.6], 0.06), 0.1))),
     white(strip(mid(court[1]!, court[2]!), mid(court[3]!, court[0]!), 0.1)),
     // Bands of red tiles on the largo.
-    { ring: strip(along(SCHOOL.north, YELLOW.corner, 2, -11), along(SCHOOL.north, YELLOW.corner, 48, -11), 0.5), color: 'red' },
+    { ring: strip(along(SCHOOL.north, YELLOW.corner, 2, -5.8), along(SCHOOL.north, YELLOW.corner, 48, -5.8), 0.5), color: 'red' },
     { ring: strip([-146.5, 281], [-119, 263.4], 0.5), color: 'red' },
     mosaic('mosaicWalk', [onSquare(0.5, -1.2), onSquare(63, -1.2), 2.3]),
     mosaic('mosaicWalk', [along(GARDEN.corner, YELLOW.corner, 0, 1.1), along(GARDEN.corner, YELLOW.corner, 85, 1.1), 2]),

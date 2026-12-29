@@ -1,6 +1,6 @@
-import type { PavingColor } from '../../shared/mapFormat.ts';
 import { BAR_BLOCK } from './barBlock.ts';
 import { BARAUNA } from './barauna.ts';
+import { LARGO } from './largo.ts';
 import { cm, headingTo, landmark, mid, onWall, row, strip } from './placing.ts';
 import type { Places, Ring, XZ } from './placing.ts';
 
@@ -21,9 +21,6 @@ const bentoSquare: Ring = [
   [-250, 170.5], [-238, 161], [-226, 159], [-204, 176], [-176, 187], [-168, 197], [-180, 212], [-181, 232], [-176, 242], [-180, 243.5],
   [-183.1, 235.6], [-189.4, 223.8], [-215.6, 185.1], [-218.2, 186.9], [-221.8, 181.6], [-226.3, 175], [-237, 172],
 ];
-const bentoTerrace: Ring = [[-181, 243], [-174, 235], [-160, 243], [-157, 252], [-166, 260], [-172, 260]];
-const bentoPaths: Ring[] = [strip([-152, 207], [-171, 239], 4), strip([-163, 248], [-122, 264], 4), strip([-160, 252], [-150, 280], 4)];
-
 
 /* Fórum Velho. The outline includes the portico, which here is open. */
 const FORUM = { west: [-317.07, 341.66] as XZ, north: [-293.09, 324.84] as XZ, inside: [-300, 340] as XZ };
@@ -103,7 +100,10 @@ export const PLACES: Places = {
     w482953885: { look: 'warehouse', height: 7 },
   },
 
+  streets: { ...BARAUNA.streets, ...LARGO.streets },
+
   extraBuildings: [
+    ...LARGO.extraBuildings,
     ...BARAUNA.extraBuildings,
     ...BAR_BLOCK.extraBuildings,
     {
@@ -128,8 +128,7 @@ export const PLACES: Places = {
 
   plazas: [
     bentoSquare,
-    bentoTerrace,
-    ...bentoPaths,
+    ...LARGO.plazas,
     ...BARAUNA.plazas,
     ...BAR_BLOCK.plazas,
     // In front of the stairs of the Fórum.
@@ -148,8 +147,6 @@ export const PLACES: Places = {
 
   greens: [
     barGarden,
-    // Garden of the largo.
-    [[-168, 195], [-111, 269], [-149.5, 291], [-149.3, 283.3], [-160.8, 266.2], [-169, 271.7], [-182, 240], [-183, 212]],
     ...BAR_BLOCK.greens,
     // Woods between Rua Padre Luiz and the hospital.
     [
@@ -168,8 +165,7 @@ export const PLACES: Places = {
     [lot(0, -0.2), lot(GARAGE.from, -0.2), lot(GARAGE.from, 17.5), lot(0, 17.5)],
     [lot(GARAGE.from - 1, -0.2), lot(GARAGE.to + 1, -0.2), lot(GARAGE.to + 1, GARAGE.depth + 1), lot(GARAGE.from - 1, GARAGE.depth + 1)],
     bentoSquare,
-    ...bentoPaths,
-    bentoTerrace,
+    ...LARGO.designed,
     ...BARAUNA.designed,
     ...BAR_BLOCK.designed,
     strip([-321, 336.7], [-295, 318.6], 8),
@@ -190,12 +186,13 @@ export const PLACES: Places = {
     onWall('monasteryFront', BENTO.gap, BENTO.east, BENTO.inside),
     onWall('oldHouseFront', [-189.46, 226.13], [-183.14, 235.59], [-194, 236]),
     landmark('founderStatue', BENTO.statue, bentoFront),
-    landmark('bust', [-177, 222], bentoFront),
+    landmark('bust', [-188, 190.5], bentoFront),
     landmark('flagpoles', [-207.8, 185.2], bentoFront),
-    ...([[-190, 205], [-184.5, 195], [-181, 219]] as XZ[]).map((p) => landmark('planter', p, 0)),
+    ...([[-190, 205], [-190.5, 194]] as XZ[]).map((p) => landmark('planter', p, 0)),
 
     ...BARAUNA.landmarks,
     ...BAR_BLOCK.landmarks,
+    ...LARGO.landmarks,
     onWall('forumFront', FORUM.west, FORUM.north, FORUM.inside),
 
     onWall('cathedralFront', CATHEDRAL.north, CATHEDRAL.south, CATHEDRAL.inside),
@@ -221,14 +218,15 @@ export const PLACES: Places = {
     }),
 
     // Tall palms and shade in front of the monastery.
-    ...([[-190, 205], [-184.5, 195], [-181, 219]] as XZ[]).map(([x, z]) => ({ kind: 'palm' as const, x, z, scale: 1.35 })),
-    ...([[-192, 187], [-179, 202], [-184, 226], [-171, 245], [-164, 253]] as XZ[]).map(([x, z]) => ({ kind: 'lamp' as const, x, z })),
-    ...([[-186, 211], [-182.5, 229], [-167, 241], [-164, 256]] as XZ[]).map(([x, z]) => ({ kind: 'bench' as const, x, z, heading: bentoFront })),
+    ...([[-190, 205], [-190.5, 194]] as XZ[]).map(([x, z]) => ({ kind: 'palm' as const, x, z, scale: 1.35 })),
+    ...([[-192, 187.5], [-184, 226], [-171, 245]] as XZ[]).map(([x, z]) => ({ kind: 'twinLamp' as const, x, z })),
+    ...([[-186, 211], [-182.5, 229], [-169, 243], [-164, 256]] as XZ[]).map(([x, z]) => ({ kind: 'bench' as const, x, z, heading: bentoFront })),
     { kind: 'tree', x: -172, z: 251, scale: 1.3 },
     { kind: 'bin', x: -181, z: 206 },
 
     ...BARAUNA.props,
     ...BAR_BLOCK.props,
+    ...LARGO.props,
 
     // Praça Coronel Fernando Prestes: palms, benches and lamps in rows.
     ...row('palm', [-38, -14], [-6, 28], 8.8, 0, 1.6),
@@ -244,17 +242,16 @@ export const PLACES: Places = {
 
   paving: [
     // Square of tiles around the founder, with bands towards the church and the street.
-    ...[4.2, 6.2].flatMap((r, k) => {
+    ...LARGO.paving,
+    ...[4.2, 6.2].flatMap((r) => {
       const u: XZ = [0.562, 0.827];
       const n: XZ = [0.827, -0.562];
       const at = (s: number, d: number): XZ => [BENTO.statue[0] + u[0] * s + n[0] * d, BENTO.statue[1] + u[1] * s + n[1] * d];
-      const color: PavingColor = k ? 'blue' : 'red';
       return ([[-r, -r, r, -r], [r, -r, r, r], [r, r, -r, r], [-r, r, -r, -r]] as const).map(([s0, d0, s1, d1]) => ({
-        ring: strip(at(s0, d0), at(s1, d1), 0.7), color,
+        ring: strip(at(s0, d0), at(s1, d1), 0.7), color: 'red' as const,
       }));
     }),
     { ring: strip([-213, 180.5], [-183.5, 224], 0.7), color: 'red' },
-    { ring: strip([-210.5, 179], [-187, 213.5], 0.5), color: 'blue' },
 
     ...BARAUNA.paving,
     ...BAR_BLOCK.paving,

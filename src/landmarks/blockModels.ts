@@ -26,12 +26,12 @@ const BRICK = 0xa9583c;
 /** Front of the ground floor. Everything else of a shop is drawn over it. */
 const FRONT = 0.08;
 
-const post = (x: number, z: number, y0: number, y1: number, w: number, d: number, color: number): Part => box(x, z, y0, y1, w, d, color, { solid: 'post' });
+export const post = (x: number, z: number, y0: number, y1: number, w: number, d: number, color: number): Part => box(x, z, y0, y1, w, d, color, { solid: 'post' });
 /** Invisible barrier for things made of thin bars. */
-const barrier = (x0: number, x1: number, y: number, z = 0): Part =>
+export const barrier = (x0: number, x1: number, y: number, z = 0): Part =>
   ({ shape: 'ramp', x0, x1, color: BLACK, solid: 'post', back: { z: z - 0.05, y }, front: { z: z + 0.05, y } });
 
-function awning(x: number, width: number, y: number, color: number, reach = 1.1): Part[] {
+export function awning(x: number, width: number, y: number, color: number, reach = 1.1): Part[] {
   const a = x - width / 2, b = x + width / 2;
   return [
     sheet([[a, y, FRONT], [b, y, FRONT], [b, y - 0.45, reach], [a, y - 0.45, reach]], color),
@@ -39,22 +39,22 @@ function awning(x: number, width: number, y: number, color: number, reach = 1.1)
   ];
 }
 
-const shutter = (x: number, y1: number, width: number, color: number): Part[] => [
+export const shutter = (x: number, y1: number, width: number, color: number): Part[] => [
   plate(rect(x, 0, y1, width), FRONT, FRONT + 0.03, color),
   ...series(Math.round(y1 / 0.25), 0.15, y1 - 0.1).map((y) => plate(rect(x, y, y + 0.04, width), FRONT + 0.03, FRONT + 0.045, 0x55595c)),
 ];
 
 /** Glass front with thin metal posts. */
-const glass = (x: number, y1: number, width: number, panes: number): Part[] => [
+export const glass = (x: number, y1: number, width: number, panes: number): Part[] => [
   plate(rect(x, 0.1, y1, width), FRONT, FRONT + 0.02, GLASS),
   ...series(panes + 1, x - width / 2 + 0.03, x + width / 2 - 0.03).map((p) => plate(rect(p, 0.1, y1, 0.06), FRONT + 0.02, FRONT + 0.06, 0xc9ccc8)),
   plate(rect(x, 0.6, 0.66, width), FRONT + 0.02, FRONT + 0.05, 0xc9ccc8),
 ];
 
 /** Lit sign over a shop, with its text. */
-const sign = (x: number, y0: number, y1: number, width: number, color: number): Part => box(x, 0.2, y0, y1, width, 0.24, color, { under: true });
+export const sign = (x: number, y0: number, y1: number, width: number, color: number): Part => box(x, 0.2, y0, y1, width, 0.24, color, { under: true });
 const hex = (color: number): string => `#${color.toString(16).padStart(6, '0')}`;
-const lettering = (text: string, x: number, y: number, width: number, height: number, background: number, ink = '#ffffff', z = 0.325): EngravedText =>
+export const lettering = (text: string, x: number, y: number, width: number, height: number, background: number, ink = '#ffffff', z = 0.325): EngravedText =>
   ({ text, x, y, z, width, height, background: hex(background), ink });
 
 /** Old concrete marquee and the two floors of the grey building of the bar above it. */
@@ -384,17 +384,20 @@ export const churchyardWall = (): LandmarkModel => ({
 /** Wall of the school yard on the largo, with a blue bird, and the brown gate beside it. */
 export function wingWall(): LandmarkModel {
   const feather = (x: number, y: number, side: number, i: number): Part => {
-    const a = 0.25 + i * 0.24, c = Math.cos(a), s = Math.sin(a);
+    const a = 0.35 + i * 0.2, c = Math.cos(a), s = Math.sin(a), l = 1.75 - i * 0.12;
     const at = (d: number, k: number): P2 => [x + side * (c * d - s * k), y + s * d + c * k];
-    const ring = [at(0, 0), at(0.8, -0.13), at(1.5, 0), at(0.8, 0.13)];
-    return plate(side > 0 ? ring : ring.reverse(), 0.13 + i * 0.002, 0.145 + i * 0.002, [0x2f62ad, 0x5f9ad0, 0x24407a][i % 3]!);
+    const ring = [at(0, 0), at(l * 0.55, -0.13), at(l, 0), at(l * 0.55, 0.13)];
+    return plate(side > 0 ? ring : ring.reverse(), 0.13 + i * 0.002, 0.145 + i * 0.002, [0x24407a, 0x5f9ad0, 0x8a8f9a, 0x3f62a8][i % 4]!);
   };
+  const x = -2.6;
   return {
     parts: [
-      box(-2.3, 0, SUNK, 2.3, 10.2, 0.26, 0xefece4, { solid: 'wall' }), box(-2.3, 0, 2.3, 2.4, 10.3, 0.4, 0xcfc8b8, { under: true }),
-      ...[-1, 1].flatMap((side) => series(5, 0, 4).map((i) => feather(0.6 + side * 0.16, 0.6, side, i))), plate(ellipse(0.6, 0.9, 0.2, 0.42, 9), 0.15, 0.17, INK), plate(ellipse(0.6, 1.42, 0.15, 0.16, 8), 0.15, 0.17, 0x2f62ad),
-      ...tag(-6.6, 1, 12, 0.6, 0x9aa0a3, 0.13),
-      ...[2.95, 7.3].map((x) => post(x, 0, SUNK, 2.7, 0.35, 0.4, 0xe6cf86)), box(5.1, 0, SUNK, 2.4, 4.1, 0.1, 0x6a3a26, { solid: 'wall' }), ...series(17, 3.2, 7).map((x) => plate(rect(x, 0.05, 2.35, 0.04), 0.05, 0.06, 0x4a241a)),
+      box(1.9, 0, SUNK, 2.3, 11, 0.26, 0xefece4, { solid: 'wall' }), box(1.9, 0, 2.3, 2.4, 11.1, 0.4, 0xcfc8b8, { under: true }), plate(rect(x + 0.5, 0, 2.3, 4), 0.13, 0.132, 0xead9a8),
+      // Bird with open wings and a long beak.
+      ...[-1, 1].flatMap((side) => series(6, 0, 5).map((i) => feather(x + side * 0.12, 0.85, side, i))), plate(ellipse(x, 0.95, 0.19, 0.5, 9), 0.15, 0.17, 0x24407a), plate(ellipse(x, 0.8, 0.12, 0.28, 8), 0.17, 0.175, 0xc9d3da), plate(ellipse(x + 0.08, 1.5, 0.17, 0.15, 8), 0.15, 0.17, 0x3f62a8), plate([[x + 0.2, 1.46], [x + 0.75, 1.62], [x + 0.2, 1.54]], 0.15, 0.17, INK),
+      ...tag(2.6, 1, 12, 0.6, 0x9aa0a3, 0.13), ...tag(5.6, 0.7, 6, 0.5, INK, 0.13),
+      // Small wooden gate.
+      ...[-7.25, -3.95].map((p) => post(p, 0, SUNK, 2.6, 0.32, 0.36, 0xe6cf86)), box(-5.6, 0, SUNK, 1.9, 3, 0.08, 0x9a7040, { solid: 'wall' }), ...series(12, -6.9, -4.3).map((p) => plate(rect(p, 0.05, 1.85, 0.05), 0.04, 0.05, 0x6a4a28)),
     ],
   };
 }
@@ -402,16 +405,24 @@ export function wingWall(): LandmarkModel {
 /** Cream wall with a sun, rings and a face with curly hair. */
 export function sunWall(): LandmarkModel {
   const ring = (x: number, y: number, r: number, color: number): Part[] => [0, 1, 2].map((k) => plate(ellipse(x, y, r * (1 - k * 0.3), r * (1 - k * 0.3), 14), 0.13 + k * 0.01, 0.14 + k * 0.01, k === 1 ? 0xe9d9a4 : color));
+  const face = 5;
+  // Dark hair in the wind.
+  const lock = (i: number): Part[] => series(5, 0, 4).map((k) => {
+    const y = 1.95 - i * 0.24;
+    const at = (n: number): P2 => [face - 0.1 + n * 0.42, y + Math.sin(n * 1.1 + i) * 0.13 + n * 0.02];
+    return beam(at(k), at(k + 1), 0.16 - k * 0.02, 0.13, 0.142 + i * 0.001, i % 3 === 1 ? 0x4a3428 : INK);
+  });
   return {
     parts: [
-      box(0, 0, SUNK, 2.3, 14.9, 0.26, 0xe9d9a4, { solid: 'wall' }), box(0, 0, 2.3, 2.4, 15, 0.4, BROWN, { under: true }), plate(rect(0, SUNK, 0.3, 14.9), 0.13, 0.135, 0xc9b77e),
-      ...ring(-1, 1.25, 0.75, 0xb98a3a), ...ring(-5.8, 1.1, 0.5, 0x8a5a3a), ...ring(6.3, 1.2, 0.6, 0xc4694c),
-      ...Array.from({ length: 12 }, (_, i): Part => { const a = (i / 12) * Math.PI * 2; return beam([-1 + Math.cos(a) * 0.82, 1.25 + Math.sin(a) * 0.82], [-1 + Math.cos(a) * 1, 1.25 + Math.sin(a) * 1], 0.05, 0.13, 0.14, 0xb98a3a); }),
-      ...[[3, 1.7], [3.35, 1.85], [3.7, 1.75], [2.85, 1.35], [3.9, 1.4], [2.95, 1], [3.8, 1.05]].map(([x, y]) => plate(ellipse(x!, y!, 0.28, 0.28, 9), 0.13, 0.14, INK)),
-      plate(ellipse(3.38, 1.25, 0.33, 0.45, 12), 0.14, 0.15, 0x9a6242), ...[-0.13, 0.13].map((d) => plate(ellipse(3.38 + d, 1.35, 0.05, 0.035, 7), 0.15, 0.16, INK)), plate(ellipse(3.38, 1.02, 0.12, 0.04, 8), 0.15, 0.16, 0x8a2f2f),
-      ...series(9, -4.4, -2.4).map((x, i) => beam([x, 0.5], [x + 0.1, 1.2 + (i % 3) * 0.3], 0.05, 0.13, 0.14, 0x4f7a35)),
+      box(1.55, 0, SUNK, 2.3, 11.8, 0.26, 0xe9d9a4, { solid: 'wall' }), box(1.55, 0, 2.3, 2.4, 11.9, 0.4, BROWN, { under: true }), plate(rect(1.55, SUNK, 0.3, 11.8), 0.13, 0.135, 0xc9b77e),
+      // Brown gate beside the yellow house.
+      ...[-7.3, -4.4].map((x) => post(x, 0, SUNK, 2.7, 0.3, 0.4, 0xe6cf86)), box(-5.85, 0, SUNK, 2.4, 2.7, 0.1, 0x6a3a26, { solid: 'wall' }), ...series(12, -7.05, -4.65).map((x) => plate(rect(x, 0.05, 2.35, 0.04), 0.05, 0.06, 0x4a241a)),
+      ...ring(1.7, 1.3, 0.72, 0xb98a3a), ...ring(2.35, 0.75, 0.34, 0xc4694c), plate(ellipse(0.95, 1.85, 0.2, 0.12, 8), 0.13, 0.14, 0x8a5a3a),
+      ...series(8, 0, 7).flatMap(lock), plate(ellipse(face + 0.15, 1.75, 0.62, 0.42, 12), 0.142, 0.15, INK),
+      plate(ellipse(face - 0.12, 1.25, 0.36, 0.52, 13), 0.155, 0.165, 0xc99a76), plate(ellipse(face + 0.12, 1.66, 0.42, 0.22, 10), 0.165, 0.17, INK), ...[-0.24, 0.02].flatMap((d) => [plate(ellipse(face - 0.12 + d, 1.35, 0.075, 0.03, 8), 0.17, 0.175, INK), plate(rect(face - 0.12 + d, 1.43, 1.455, 0.16), 0.17, 0.175, INK)]), plate(ellipse(face - 0.22, 0.98, 0.11, 0.05, 8), 0.17, 0.175, 0x9a3a34),
+      ...series(9, 6.1, 7.2).map((x, i) => beam([x, 0.4], [x + 0.1, 0.9 + (i % 3) * 0.25], 0.05, 0.13, 0.14, 0x4f7a35)),
     ],
-    texts: [lettering('QUINTAL', 0.95, 1.25, 1.7, 0.5, 0xe9d9a4, '#5a3322', 0.145)],
+    texts: [lettering('QUINTAL', -1.6, 1.35, 3.6, 0.85, 0xe9d9a4, '#5a3322', 0.145)],
   };
 }
 
@@ -513,18 +524,6 @@ export function plantedRailing(): LandmarkModel {
       ...[-2.3, 0, 2.3].map((x) => box(x, 0, SUNK, 0.8, 0.07, 0.07, RAIL_BLUE)), ...[0.42, 0.78].map((y) => box(0, 0, y, y + 0.07, 5, 0.07, RAIL_BLUE, { under: true })), barrier(-2.5, 2.5, 0.85),
       box(0, -0.65, SUNK, 0.05, 5, 1, 0x7a5a3c),
       ...[[-1.9, -0.6, 1], [-1.1, -0.75, 1.3], [-0.2, -0.55, 1.1], [0.7, -0.75, 1.35], [1.6, -0.6, 0.95]].flatMap(([x, z, h]) => leaves(x!, z!, h!)),
-    ],
-  };
-}
-
-/** Low stone wall of the garden of the largo, with the blue railing on top. */
-export function stoneWall(): LandmarkModel {
-  const stones = [0xb59a72, 0x9a8462, 0xc4ab84, 0x8a7658, 0xa88a60];
-  return {
-    parts: [
-      box(0, 0, SUNK, 0.72, 6.1, 0.4, 0x7a6a54, { solid: 'wall' }),
-      ...Array.from({ length: 33 }, (_, i) => plate(ellipse(-2.75 + (i % 11) * 0.55 + (Math.floor(i / 11) % 2) * 0.12, 0.13 + Math.floor(i / 11) * 0.23, 0.26, 0.105, 6), 0.2, 0.215 + (i % 3) * 0.01, stones[(i * 7) % 5]!)),
-      ...[-2.8, -0.95, 0.95, 2.8].map((x) => box(x, 0, 0.72, 1.4, 0.07, 0.07, RAIL_BLUE)), ...[1.02, 1.36].map((y) => box(0, 0, y, y + 0.07, 6.1, 0.07, RAIL_BLUE, { under: true })), barrier(-3.05, 3.05, 1.45),
     ],
   };
 }

@@ -3,8 +3,12 @@ import { barTables, billiardGarage, cornerBar, flowerKiosk, graffitiWall, muralW
 import {
   curtainShop, loanShops, lunchCounter, opticianShop, fabricShop, sewingMural, fashionMural, peelingWall, tanWall, tanCornerWall, greyWall,
   paintedGreyWall, greyWallDoor, daisyWall, rosyWall, parkingWall, lotWall, lotGate, billboardWall, sacristyFront, churchyardWall, wingWall,
-  sunWall, yellowHouseFront, greenGates, rustyFence, scrollGate, skirtPalm, plantedRailing, stoneWall, hoop, dumpster, lotSign,
+  sunWall, yellowHouseFront, greenGates, rustyFence, scrollGate, skirtPalm, plantedRailing, hoop, dumpster, lotSign,
 } from './blockModels.ts';
+import {
+  blackFence, blueHouseFront, blueHouseSide, brickBalcony, dishYard, fencedBed, greenCorner, largoTerrace, marbleGlass, marbleShutters, ribbonOffices,
+  taxiShelter, towerSide, yellowTower,
+} from './largoModels.ts';
 import {
   beigeDepot, blueFlats, convenienceStore, cornerBazaar, creamHouse, greenHouse, greyShop, ivyHouse,
   paintedGate, registryFront, registryGate, slattedFence, slattedOffice, tealGarage, yellowBalcony,
@@ -76,21 +80,28 @@ function churchFront(): LandmarkModel {
   return { parts };
 }
 
-/** Monastery of São Bento: bare grey plaster, light blue windows. */
+/** Monastery of São Bento during its restoration: bare bricks, what is left of the plaster, light blue windows and a hoarding along the base. */
 function monasteryFront(): LandmarkModel {
   const half = 16.9;
   const blue: WindowStyle = { frame: 0xd8dccf, pane: 0x7fa9bd, grid: [2, 3], border: 0.14 };
   const columns = series(11, -15, 15);
   const parts: Part[] = [
-    ...series(12, -half + 0.35, half - 0.35).filter((_, i) => i % 2 === 0 || i === 11).map((x) => box(x, 0.12, SUNK, 7.5, 0.55, 0.24, 0xa79f92)),
+    ...series(12, -half + 0.35, half - 0.35).filter((_, i) => i % 2 === 0 || i === 11).map((x) => box(x, 0.12, SUNK, 7.5, 0.55, 0.24, 0xb8ab94)),
     box(0, 0.12, SUNK, 0.7, 2 * half, 0.24, 0x8d857a),
     box(0, 0.25, 7.5, 7.9, 2 * half + 0.2, 0.5, 0xc5bdae, { under: true }),
     box(0, -0.05, 7.9, 9, 2 * half, 0.3, 0xada598),
     box(0, -0.05, 9, 9.15, 2 * half + 0.1, 0.45, 0xc5bdae),
     ...series(9, -half + 0.4, half - 0.4).map((x) => round(x, -0.05, 9.15, 9.9, 0.2, 0.04, 0xc5bdae, 6)),
-    // Where the plaster is gone, the red of the rammed earth shows.
+    // Between the pilasters the plaster is gone: bricks, earth and patches of old paint.
+    ...([[-15, 3, 0], [-9.4, 5.6, 1], [-3.7, 2.4, 0], [3.9, 2.6, 1], [9.4, 5.4, 0], [15, 2.8, 1]] as const).flatMap(([x, w, k]) => [plate(rect(x, 0.7, 7.4, w), 0, 0.015, k ? 0xb5603a : 0xa8553a), plate(rect(x + 0.2, 0.7, 3.2 + k, w * 0.7), 0.015, 0.02, k ? 0xa9977e : 0xc7703f)]),
+    ...([[-12, 5.4, 0.9, 1.4], [-8.8, 6.8, 1.4, 0.4], [-2.6, 5.2, 0.5, 1.5], [3.4, 6.9, 1.6, 0.35], [9.2, 5.2, 0.8, 1.6], [12.4, 3.6, 0.6, 1.8], [-6, 3.5, 0.6, 0.8]] as const).map(([x, y, rx, ry]) => plate(ellipse(x, y, rx, ry, 7), 0.02, 0.03, 0xe0cfa8)),
     ...([[-13.4, 3.4, 1.5, 0.9], [-7.6, 2.6, 1, 1.3], [-4.4, 6.9, 1.2, 0.45], [4.7, 1.6, 1.1, 0.8], [7.6, 3.7, 1.7, 0.5], [13.5, 5.6, 0.6, 1.2], [10.6, 1.3, 0.8, 0.6]] as const)
-      .map(([x, y, rx, ry]) => plate(ellipse(x, y, rx, ry, 7), 0, 0.02, 0xb8694a)),
+      .map(([x, y, rx, ry]) => plate(ellipse(x, y, rx, ry, 7), 0.03, 0.035, 0xb8694a)),
+    // Balcony in the middle, between small columns.
+    ...[-1.5, -0.95, 0.95, 1.5].map((x) => round(x, 0.3, 4.3, 6.7, 0.13, 0.11, 0xd9d0bc, 7)), box(0, 0.35, 6.7, 7.05, 3.7, 0.5, 0xd9d0bc, { under: true }), box(0, 0.45, 4, 4.3, 3.9, 0.8, 0xd9d0bc, { under: true }),
+    // White boards with old pictures, on red posts.
+    ...series(12, -half + 1.4, half - 1.4).flatMap((x, i) => [box(x, 1.3, SUNK, 2.05, 2.66, 0.08, 0xf0eee8, { solid: 'wall' }), plate(rect(x, 0.6, 1.65, 1.5), 1.34, 1.35, [0xc9c5bc, 0xb9b4a9, 0xd6d2c8][i % 3]!), plate(rect(x - 0.3 + (i % 3) * 0.2, 0.75, 1.3, 0.6), 1.35, 1.355, 0x8f8a80), plate(rect(x + 0.35, 0.75, 1.05, 0.35), 1.35, 1.355, 0xa39e93)]),
+    ...series(13, -half, half).map((x) => box(x, 1.32, SUNK, 2.15, 0.14, 0.14, 0x9c2f2a)),
     ...columns.flatMap((x, i) => [
       ...windowPane(x, 4.7, 6.5, 1.15, 0, blue),
       plate(triangle(x, 6.75, 1.8, 0.5), 0, 0.22, 0xd8dccf),
@@ -497,7 +508,8 @@ const MODELS: Record<LandmarkKind, () => LandmarkModel> = {
   churchFront,
   monasteryFront,
   oldHouseFront: () => lowFront(11.3, 5, { frame: DARK_WOOD, pane: WOOD, grid: [2, 2], border: 0.12 }, WHITE, SHADE),
-  curtainShop, loanShops, lunchCounter, opticianShop, fabricShop, sewingMural, fashionMural, peelingWall, tanWall, tanCornerWall, greyWall, paintedGreyWall, greyWallDoor, daisyWall, rosyWall, parkingWall, lotWall, lotGate, billboardWall, sacristyFront, churchyardWall, wingWall, sunWall, yellowHouseFront, greenGates, rustyFence, scrollGate, skirtPalm, plantedRailing, stoneWall, hoop, dumpster, lotSign,
+  curtainShop, loanShops, lunchCounter, opticianShop, fabricShop, sewingMural, fashionMural, peelingWall, tanWall, tanCornerWall, greyWall, paintedGreyWall, greyWallDoor, daisyWall, rosyWall, parkingWall, lotWall, lotGate, billboardWall, sacristyFront, churchyardWall, wingWall, sunWall, yellowHouseFront, greenGates, rustyFence, scrollGate, skirtPalm, plantedRailing, hoop, dumpster, lotSign,
+  largoTerrace, taxiShelter, fencedBed, marbleShutters, marbleGlass, ribbonOffices, blackFence, yellowTower, towerSide, brickBalcony, dishYard, blueHouseFront, blueHouseSide, greenCorner,
   founderStatue,
   bust,
   flagpoles,

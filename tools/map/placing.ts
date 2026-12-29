@@ -19,6 +19,16 @@ export interface PlacedLandmark {
   x: number;
   z: number;
   heading: number;
+  /** Height above the ground, for what stands on a terrace. */
+  lift?: number;
+}
+
+/** What differs from the usual on one street, by the id of the way. */
+export interface StreetRules {
+  /** Side of the parked cars and the poles, along the way. The usual one is the right. */
+  parking?: 'left';
+  bays?: false;
+  trees?: false;
 }
 
 export interface PlacedPaving {
@@ -44,6 +54,7 @@ export interface Places {
   spawn?: ChosenSpawn;
   /** By id of the element in OpenStreetMap. */
   buildings: Record<string, KnownBuilding>;
+  streets: Record<string, StreetRules>;
   extraBuildings: { id: string; floorAt?: XZ; ring: Ring; height: number; use: BuildingUse; look: BuildingLook }[];
   /** Squares that are gardens. The others are mainly paved. */
   greenSquares: string[];

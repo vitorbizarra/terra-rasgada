@@ -210,6 +210,9 @@ const paving: PlacedPaving[] = [
 const START = at(-3.9, -38.6);
 
 export const BARAUNA = {
+  // The square has its own signs, taxis and motorbikes.
+  streets: { w265346281: { bays: false }, w265346283: { bays: false } } satisfies Places['streets'],
+
   spawn: {
     // On one side of the promenade, with the obelisk ahead and the car at the kerb behind.
     player: { x: START[0], z: START[1], heading: headingTo(START, OBELISK) },

@@ -1,7 +1,9 @@
 import { PROP_KINDS } from '../../shared/mapFormat.ts';
-import type { PropKind, PropPlacement, Vec3 } from '../../shared/mapFormat.ts';
+import type { Bay, BayUse, PropKind, PropPlacement, Vec3 } from '../../shared/mapFormat.ts';
 import type { Terrain } from '../../shared/terrain.ts';
 import { hash01, hasSidewalk } from './attributes.ts';
+import { isCommercial } from './lots.ts';
+import type { StreetRules } from './placing.ts';
 import type { PlanePoint } from './projection.ts';
 import { createRandom, pick } from './random.ts';
 import type { Raster } from './raster.ts';
@@ -16,10 +18,13 @@ export interface PlacedProp {
   z: number;
   heading?: number;
   scale?: number;
+  /** Height above the ground, for what stands on a terrace. */
+  lift?: number;
 }
 
 export interface PropInput {
   roads: RoadShape[];
+  streets: Record<string, StreetRules>;
   junctions: JunctionData[];
   terrain: Terrain;
   /** Buildings and walls. */
@@ -45,8 +50,8 @@ export interface PropInput {
 export const POLE_HEIGHT = 8;
 const POLE_SPACING = 32;
 const WIRE_REACH = 48;
-const PARKED = { slot: 6.2, minRoad: 6.6, halfWidth: 0.95, gap: 0.25, halfLength: 2.2 };
-const STREET_TREES: readonly PropKind[] = ['tree', 'tree', 'ipeYellow', 'ipePink', 'tree'];
+const PARKED = { slot: 5.5, share: 0.22, minRoad: 6.6, halfWidth: 0.95, gap: 0.25, halfLength: 2.2 };
+const STREET_TREES: readonly PropKind[] = ['tree', 'sibipiruna', 'ipeYellow', 'ipePink', 'tree'];
 const PARK_TREES: readonly PropKind[] = ['tree', 'tree', 'ipeYellow', 'ipePink', 'palm', 'tree'];
 const WOOD_TREES: readonly PropKind[] = ['tree', 'tree', 'tree', 'tree', 'tree', 'tree', 'palm', 'ipeYellow', 'ipePink'];
 const YARD_TREES: readonly PropKind[] = ['tree', 'tree', 'tree', 'tree', 'palm', 'ipeYellow', 'ipePink'];
@@ -55,18 +60,22 @@ const YARD_TREES: readonly PropKind[] = ['tree', 'tree', 'tree', 'tree', 'palm',
  * Street furniture. OpenStreetMap has almost none of it here, so apart from the
  * traffic lights the positions are plausible, not real.
  */
-export function placeProps(input: PropInput): { props: Props; wires: [Vec3, Vec3][] } {
+export function placeProps(input: PropInput): { props: Props; wires: [Vec3, Vec3][]; bays: Bay[] } {
   const props = Object.fromEntries(PROP_KINDS.map((k) => [k, [] as PropPlacement[]])) as Props;
   const wires: [Vec3, Vec3][] = [];
+  const bays: Bay[] = [];
   const { terrain, built, carriageway } = input;
   const inMap = (x: number, z: number): boolean => Math.max(Math.abs(x), Math.abs(z)) < input.half - 1.5;
-  const add = (kind: PropKind, x: number, z: number, heading = 0, scale = 1): void => {
-    props[kind].push([round(x), round(terrain.heightAt(x, z)), round(z), round(heading, 1000), round(scale)]);
+  const add = (kind: PropKind, x: number, z: number, heading = 0, scale = 1, lift = 0): void => {
+    props[kind].push([round(x), round(terrain.heightAt(x, z) + lift), round(z), round(heading, 1000), round(scale)]);
   };
   const nearJunction = (x: number, z: number, margin: number): boolean =>
     input.junctions.some((j) => Math.hypot(j.x - x, j.z - z) < j.radius + margin);
   const onSidewalk = (x: number, z: number, radius: number): boolean =>
     inMap(x, z) && built.isClear(x, z, radius) && carriageway.isClear(x, z, 0.3);
+
+  // Alleys and driveways, where parked cars would close the way.
+  const mouths = input.roads.filter((r) => r.use === 'vehicle' && !hasSidewalk(r.kind)).flatMap((r) => [r.line[0]!, r.line.at(-1)!]).map((p) => ({ x: p.x / 100, z: p.y / 100 }));
 
   for (const road of input.roads) {
     const walk = walkAlong(road);
@@ -78,41 +87,72 @@ export function placeProps(input: PropInput): { props: Props; wires: [Vec3, Vec3
       continue;
     }
     if (!hasSidewalk(road.kind)) continue;
+    const rules = input.streets[road.id] ?? {};
+    const kerb = rules.parking === 'left' ? -1 : 1;
 
     let last: { x: number; z: number; top: Vec3 } | null = null;
     for (let s = 6; s < walk.length; s += POLE_SPACING) {
-      const p = walk.at(s, road.width / 2 + 0.45);
+      const p = walk.at(s, kerb * (road.width / 2 + 0.45));
       if (!onSidewalk(p.x, p.z, 0.3) || nearJunction(p.x, p.z, -3)) continue;
-      add('pole', p.x, p.z, p.heading);
+      const kind = hash01(`pole/${road.id}/${s}`) < 0.2 ? 'transformerPole' : 'pole';
+      add(kind, p.x, p.z, p.heading + (kerb < 0 ? Math.PI : 0));
       const top: Vec3 = [round(p.x), round(terrain.heightAt(p.x, p.z) + POLE_HEIGHT - 0.7), round(p.z)];
       if (last && Math.hypot(last.x - p.x, last.z - p.z) < WIRE_REACH) wires.push([last.top, top]);
       last = { x: p.x, z: p.z, top };
     }
 
     const random = createRandom(`props/${road.id}`);
-    for (let s = 5; s < walk.length; s += 9 + random() * 14) {
-      const p = walk.at(s, -(road.width / 2 + 0.75));
+    for (let s = 5; s < walk.length && rules.trees !== false; s += 9 + random() * 14) {
+      const p = walk.at(s, -kerb * (road.width / 2 + 0.75));
       if (random() < 0.45 && onSidewalk(p.x, p.z, 0.55) && !nearJunction(p.x, p.z, 1)) {
         add(pick(STREET_TREES, random()), p.x, p.z, random() * 6.28, 0.6 + random() * 0.25);
       }
     }
 
+    // Small things that every street has. Places detailed by hand bring their own.
+    const kit = createRandom(`kit/${road.id}`);
+    const spare = (x: number, z: number): boolean => onSidewalk(x, z, 0.5) && input.designed.isClear(x, z, 0.5) && !nearJunction(x, z, 0);
+    for (let s = 14 + kit() * 12; s < walk.length - 4; s += 38) {
+      const p = walk.at(s, 0.9);
+      if (inMap(p.x, p.z) && built.isClear(p.x, p.z, 0.5)) add('manhole', p.x, p.z);
+    }
+    if (isCommercial(road)) {
+      for (let s = 20 + kit() * 20; s < walk.length - 4; s += 55) {
+        const p = walk.at(s, -kerb * (road.width / 2 + 0.5));
+        if (spare(p.x, p.z)) add('bin', p.x, p.z);
+      }
+      const p = walk.at(walk.length * 0.5, -kerb * (road.width / 2 + 0.9));
+      if (kit() < 0.35 && walk.length > 60 && spare(p.x, p.z)) add('phoneBooth', p.x, p.z, p.heading + (kerb * Math.PI) / 2);
+    }
+
     if (road.width < PARKED.minRoad) continue;
+    const marked = rules.bays !== false && (isCommercial(road) || hash01(`bays/${road.id}`) < 0.45);
+    let count = 0;
     for (let s = 4; s < walk.length - 4; s += PARKED.slot) {
-      const p = walk.at(s, road.width / 2 - PARKED.halfWidth - PARKED.gap);
-      if (random() > 0.24 || nearJunction(p.x, p.z, 5) || !inMap(p.x, p.z)) continue;
+      const p = walk.at(s, kerb * (road.width / 2 - PARKED.halfWidth - PARKED.gap));
+      const parked = random() < PARKED.share;
+      const turned = random() < 0.12;
+      if (nearJunction(p.x, p.z, 5.5) || !inMap(p.x, p.z)) continue;
+      if (mouths.some((m) => Math.hypot(m.x - p.x, m.z - p.z) < road.width / 2 + 4)) continue;
       if (input.keepFree.some((k) => Math.hypot(k.x - p.x, k.z - p.z) < 22) || !built.isClear(p.x, p.z, PARKED.halfLength)) continue;
       // The outer side has to be free as well, or there would be no room left to pass.
-      const middle = walk.at(s, -0.6);
+      const middle = walk.at(s, -kerb * 0.6);
       if (!built.isClear(middle.x, middle.z, 1.6)) continue;
-      add('parkedCar', p.x, p.z, p.heading + (random() < 0.12 ? Math.PI : 0));
+      let use: BayUse = 'car';
+      if (marked) {
+        use = count % 9 === 4 ? 'disabled' : count % 9 === 7 ? 'motorbike' : 'car';
+        bays.push({ position: [round(p.x), round(terrain.heightAt(p.x, p.z)), round(p.z)], heading: round(p.heading, 1000), kerb, use });
+        const post = walk.at(Math.max(0, s - PARKED.slot / 2), kerb * (road.width / 2 + 0.35));
+        if (count++ % 5 === 0 && onSidewalk(post.x, post.z, 0.15)) add('signPost', post.x, post.z, p.heading);
+      }
+      if (parked && use === 'car') add('parkedCar', p.x, p.z, p.heading + (turned ? Math.PI : 0));
     }
   }
 
-  for (const p of input.placed) add(p.kind, p.x, p.z, p.heading, p.scale);
+  for (const p of input.placed) add(p.kind, p.x, p.z, p.heading, p.scale, p.lift);
   scatter(input, add);
   for (const s of input.signals) placeSignal(s, input, onSidewalk, add);
-  return { props, wires };
+  return { props, wires, bays };
 }
 
 type Add = (kind: PropKind, x: number, z: number, heading?: number, scale?: number) => void;

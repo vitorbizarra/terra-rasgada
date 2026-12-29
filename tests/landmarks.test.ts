@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { TERRACE_BACK, TERRACE_FRONT, TERRACE_STAIRS, largoPoint, terraceFront, terraceGround, terraceLevel, terraceLift } from '../shared/largoTerrace.ts';
 import { LANDMARK_KINDS } from '../shared/mapFormat.ts';
 import type { Landmark, LandmarkKind, Polygon } from '../shared/mapFormat.ts';
 import { landmarkModel } from '../src/landmarks/models.ts';
 import { corners, placer } from '../src/landmarks/placement.ts';
+import { PLAYER } from '../src/config/tuning.ts';
 import { insidePolygon } from '../src/world/polygon.ts';
+import { Terrain } from '../shared/terrain.ts';
 import { PLACES } from '../tools/map/places.ts';
 import { createHarness, insideBuilding, manifest, tiles } from './harness.ts';
 
@@ -72,6 +75,64 @@ describe('real places', () => {
         expect(part.z1).toBeGreaterThan(part.z0);
       }
     }
+  });
+});
+
+describe('Largo de São Bento', () => {
+  const terrain = new Terrain(manifest.terrain);
+
+  it('has a terrace that fits the ground of the map', () => {
+    for (let t = 16; t <= 80; t += 4) {
+      for (let o = terraceFront(t); o <= TERRACE_BACK; o += 3) {
+        expect(Math.abs(terraceGround(t, o) - terrain.heightAt(...largoPoint(t, o))), `${t}, ${o}`).toBeLessThan(0.08);
+      }
+      // It meets the square at the back, and is well above the sidewalk in front of the stairs.
+      expect(terraceLift(t, TERRACE_BACK)).toBeLessThan(0.1);
+    }
+    expect(terraceLift(TERRACE_STAIRS.from, 8.7)).toBeGreaterThan(0.9);
+    expect(terraceLift(TERRACE_FRONT[0]![0] - 1, 28)).toBe(0);
+  });
+
+  const walkTo = async (points: [number, number][], seconds: number) => {
+    const { sim, run, playerAt } = await createHarness();
+    const at = points.map(([t, o]) => largoPoint(t, o));
+    sim.player.place(at[0]![0], terrain.heightAt(...at[0]!) + terraceLift(...points[0]!), at[0]![1], 0);
+    run(0.5, {});
+    for (const [x, z] of at.slice(1)) {
+      for (let i = 0; i < seconds * 10 && Math.hypot(playerAt().x - x, playerAt().z - z) > 0.5; i++) {
+        run(0.1, { forward: 1, cameraYaw: Math.atan2(playerAt().x - x, playerAt().z - z) });
+      }
+    }
+    const [x, z] = at.at(-1)!;
+    return { left: Math.hypot(playerAt().x - x, playerAt().z - z), y: playerAt().y - PLAYER.radius - PLAYER.halfHeight };
+  };
+
+  it.each([['south', 58.6], ['north', 49.4]])('is climbed from the sidewalk by the %s stairs, and crossed to the square', async (_, foot) => {
+    const { left, y } = await walkTo([[foot, 7.7], [53.9, 7.7], [53.9, 12], [53.9, 34]], 10);
+    expect(left).toBeLessThan(0.6);
+    expect(Math.abs(y - terrain.heightAt(...largoPoint(53.9, 34)))).toBeLessThan(0.15);
+  });
+
+  it('carries the player on top of the garden', async () => {
+    const { left, y } = await walkTo([[53.9, 14], [46, 12]], 6);
+    expect(left).toBeLessThan(0.6);
+    expect(Math.abs(y - terraceLevel(46, 12))).toBeLessThan(0.15);
+  });
+
+  it('cannot be entered through its wall', async () => {
+    const { left } = await walkTo([[64, 6.2], [64, 14]], 4);
+    expect(left).toBeGreaterThan(4);
+  });
+});
+
+describe('parking bays', () => {
+  it('are on the streets, away from the crossings', () => {
+    const streets = tiles.flatMap((t) => t.surfaces.road);
+    const bays = tiles.flatMap((t) => t.bays);
+    expect(bays.length).toBeGreaterThan(200);
+    expect(bays.filter((b) => !streets.some((s) => insidePolygon(b.position[0], b.position[2], s)))).toEqual([]);
+    const crosswalks = tiles.flatMap((t) => t.crosswalks);
+    expect(bays.filter((b) => crosswalks.some((c) => Math.hypot(b.position[0] - c.position[0], b.position[2] - c.position[2]) < 3))).toEqual([]);
   });
 });
 

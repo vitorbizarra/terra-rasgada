@@ -11,6 +11,13 @@ const WHITE = new Color(1, 1, 1);
 const WOOD = new Color(0x8a5a38);
 const DARK = new Color(0x26282b);
 const LAMP = new Color(0xf6e3b0);
+const BARK = new Color(0x6a5a4a);
+const BLOSSOM = new Color(0xe0a52c);
+const BLOSSOM_DARK = new Color(0xc98a28);
+const BOARD = new Color(0xe9e7e0);
+const SIGN_RED = new Color(0xc4261d);
+const BOOTH = new Color(0xe07a28);
+const IRON = new Color(0x4a474a);
 
 function column(g: GeometryBuilder, x: number, y0: number, z: number, r0: number, x1: number, y1: number, z1: number, r1: number, color: Color, sides = 5): void {
   const at = (i: number, top: boolean): Point => {
@@ -20,7 +27,7 @@ function column(g: GeometryBuilder, x: number, y0: number, z: number, r0: number
   for (let i = 0; i < sides; i++) g.face([at(i, false), at(i + 1, false), at(i + 1, true), at(i, true)], color);
 }
 
-function blob(g: GeometryBuilder, radius: number, x: number, y: number, z: number, flat = 0.75, detail = 1): void {
+function blob(g: GeometryBuilder, radius: number, x: number, y: number, z: number, flat = 0.75, detail = 1, color = WHITE): void {
   const p = new IcosahedronGeometry(radius, detail).getAttribute('position');
   const at = (k: number): Point => {
     // A bump that depends on the direction, so that neighbouring faces still meet.
@@ -28,7 +35,7 @@ function blob(g: GeometryBuilder, radius: number, x: number, y: number, z: numbe
     const bump = 1 + 0.13 * Math.sin(px * 3.1 + x) * Math.cos(pz * 2.7 + z) + 0.08 * Math.sin(py * 4.3 + y);
     return [px * bump + x, py * bump * flat + y, pz * bump + z];
   };
-  for (let i = 0; i < p.count; i += 3) g.face([at(i), at(i + 1), at(i + 2)], WHITE);
+  for (let i = 0; i < p.count; i += 3) g.face([at(i), at(i + 1), at(i + 2)], color);
 }
 
 function tree(): BufferGeometry {
@@ -69,15 +76,99 @@ function palm(): BufferGeometry {
   return g.build();
 }
 
-/** Concrete pole with a cross-arm and a street light over the road, which is to its left. */
-function pole(): BufferGeometry {
+/** Tree of the streets of Sorocaba: a wide, flat crown with yellow flowers on top. */
+function sibipiruna(): BufferGeometry {
   const g = new GeometryBuilder();
-  column(g, 0, -0.4, 0, 0.17, 0, 8, 0, 0.11, CONCRETE, 6);
-  addBox(g, [0, 7.3, 0], [1.8, 0.1, 0.1], WOOD);
-  for (const x of [-0.8, 0, 0.8]) addBox(g, [x, 7.42, 0], [0.08, 0.16, 0.08], CONCRETE);
+  column(g, 0, -0.3, 0, 0.42, 0.25, 2.2, 0.1, 0.27, BARK, 7);
+  for (const [x, y, z] of [[2.2, 4.9, 0.6], [-1.6, 5.1, 1.4], [-0.6, 5, -2], [1, 5.4, -1.2]] as const) column(g, 0.25, 2, 0.1, 0.2, x, y, z, 0.08, BARK, 5);
+  const crown = [[2.5, 5.6, 0.7, 2], [-1.9, 5.8, 1.7, 2.1], [-0.7, 5.7, -2.3, 2], [1.2, 6.2, -1.4, 1.8], [0.1, 6.7, 0.4, 2.1]] as const;
+  for (const [x, y, z, r] of crown) blob(g, r, x, y, z, 0.5);
+  // Flowers, on the side of the sky.
+  for (const [x, y, z, r] of crown) for (let i = 0; i < 5; i++) {
+    const a = i * 1.35 + x, d = r * (i ? 0.62 : 0);
+    blob(g, 0.55, x + Math.cos(a) * d, y + r * (i ? 0.4 : 0.5), z + Math.sin(a) * d, 0.55, 0, i % 2 ? BLOSSOM : BLOSSOM_DARK);
+  }
+  return g.build();
+}
+
+/** Concrete pole with two cross-arms, insulators, coiled cables and a street light over the road, which is to its left. */
+function poleParts(): GeometryBuilder {
+  const g = new GeometryBuilder();
+  column(g, 0, -0.4, 0, 0.18, 0, 8, 0, 0.12, CONCRETE, 6);
+  for (const [y, z] of [[7.3, 0.1], [6.85, -0.1]] as const) addBox(g, [0, y, z], [1.9, 0.1, 0.09], WOOD);
+  for (const x of [-0.8, 0, 0.8]) addBox(g, [x, 7.43, 0.1], [0.09, 0.18, 0.09], DARK);
   column(g, 0, 6, 0, 0.045, -1.7, 6.7, 0, 0.035, METAL, 4);
   addBox(g, [-1.95, 6.7, 0], [0.6, 0.1, 0.22], METAL);
   addBox(g, [-1.95, 6.63, 0], [0.42, 0.05, 0.16], LAMP);
+  // Boxes and leftover cable hang where the telephone lines pass.
+  addBox(g, [0.17, 5.6, 0.18], [0.16, 0.42, 0.2], DARK);
+  const ring = (i: number, r: number): Point => [0.2, 5.15 + Math.sin((i / 8) * 6.283) * r, -0.3 + Math.cos((i / 8) * 6.283) * r];
+  for (let i = 0; i < 8; i++) g.face([ring(i, 0.34), ring(i + 1, 0.34), ring(i + 1, 0.27), ring(i, 0.27)], DARK);
+  return g;
+}
+const pole = (): BufferGeometry => poleParts().build();
+
+function transformerPole(): BufferGeometry {
+  const g = poleParts();
+  column(g, 0.05, 5.7, 0.48, 0.27, 0.05, 6.5, 0.48, 0.27, METAL, 8);
+  addBox(g, [0.05, 6.53, 0.48], [0.5, 0.06, 0.5], METAL);
+  for (const x of [-0.12, 0.05, 0.22]) addBox(g, [x, 6.65, 0.48], [0.06, 0.2, 0.06], DARK);
+  return g.build();
+}
+
+/** Tall post with two lanterns, as in Largo de São Bento. */
+function twinLamp(): BufferGeometry {
+  const g = new GeometryBuilder();
+  column(g, 0, -0.3, 0, 0.17, 0, 0.9, 0, 0.12, METAL, 7);
+  column(g, 0, 0.9, 0, 0.075, 0, 4.9, 0, 0.055, METAL, 6);
+  addBox(g, [0, 4.85, 0], [1, 0.06, 0.06], DARK);
+  for (const x of [-0.5, 0.5]) {
+    addFrustum(g, { y: 4.88, x: 0.09, front: -0.09, back: 0.09 }, { y: 5.22, x: 0.19, front: -0.19, back: 0.19 }, LAMP, x);
+    addFrustum(g, { y: 5.22, x: 0.25, front: -0.25, back: 0.25 }, { y: 5.38, x: 0.06, front: -0.06, back: 0.06 }, DARK, x);
+  }
+  return g.build();
+}
+
+/** Brazilian parking sign: an E in a red ring. It faces the drivers, on both sides. */
+function signPost(): BufferGeometry {
+  const g = new GeometryBuilder();
+  column(g, 0, -0.3, 0, 0.035, 0, 2.75, 0, 0.035, METAL, 5);
+  addBox(g, [0, 2.35, 0], [0.56, 0.86, 0.03], BOARD);
+  for (const side of [1, -1]) {
+    const disc = (r: number, d: number, color: Color): void => {
+      const at = (i: number): Point => [side * Math.cos((i / 12) * 6.283) * r, 2.48 + Math.sin((i / 12) * 6.283) * r, side * d];
+      g.face(Array.from({ length: 12 }, (_, i) => at(i)), color);
+    };
+    disc(0.25, 0.02, SIGN_RED);
+    disc(0.19, 0.024, BOARD);
+    for (const [x, y, w, h] of [[-0.06, 2.48, 0.05, 0.24], [0.01, 2.575, 0.14, 0.05], [0, 2.48, 0.12, 0.05], [0.01, 2.385, 0.14, 0.05]] as const) addBox(g, [side * x, y, side * 0.026], [w, h, 0.01], DARK);
+    addBox(g, [0, 2.1, side * 0.02], [0.42, 0.07, 0.01], DARK);
+  }
+  return g.build();
+}
+
+/** "Orelhão", the egg-shaped telephone booth. */
+function phoneBooth(): BufferGeometry {
+  const g = new GeometryBuilder();
+  column(g, 0, -0.3, 0.2, 0.06, 0, 2, 0.2, 0.06, METAL, 6);
+  const at = (i: number, k: number): Point => {
+    const a = (i / 8) * Math.PI, b = (k / 4) * Math.PI * 0.72 - 0.35;
+    return [Math.cos(a) * 0.56 * Math.cos(b), 1.62 + Math.sin(b) * 0.62, 0.1 + Math.sin(a) * 0.5 * Math.cos(b) - 0.25];
+  };
+  for (let i = 0; i < 8; i++) for (let k = 0; k < 4; k++) {
+    const ring = [at(i, k), at(i, k + 1), at(i + 1, k + 1), at(i + 1, k)];
+    g.face(ring, BOOTH);
+    g.face([...ring].reverse(), BOOTH);
+  }
+  addBox(g, [0, 1.45, 0.08], [0.24, 0.4, 0.14], METAL);
+  return g.build();
+}
+
+function manhole(): BufferGeometry {
+  const g = new GeometryBuilder();
+  const disc = (r: number, y: number, color: Color): void => g.face(Array.from({ length: 10 }, (_, i): Point => [Math.cos((-i / 10) * 6.283) * r, y, Math.sin((-i / 10) * 6.283) * r]), color);
+  disc(0.42, 0.02, CONCRETE);
+  disc(0.33, 0.026, IRON);
   return g.build();
 }
 
@@ -131,6 +222,14 @@ function farIpe(): BufferGeometry {
   return g.build();
 }
 
+function farSibipiruna(): BufferGeometry {
+  const g = new GeometryBuilder();
+  column(g, 0, -0.3, 0, 0.4, 0.2, 4.8, 0, 0.2, BARK, 3);
+  blob(g, 4, 0.2, 5.9, 0, 0.42, 0);
+  blob(g, 1.6, 0.2, 7, 0, 0.4, 0, BLOSSOM_DARK);
+  return g.build();
+}
+
 function farCar(): BufferGeometry {
   const g = new GeometryBuilder();
   addBox(g, [0, 0.62, 0], [1.66, 0.6, 3.9], WHITE);
@@ -147,9 +246,9 @@ function farPole(): BufferGeometry {
 
 /** Simpler models for objects that are far away. Kinds without one disappear. */
 export const FAR_MODELS: Partial<Record<PropKind, () => BufferGeometry>> = {
-  tree: farTree, ipeYellow: farIpe, ipePink: farIpe, palm, pole: farPole, trafficLight, parkedCar: farCar,
+  tree: farTree, ipeYellow: farIpe, ipePink: farIpe, sibipiruna: farSibipiruna, palm, pole: farPole, transformerPole: farPole, trafficLight, parkedCar: farCar,
 };
 
 export const PROP_MODELS: Record<PropKind, () => BufferGeometry> = {
-  tree, ipeYellow: ipe, ipePink: ipe, palm, pole, lamp, trafficLight, parkedCar: createParkedCar, bench, bin,
+  tree, ipeYellow: ipe, ipePink: ipe, sibipiruna, palm, pole, transformerPole, lamp, twinLamp, trafficLight, signPost, phoneBooth, parkedCar: createParkedCar, bench, bin, manhole,
 };

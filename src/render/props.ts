@@ -8,7 +8,7 @@ import { FAR_MODELS, PROP_MODELS } from './propModels.ts';
 import { KERB_HEIGHT } from './groundGeometry.ts';
 
 const COLORS: Partial<Record<PropKind, Color[]>> = {
-  tree: FOLIAGE, ipeYellow: IPE_YELLOW, ipePink: IPE_PINK, parkedCar: CAR_PAINTS,
+  tree: FOLIAGE, sibipiruna: FOLIAGE, ipeYellow: IPE_YELLOW, ipePink: IPE_PINK, parkedCar: CAR_PAINTS,
 };
 
 /** Each frame looks at this share of the objects. */
@@ -51,7 +51,7 @@ export class Props {
         this.far[id] = simple;
         this.x[id] = x;
         this.z[id] = z;
-        dummy.position.set(x, kind === 'parkedCar' ? y - KERB_HEIGHT : y, z);
+        dummy.position.set(x, kind === 'parkedCar' || kind === 'manhole' ? y - KERB_HEIGHT : y, z);
         dummy.rotation.y = heading;
         dummy.scale.setScalar(scale);
         dummy.updateMatrix();
@@ -81,17 +81,19 @@ export class Props {
 const WIRE_PIECES = 6;
 const WIRE_SAG = 0.7;
 
-/** Three sagging power lines between neighbouring poles. */
+/** Power lines on the cross-arms, and the bundle of telephone and internet cables below them: [side, drop, sag]. */
+const CABLES = [[-0.8, 0, 1], [0, 0, 1], [0.8, 0, 1], [0.12, 1.5, 1.3], [0.16, 1.65, 1.7], [0.1, 1.8, 1.45], [0.18, 1.95, 2.1]] as const;
+
 export function createWires(tiles: Tile[]): LineSegments {
   const points: number[] = [];
   for (const [a, b] of tiles.flatMap((t) => t.wires)) {
     const length = Math.hypot(b[0] - a[0], b[2] - a[2]);
     const sx = -(b[2] - a[2]) / length;
     const sz = (b[0] - a[0]) / length;
-    for (const side of [-0.8, 0, 0.8]) {
+    for (const [side, drop, slack] of CABLES) {
       const at = (i: number): void => {
         const t = i / WIRE_PIECES;
-        const sag = 4 * WIRE_SAG * t * (1 - t);
+        const sag = drop + 4 * WIRE_SAG * slack * t * (1 - t);
         points.push(a[0] + (b[0] - a[0]) * t + sx * side, a[1] + (b[1] - a[1]) * t - sag + 0.2, a[2] + (b[2] - a[2]) * t + sz * side);
       };
       for (let i = 0; i < WIRE_PIECES; i++) {

@@ -8,6 +8,7 @@ import { FACADE } from './materials.ts';
 import type { Label } from './signs.ts';
 
 const PLAIN: Extra = [0, -1, FACADE.plain, 0];
+const FLOOR: Extra = [0, -1, FACADE.floor, 0];
 const colors = new Map<number, Color>();
 
 function colorOf(hex: number): Color {
@@ -32,8 +33,9 @@ function addPart(g: GeometryBuilder, l: Landmark, part: Part): void {
   if (part.shape === 'ramp') return;
   const place = placer(l, part.turn);
   const color = colorOf(part.color);
+  const extra = part.shape === 'sheet' && part.floor ? FLOOR : PLAIN;
   const face = (points: readonly P3[]): void => {
-    g.face(points.map((p): Point => place(p)), color, points.map(() => PLAIN));
+    g.face(points.map((p): Point => place(p)), color, points.map(() => extra));
   };
   if (part.shape === 'sheet') {
     face(part.points);

@@ -4,7 +4,7 @@ import type { TerrainGrid } from './terrain.ts';
  * Format of the files in public/map. Written by tools/map, read by the game.
  * Units are metres on a local plane: X points east, Z points south, Y is elevation.
  */
-export const MAP_FORMAT_VERSION = 3;
+export const MAP_FORMAT_VERSION = 4;
 
 export type Vec3 = [x: number, y: number, z: number];
 
@@ -24,7 +24,7 @@ export type BuildingUse = (typeof BUILDING_USES)[number];
 /** Colours and roof of real places, chosen by hand from photos. */
 export const BUILDING_LOOKS = [
   'church', 'monastery', 'oldHouse', 'yellowHouse', 'forum', 'cathedral', 'market', 'library', 'palace', 'station', 'warehouse', 'beigeHouse', 'reading', 'greyBlock', 'registry',
-  'depot', 'ivory', 'ochre', 'cream', 'mint', 'lilac', 'slate', 'store', 'rose', 'concrete', 'whiteHouse',
+  'depot', 'ivory', 'ochre', 'cream', 'mint', 'lilac', 'slate', 'store', 'rose', 'concrete', 'whiteHouse', 'paleGreen', 'yellowTower', 'steelBlue',
 ] as const;
 export type BuildingLook = (typeof BUILDING_LOOKS)[number];
 
@@ -64,7 +64,8 @@ export const SURFACE_KINDS = ['road', 'sidewalk', 'plaza', 'water', 'green', 'ea
 export type SurfaceKind = (typeof SURFACE_KINDS)[number];
 
 export const PROP_KINDS = [
-  'tree', 'ipeYellow', 'ipePink', 'palm', 'pole', 'lamp', 'trafficLight', 'parkedCar', 'bench', 'bin',
+  'tree', 'ipeYellow', 'ipePink', 'sibipiruna', 'palm', 'pole', 'transformerPole', 'lamp', 'twinLamp', 'trafficLight', 'signPost', 'phoneBooth',
+  'parkedCar', 'bench', 'bin', 'manhole',
 ] as const;
 export type PropKind = (typeof PROP_KINDS)[number];
 
@@ -80,7 +81,8 @@ export const LANDMARK_KINDS = [
   'convenienceStore', 'paintedGate', 'blueFlats', 'greyShop', 'slattedOffice', 'slattedFence', 'cornerBazaar',
   'yellowBalcony', 'beigeDepot', 'tealGarage', 'ivyHouse', 'creamHouse', 'greenHouse', 'registryFront', 'registryGate',
   'curtainShop', 'loanShops', 'lunchCounter', 'opticianShop', 'fabricShop', 'peelingWall', 'sewingMural', 'fashionMural', 'parkingWall', 'lotSign', 'dumpster', 'lotWall', 'lotGate', 'skirtPalm',
-  'billboardWall', 'sacristyFront', 'churchyardWall', 'plantedRailing', 'stoneWall', 'wingWall', 'sunWall', 'hoop',
+  'billboardWall', 'sacristyFront', 'churchyardWall', 'plantedRailing', 'wingWall', 'sunWall', 'hoop',
+  'largoTerrace', 'taxiShelter', 'fencedBed', 'marbleShutters', 'marbleGlass', 'ribbonOffices', 'blackFence', 'yellowTower', 'towerSide', 'brickBalcony', 'dishYard', 'blueHouseFront', 'blueHouseSide', 'greenCorner',
   'tanWall', 'tanCornerWall', 'greyWall', 'paintedGreyWall', 'greyWallDoor', 'greenGates', 'rustyFence', 'scrollGate', 'daisyWall', 'rosyWall',
 ] as const;
 export type LandmarkKind = (typeof LANDMARK_KINDS)[number];
@@ -92,12 +94,12 @@ export interface Landmark {
   heading: number;
 }
 
-export const PAVING_COLORS = ['white', 'red', 'blue', 'grey', 'stone', 'asphalt', 'yellow'] as const;
+export const PAVING_COLORS = ['white', 'red', 'blue', 'grey', 'stone', 'beige', 'asphalt', 'yellow'] as const;
 export type PavingColor = (typeof PAVING_COLORS)[number];
 
 /** Drawing in Portuguese pavement. The heading runs along the path, and `half` is half of its width. */
 export interface Mosaic {
-  kind: 'promenade' | 'mosaicWalk' | 'rosette';
+  kind: 'promenade' | 'mosaicWalk' | 'rosette' | 'squareTiles';
   x: number;
   z: number;
   heading: number;
@@ -127,6 +129,16 @@ export interface Crosswalk {
   width: number;
 }
 
+/** Painted parking space beside the kerb. */
+export interface Bay {
+  position: Vec3;
+  /** Direction of the street. The kerb is on the right, or on the left if `kerb` is -1. */
+  heading: number;
+  kerb: 1 | -1;
+  use: BayUse;
+}
+export type BayUse = 'car' | 'disabled' | 'motorbike';
+
 export interface StreetSign {
   position: Vec3;
   /** One plate per street, each one parallel to its street. */
@@ -150,6 +162,7 @@ export interface Tile {
   surfaces: Record<SurfaceKind, Polygon[]>;
   junctions: Junction[];
   crosswalks: Crosswalk[];
+  bays: Bay[];
   signs: StreetSign[];
   props: Record<PropKind, PropPlacement[]>;
   landmarks: Landmark[];

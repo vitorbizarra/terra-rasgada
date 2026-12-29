@@ -18,6 +18,7 @@ export const SURFACE_COLOR: Record<SurfaceKind, Color> = {
 export const KERB = c(0xddd3c0);
 export const PAINT_WHITE = c(0xece8dd);
 export const PAINT_YELLOW = c(0xe9b233);
+export const PAINT_BLUE = c(0x2d55a8);
 
 export const WALLS = list(
   0xf0e2c8, 0xe8cfa6, 0xe3b48c, 0xd9d3c4, 0xc3cfc6, 0xe9c9b4, 0xe6b95a, 0x9cbcc6, 0xd98f6c, 0xb9c79a, 0xf3efe4, 0xc97f66,
@@ -51,9 +52,12 @@ export const LOOKS: Record<BuildingLook, { wall: Color; roof: Color; windows: 'n
   rose: { wall: c(0xc9b3a8), roof: c(0x9b9891), windows: 'none' },
   concrete: { wall: c(0xb9b2a6), roof: c(0xd9d5cc), windows: 'none' },
   whiteHouse: { wall: c(0xf1ece0), roof: c(0xb65a38), windows: 'house' },
+  paleGreen: { wall: c(0xb4bab0), roof: c(0x9b9891), windows: 'house' },
+  yellowTower: { wall: c(0xe0b04a), roof: c(0xb9aea0), windows: 'none' },
+  steelBlue: { wall: c(0x5b6577), roof: c(0xb65a38), windows: 'none' },
   reading: { wall: c(0xeadcbc), roof: c(0xb65a38), windows: 'house' },
 };
-export const PAVING: Record<PavingColor, Color> = { white: c(0xece8dd), red: c(0xb4533c), blue: c(0x5f86a6), grey: c(0xa9a59d), stone: c(0xcfa470), asphalt: c(0x6b6967), yellow: c(0xd9b54a) };
+export const PAVING: Record<PavingColor, Color> = { white: c(0xece8dd), red: c(0xb4533c), blue: c(0x5f86a6), grey: c(0xa9a59d), stone: c(0xcfa470), beige: c(0xcbb898), asphalt: c(0x6b6967), yellow: c(0xd9b54a) };
 export const TILE_ROOFS = list(0xb65a38, 0xa64b2e, 0xc26d45, 0x9c5236);
 export const FLAT_ROOFS = list(0xb9aea0, 0xa79c90, 0xc7b8a3, 0x9b9891);
 export const AWNINGS = list(0xc0392b, 0x2f6f9f, 0x2e8b57, 0xe08a1e, 0x7a4a8c);
