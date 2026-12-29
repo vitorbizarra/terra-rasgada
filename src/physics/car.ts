@@ -33,6 +33,8 @@ export class Car {
   /** Forward speed in m/s. Negative in reverse. */
   speed = 0;
   steer = 0;
+  /** The driver is stopping the car. */
+  braking = false;
   readonly body: RAPIER.RigidBody;
   readonly shape = new RAPIER.Cuboid(T.halfWidth, T.halfHeight, T.halfLength);
   private readonly vehicle: RAPIER.DynamicRayCastVehicleController;
@@ -132,6 +134,7 @@ export class Car {
       brake = T.rollingBrake;
     }
 
+    this.braking = intent.handbrake || brake === T.brake;
     for (let i = 0; i < WHEELS.length; i++) {
       const w = WHEELS[i]!;
       const v = this.vehicle;
@@ -149,14 +152,8 @@ export class Car {
     return WHEELS.length;
   }
 
-  /** Position of a wheel relative to the body. */
-  wheelPosition(i: number, out: Vector3): Vector3 {
-    const w = WHEELS[i]!;
-    const length = this.vehicle.wheelSuspensionLength(i) ?? T.suspensionRest;
-    return out.set(w.x, HARD_POINT - length, w.z);
-  }
-
-  wheelSteer(i: number): number {
-    return WHEELS[i]!.front ? -this.steer : 0;
+  /** Height of a wheel relative to the body. */
+  wheelHeight(i: number): number {
+    return HARD_POINT - (this.vehicle.wheelSuspensionLength(i) ?? T.suspensionRest);
   }
 }

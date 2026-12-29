@@ -1,73 +1,129 @@
-import { Color, Group, MathUtils, Mesh, MeshLambertMaterial } from 'three';
-import { Player } from '../physics/player.ts';
-import { addBox, addFrustum } from './frustumBox.ts';
-import { GeometryBuilder } from './geometryBuilder.ts';
+import { Bone, Group, MathUtils, MeshLambertMaterial, Skeleton, SkinnedMesh, Sphere, Vector3 } from 'three';
+import type { Look } from '../../shared/look.ts';
+import { JOINTS, buildCharacter } from './characterGeometry.ts';
+import type { Joint } from './characterGeometry.ts';
 
-const SKIN = new Color(0xa9714b);
-const SHIRT = new Color(0xf4ead6);
-const TROUSERS = new Color(0x3c4f66);
-const SHOES = new Color(0x4a2c20);
-const HAT = new Color(0xb8502c);
+/** What the model needs to know about somebody on foot. The position is that of the feet. */
+export interface WalkState {
+  x: number;
+  y: number;
+  z: number;
+  /** 0 faces -Z. */
+  heading: number;
+  speed: number;
+  grounded: boolean;
+}
 
 const material = new MeshLambertMaterial({ vertexColors: true });
-const HIP = 0.82;
-const SHOULDER = 1.36;
+const HIPS = JOINTS[0].at;
+/** Speeds at which the walk starts to become a run, and is one. */
+const RUN = { from: 3.6, to: 6.8 };
+/** Where the hips go in the car, relative to the centre of its body. The driver sits on the left. */
+export const SEAT = { x: -0.34, y: -0.13, z: 0.3 };
 
-function part(build: (g: GeometryBuilder) => void, x: number, y: number): Mesh {
-  const g = new GeometryBuilder();
-  build(g);
-  const mesh = new Mesh(g.build(), material);
-  mesh.castShadow = true;
-  mesh.position.set(x, y, 0);
-  return mesh;
-}
+const mix = MathUtils.lerp;
 
-/** Faces -Z, with the feet at the origin. */
+/** Character with joints. Faces -Z, with the feet at the origin of `root`. */
 export class PlayerModel {
   readonly root = new Group();
-  private readonly legs: Mesh[];
-  private readonly arms: Mesh[];
+  private readonly mesh: SkinnedMesh;
+  private readonly bones: Record<Joint, Bone>;
   private phase = 0;
-  private stride = 0;
+  private time = Math.random() * 10;
+  /** From 0 to 1, how much of each movement shows. They change smoothly. */
+  private moving = 0;
+  private running = 0;
+  private flying = 0;
 
-  constructor() {
-    const torso = part((g) => {
-      addFrustum(g, { y: HIP - 0.04, x: 0.17, front: -0.11, back: 0.11 }, { y: 1.42, x: 0.23, front: -0.13, back: 0.13 }, SHIRT);
-      addBox(g, [0, 1.46, 0], [0.13, 0.1, 0.13], SKIN);
-      addFrustum(g, { y: 1.5, x: 0.11, front: -0.12, back: 0.11 }, { y: 1.72, x: 0.13, front: -0.14, back: 0.13 }, SKIN);
-      // Straw hat shape, in the colour of the earth.
-      addFrustum(g, { y: 1.69, x: 0.27, front: -0.29, back: 0.27 }, { y: 1.72, x: 0.25, front: -0.27, back: 0.25 }, HAT);
-      addFrustum(g, { y: 1.72, x: 0.15, front: -0.16, back: 0.15 }, { y: 1.84, x: 0.1, front: -0.11, back: 0.1 }, HAT);
-    }, 0, 0);
-    const leg = (x: number): Mesh =>
-      part((g) => {
-        addBox(g, [0, -0.36, 0], [0.15, 0.74, 0.17], TROUSERS);
-        addBox(g, [0, -HIP + 0.05, -0.04], [0.15, 0.1, 0.27], SHOES);
-      }, x, HIP);
-    const arm = (x: number): Mesh =>
-      part((g) => {
-        addBox(g, [0, -0.12, 0], [0.11, 0.28, 0.13], SHIRT);
-        addBox(g, [0, -0.4, 0], [0.09, 0.3, 0.1], SKIN);
-      }, x, SHOULDER);
-    this.legs = [leg(-0.09), leg(0.09)];
-    this.arms = [arm(-0.28), arm(0.28)];
-    this.root.add(torso, ...this.legs, ...this.arms);
+  constructor(look: Look) {
+    const bones = JOINTS.map(({ at, parent }) => {
+      const bone = new Bone();
+      const from: readonly number[] = parent < 0 ? [0, 0, 0] : JOINTS[parent as number]!.at;
+      bone.position.set(at[0] - from[0]!, at[1] - from[1]!, at[2] - from[2]!);
+      return bone;
+    });
+    JOINTS.forEach(({ parent }, i) => {
+      if (parent >= 0) bones[parent]!.add(bones[i]!);
+    });
+    this.bones = Object.fromEntries(JOINTS.map((j, i) => [j.name, bones[i]!])) as Record<Joint, Bone>;
+    this.mesh = new SkinnedMesh(buildCharacter(look), material);
+    this.mesh.add(bones[0]!);
+    this.mesh.updateMatrixWorld(true);
+    this.mesh.bind(new Skeleton(bones));
+    this.mesh.castShadow = true;
+    // Large enough for every pose, so it never has to be computed again.
+    this.mesh.boundingSphere = new Sphere(new Vector3(0, 0.9, 0), 1.5);
+    this.root.add(this.mesh);
   }
 
-  update(player: Player, dt: number, drop: number): void {
-    const { position } = player.pose;
-    this.root.position.set(position.x, position.y + Player.feet - drop, position.z);
-    this.root.rotation.y = player.heading;
-    const speed = player.speed;
-    this.phase += speed * dt * (speed > 4.5 ? 1.75 : 2.3);
-    const target = player.grounded ? Math.min(0.85, speed * 0.16) : 0.5;
-    this.stride = MathUtils.damp(this.stride, target, 10, dt);
-    const swing = player.grounded ? Math.sin(this.phase) : 1;
-    const angle = swing * this.stride;
-    this.legs[0]!.rotation.x = angle;
-    this.legs[1]!.rotation.x = -angle;
-    this.arms[0]!.rotation.x = -angle * 0.8;
-    this.arms[1]!.rotation.x = angle * 0.8;
-    if (player.grounded) this.root.position.y += Math.abs(Math.cos(this.phase)) * this.stride * 0.06;
+  setLook(look: Look): void {
+    this.mesh.geometry.dispose();
+    this.mesh.geometry = buildCharacter(look);
+  }
+
+  dispose(): void {
+    this.mesh.geometry.dispose();
+    this.mesh.skeleton.dispose();
+  }
+
+  walk(state: WalkState, dt: number): void {
+    const b = this.bones;
+    this.root.position.set(state.x, state.y, state.z);
+    this.root.rotation.set(0, state.heading, 0);
+    this.time += dt;
+    const { speed } = state;
+    this.moving = MathUtils.damp(this.moving, Math.min(1, speed / 1.8), 11, dt);
+    this.running = MathUtils.damp(this.running, MathUtils.smoothstep(speed, RUN.from, RUN.to), 8, dt);
+    this.flying = MathUtils.damp(this.flying, state.grounded ? 0 : 1, state.grounded ? 14 : 9, dt);
+    const { moving, running, flying } = this;
+    // Longer steps when running, so the feet slide little at any speed.
+    this.phase = (this.phase + speed * dt * mix(3.3, 2.15, running) * (1 - flying * 0.8)) % (Math.PI * 2);
+    const onGround = moving * (1 - flying);
+    const reach = mix(0.52, 0.88, running) * onGround;
+
+    let lowest = 0;
+    for (const [side, leg, shin, arm, forearm] of [
+      [-1, b.legL, b.shinL, b.armL, b.forearmL],
+      [1, b.legR, b.shinR, b.armR, b.forearmR],
+    ] as const) {
+      const phase = side < 0 ? this.phase : this.phase + Math.PI;
+      const swing = Math.sin(phase);
+      // The knee bends while the leg goes forward.
+      const lift = Math.max(0, Math.cos(phase + 0.35));
+      leg.rotation.x = swing * reach + running * 0.14 * onGround + flying * (side < 0 ? 0.75 : -0.15);
+      shin.rotation.x = -(0.05 + lift * mix(0.75, 1.65, running) * onGround + running * 0.2 * onGround + flying * (side < 0 ? 1.1 : 0.65));
+      lowest = Math.max(lowest, Math.abs(swing * reach));
+      arm.rotation.x = -swing * mix(0.42, 0.75, running) * onGround + flying * 0.35;
+      arm.rotation.z = side * (0.07 + running * 0.07 * moving + flying * 0.75);
+      forearm.rotation.x = 0.14 + mix(0.12, 1.35, running) * onGround + flying * 0.45;
+    }
+    const swing = Math.sin(this.phase);
+    const breath = Math.sin(this.time * 1.7);
+    b.hips.position.set(HIPS[0], HIPS[1] - (1 - Math.cos(lowest)) * 0.8 + running * onGround * 0.05 * Math.abs(swing), HIPS[2]);
+    b.hips.rotation.set(0, swing * 0.1 * onGround, 0);
+    b.spine.rotation.set(-(0.03 * moving + 0.17 * running * onGround) + breath * 0.012, -swing * mix(0.14, 0.24, running) * onGround, 0);
+    b.head.rotation.set(0.12 * running * onGround - breath * 0.008, swing * 0.06 * onGround + Math.sin(this.time * 0.43) * 0.22 * (1 - moving), 0);
+  }
+
+  /** At the wheel. `root` has to be inside the group of the car. */
+  sit(steer: number): void {
+    const b = this.bones;
+    this.root.position.set(SEAT.x, SEAT.y - HIPS[1], SEAT.z);
+    this.root.rotation.set(0, 0, 0);
+    b.hips.position.set(...HIPS);
+    b.hips.rotation.set(0, 0, 0);
+    b.spine.rotation.set(0.2, 0, 0);
+    b.head.rotation.set(-0.14, -steer * 0.5, 0);
+    for (const [side, leg, shin, arm, forearm] of [
+      [-1, b.legL, b.shinL, b.armL, b.forearmL],
+      [1, b.legR, b.shinR, b.armR, b.forearmR],
+    ] as const) {
+      leg.rotation.x = 1.64;
+      shin.rotation.x = -0.27;
+      arm.rotation.set(0.95 + side * steer * 0.35, 0, -side * 0.1);
+      forearm.rotation.x = 0.5;
+    }
+    this.moving = this.running = this.flying = 0;
   }
 }
+

@@ -2,8 +2,12 @@ import { MathUtils } from 'three';
 import type { Manifest, Road } from '../../shared/mapFormat.ts';
 import { FollowCamera } from '../controls/followCamera.ts';
 import type { Input } from '../controls/input.ts';
-import { CarModel } from '../render/carModel.ts';
+import { DEFAULT_LOOK } from '../../shared/look.ts';
+import type { Look } from '../../shared/look.ts';
+import { Player } from '../physics/player.ts';
+import { CarModel, createCarState } from '../render/carModel.ts';
 import { PlayerModel } from '../render/playerModel.ts';
+import type { WalkState } from '../render/playerModel.ts';
 import type { Stage } from '../render/stage.ts';
 import { KERB_HEIGHT } from '../render/groundGeometry.ts';
 import type { PhysicsWorld } from '../physics/physicsWorld.ts';
@@ -24,8 +28,11 @@ const isVehicleRoad = (r: Road): boolean => r.use === 'vehicle';
 export class Game {
   readonly sim: Simulation;
   readonly camera: FollowCamera;
-  private readonly playerModel = new PlayerModel();
-  private readonly carModel: CarModel;
+  private readonly playerModel = new PlayerModel(DEFAULT_LOOK);
+  private readonly carModel = new CarModel(DEFAULT_LOOK);
+  /** As they are drawn. Reused in every frame. */
+  readonly walker: WalkState = { x: 0, y: 0, z: 0, heading: 0, speed: 0, grounded: true };
+  readonly vehicle = createCarState();
   private readonly hit = createRoadHit();
   private playerDrop = 0;
   private carDrop = KERB_HEIGHT;
@@ -46,8 +53,12 @@ export class Game {
     this.roads = roads;
     this.sim = new Simulation(physics, roads, spawn);
     this.camera = new FollowCamera(this.sim);
-    this.carModel = new CarModel(this.sim.car);
     stage.scene.add(this.playerModel.root, this.carModel.root);
+  }
+
+  setLook(look: Look): void {
+    this.playerModel.setLook(look);
+    this.carModel.setLook(look);
   }
 
   step(dt: number): void {
@@ -90,15 +101,39 @@ export class Game {
 
     this.playerDrop = this.kerbDrop(sim.player.pose.position, this.playerDrop, time);
     this.carDrop = this.kerbDrop(sim.car.pose.position, this.carDrop, time);
-    this.playerModel.root.visible = sim.mode === 'walk';
-    this.playerModel.update(sim.player, time, this.playerDrop);
-    this.carModel.update(sim.car, time, this.carDrop);
+    this.updateModels(time);
     this.camera.update(time, this.input, this.stage.camera);
 
     const p = sim.mode === 'drive' ? sim.car.pose.position : sim.player.pose.position;
     // Most of the shadows on screen are ahead of the camera.
     this.stage.setFocus(p.x - Math.sin(this.camera.yaw) * 70, p.y, p.z - Math.cos(this.camera.yaw) * 70);
     this.updateHud(p.x, p.z, time);
+  }
+
+  private updateModels(dt: number): void {
+    const { sim, walker, vehicle, playerModel, carModel, stage } = this;
+    const { player, car } = sim;
+    vehicle.position.copy(car.pose.position);
+    vehicle.position.y -= this.carDrop;
+    vehicle.rotation.copy(car.pose.rotation);
+    vehicle.speed = car.speed;
+    vehicle.steer = car.steer;
+    vehicle.braking = sim.mode === 'drive' && car.braking;
+    for (let i = 0; i < car.wheelCount; i++) vehicle.wheels[i] = car.wheelHeight(i);
+    carModel.update(vehicle, dt);
+
+    const p = player.pose.position;
+    walker.x = p.x;
+    walker.y = p.y + Player.feet - this.playerDrop;
+    walker.z = p.z;
+    walker.heading = player.heading;
+    walker.speed = player.speed;
+    walker.grounded = player.grounded;
+    // The driver is part of the car.
+    const parent = sim.mode === 'drive' ? carModel.root : stage.scene;
+    if (playerModel.root.parent !== parent) parent.add(playerModel.root);
+    if (sim.mode === 'drive') playerModel.sit(car.steer);
+    else playerModel.walk(walker, dt);
   }
 
   /** The road is drawn lower than the ground of the physics, so the models follow it. */
