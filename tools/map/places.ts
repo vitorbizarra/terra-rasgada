@@ -1,3 +1,4 @@
+import { ANTARES } from './antares.ts';
 import { BAR_BLOCK } from './barBlock.ts';
 import { BARAUNA } from './barauna.ts';
 import { CARLOS } from './carlos.ts';
@@ -108,6 +109,7 @@ export const PLACES: Places = {
   extraBuildings: [
     ...LARGO.extraBuildings,
     ...CARLOS.extraBuildings,
+    ...ANTARES.extraBuildings,
     ...BARAUNA.extraBuildings,
     ...BAR_BLOCK.extraBuildings,
     {
@@ -134,6 +136,7 @@ export const PLACES: Places = {
     bentoSquare,
     ...LARGO.plazas,
     ...CARLOS.plazas,
+    ...ANTARES.plazas,
     ...BARAUNA.plazas,
     ...BAR_BLOCK.plazas,
     // In front of the stairs of the Fórum.
@@ -172,6 +175,7 @@ export const PLACES: Places = {
     bentoSquare,
     ...LARGO.designed,
     ...CARLOS.designed,
+    ...ANTARES.designed,
     ...BARAUNA.designed,
     ...BAR_BLOCK.designed,
     strip([-321, 336.7], [-295, 318.6], 8),
@@ -200,6 +204,7 @@ export const PLACES: Places = {
     ...BAR_BLOCK.landmarks,
     ...LARGO.landmarks,
     ...CARLOS.landmarks,
+    ...ANTARES.landmarks,
     onWall('forumFront', FORUM.west, FORUM.north, FORUM.inside),
 
     onWall('cathedralFront', CATHEDRAL.north, CATHEDRAL.south, CATHEDRAL.inside),
@@ -252,6 +257,7 @@ export const PLACES: Places = {
     // Square of tiles around the founder, with bands towards the church and the street.
     ...LARGO.paving,
     ...CARLOS.paving,
+    ...ANTARES.paving,
     ...[4.2, 6.2].flatMap((r) => {
       const u: XZ = [0.562, 0.827];
       const n: XZ = [0.827, -0.562];

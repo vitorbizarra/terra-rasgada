@@ -1,4 +1,5 @@
 import type { LandmarkKind } from '../../shared/mapFormat.ts';
+import { antares } from './antaresModel.ts';
 import { barTables, billiardGarage, cornerBar, flowerKiosk, graffitiWall, muralWall, umbrellaTable } from './barModels.ts';
 import {
   curtainShop, loanShops, lunchCounter, opticianShop, fabricShop, sewingMural, fashionMural, peelingWall, tanWall, tanCornerWall, greyWall,
@@ -513,6 +514,7 @@ const MODELS: Record<LandmarkKind, () => LandmarkModel> = {
   oldHouseFront: () => lowFront(11.3, 5, { frame: DARK_WOOD, pane: WOOD, grid: [2, 2], border: 0.12 }, WHITE, SHADE),
   curtainShop, loanShops, lunchCounter, opticianShop, fabricShop, sewingMural, fashionMural, peelingWall, tanWall, tanCornerWall, greyWall, paintedGreyWall, greyWallDoor, daisyWall, rosyWall, parkingWall, lotWall, lotGate, billboardWall, sacristyFront, churchyardWall, wingWall, sunWall, yellowHouseFront, greenGates, rustyFence, scrollGate, skirtPalm, plantedRailing, hoop, dumpster, lotSign,
   tileKiosk, brickFlats, balusterHouse, balusterSide, greenOffices, labFront, carShop, glassShop, gateHall, blueFrame, antennas, lotFence, railedBed, roundGable,
+  antares,
   largoTerrace, taxiShelter, fencedBed, marbleShutters, marbleGlass, ribbonOffices, blackFence, yellowTower, towerSide, brickBalcony, dishYard, blueHouseFront, blueHouseSide, greenCorner,
   founderStatue,
   bust,

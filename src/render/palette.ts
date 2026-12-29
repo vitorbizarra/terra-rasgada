@@ -62,6 +62,7 @@ export const LOOKS: Record<BuildingLook, { wall: Color; roof: Color; windows: 'n
   redTile: { wall: c(0xc3282b), roof: c(0xc9c6bd), windows: 'none' },
   brick: { wall: c(0x99452f), roof: c(0x9b9891), windows: 'none' },
   whiteTower: { wall: c(0xe9e6de), roof: c(0xb9aea0), windows: 'house' },
+  darkGlass: { wall: c(0x55585a), roof: c(0x8f8b85), windows: 'none' },
   reading: { wall: c(0xeadcbc), roof: c(0xb65a38), windows: 'house' },
 };
 export const PAVING: Record<PavingColor, Color> = { white: c(0xece8dd), red: c(0xb4533c), blue: c(0x5f86a6), grey: c(0xa9a59d), stone: c(0xcfa470), beige: c(0xcbb898), asphalt: c(0x6b6967), yellow: c(0xd9b54a) };
