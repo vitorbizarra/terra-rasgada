@@ -12,9 +12,10 @@ import type {
 } from '../../shared/mapFormat.ts';
 import { Terrain } from '../../shared/terrain.ts';
 import type { TerrainGrid } from '../../shared/terrain.ts';
-import { buildingHeight, hash01, hasSidewalk, parseLength, roadUse, roadWidth } from './attributes.ts';
+import { buildingHeight, hash01, hasSidewalk, parseLength, roadUse, roadWidth, sidewalks } from './attributes.ts';
 import {
   bufferLine,
+  bufferSides,
   centroid,
   cleanRings,
   clipLine,
@@ -39,7 +40,7 @@ import { pick } from './random.ts';
 import type { ChosenSpawn, PlacedPoint, Places, Ring } from './placing.ts';
 import { placeProps } from './props.ts';
 import { Raster } from './raster.ts';
-import { SIDEWALK_WIDTH, findCrosswalks, findJunctions, placeSigns, round } from './streets.ts';
+import { findCrosswalks, findJunctions, placeSigns, round } from './streets.ts';
 import type { RoadShape } from './streets.ts';
 import { contains, createTileCells, tileFileName } from './tiles.ts';
 import { COMMON_TRADES, buildingUse, tradeOf } from './uses.ts';
@@ -460,7 +461,7 @@ function readRoads(elements: OsmElement[], projection: Projection, report: Repor
     if (!name && use === 'vehicle') report.unnamedVehicleRoads++;
     const lanes = Math.max(1, Math.round(parseLength(tags['lanes']) ?? (width >= 6 ? 2 : 1)));
     const oneway = tags['oneway'] === 'yes' || tags['oneway'] === '-1' || tags['junction'] === 'roundabout';
-    roads.push({ id: elementId(el), name, kind, use, width, lanes, oneway, line, area: bufferLine(line, width) });
+    roads.push({ id: elementId(el), name, kind, use, width, lanes, oneway, line, area: bufferLine(line, width), sidewalks: sidewalks(tags) });
   }
   return roads;
 }
@@ -502,8 +503,8 @@ function buildLayers(
 
   const areaOf = (keep: (r: RoadShape) => boolean): Paths => roads.filter(keep).flatMap((r) => r.area);
   const kerbs = roads
-    .filter((r) => hasSidewalk(r.kind))
-    .flatMap((r) => bufferLine(r.line, r.width + 2 * SIDEWALK_WIDTH));
+    .filter((r) => r.sidewalks.left + r.sidewalks.right > 0)
+    .flatMap((r) => bufferSides(r.line, r.width / 2 + r.sidewalks.left, r.width / 2 + r.sidewalks.right));
 
   let taken: Paths = [];
   const claim = (paths: Paths): Paths => {

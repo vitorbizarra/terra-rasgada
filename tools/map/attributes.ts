@@ -88,3 +88,33 @@ export function roadWidth(tags: Tags): number {
 export function hasSidewalk(kind: string): boolean {
   return roadUse(kind) === 'vehicle' && kind !== 'service' && kind !== 'busway';
 }
+
+/** Sidewalk widths on each side, seen along the direction of the way. 0 means none. */
+export interface Sidewalks {
+  left: number;
+  right: number;
+}
+
+const DEFAULT_SIDEWALK = 2.2;
+const SIDEWALK_WIDTH: Record<string, number> = { primary: 2.8, secondary: 2.8, tertiary: 2.5, living_street: 1.8 };
+
+/**
+ * Sides come from the `sidewalk` tags. Streets without them get both sides, as is
+ * usual in the centre. A sidewalk mapped as a way of its own ("separate") still
+ * exists, and it is drawn here because its way is only a thin line.
+ */
+export function sidewalks(tags: Tags): Sidewalks {
+  const kind = tags['highway'] ?? '';
+  if (!hasSidewalk(kind)) return { left: 0, right: 0 };
+  const usual = SIDEWALK_WIDTH[baseKind(kind)] ?? DEFAULT_SIDEWALK;
+  const both = tags['sidewalk:both'];
+  const side = (name: 'left' | 'right'): number => {
+    const own = tags[`sidewalk:${name}`] ?? both;
+    const general = tags['sidewalk'];
+    const exists = own ? own !== 'no' && own !== 'none' : !general || !/^(no|none|left|right)$/.test(general) || general === name;
+    if (!exists) return 0;
+    const width = parseLength(tags[`sidewalk:${name}:width`] ?? tags['sidewalk:both:width'] ?? tags['sidewalk:width']);
+    return width !== null && width <= 12 ? width : usual;
+  };
+  return { left: side('left'), right: side('right') };
+}

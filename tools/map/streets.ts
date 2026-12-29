@@ -1,6 +1,7 @@
 import type { Crosswalk, Junction, StreetSign, Vec3 } from '../../shared/mapFormat.ts';
 import type { Terrain } from '../../shared/terrain.ts';
 import { hasSidewalk } from './attributes.ts';
+import type { Sidewalks } from './attributes.ts';
 import type { Paths, Path } from './geometry.ts';
 import type { Raster } from './raster.ts';
 
@@ -14,9 +15,9 @@ export interface RoadShape {
   oneway: boolean;
   line: Path;
   area: Paths;
+  sidewalks: Sidewalks;
 }
 
-export const SIDEWALK_WIDTH = 2.2;
 const CROSSWALK_GAP = 0.8;
 const CROSSWALK_LENGTH = 3;
 /** Shorter pieces are usually links between two halves of the same junction. */
@@ -61,7 +62,10 @@ export function findJunctions(roads: RoadShape[]): JunctionData[] {
   }
   return [...nodes.values()]
     .filter((n) => n.approaches.length >= 3)
-    .map((n) => ({ ...n, radius: Math.max(...n.approaches.map((a) => clearDistance(a, n.approaches))) + SIDEWALK_WIDTH }));
+    .map((n) => {
+      const walk = Math.max(...n.approaches.map(({ road }) => Math.max(road.sidewalks.left, road.sidewalks.right)));
+      return { ...n, radius: Math.max(...n.approaches.map((a) => clearDistance(a, n.approaches))) + walk };
+    });
 }
 
 /** Distance along an arm at which it has left the carriageways of the other arms. */

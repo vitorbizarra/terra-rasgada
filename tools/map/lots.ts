@@ -5,7 +5,6 @@ import type { Path } from './geometry.ts';
 import type { PlanePoint } from './projection.ts';
 import { createRandom, pick } from './random.ts';
 import type { Raster } from './raster.ts';
-import { SIDEWALK_WIDTH } from './streets.ts';
 import type { RoadShape } from './streets.ts';
 import { COMMON_TRADES } from './uses.ts';
 
@@ -18,6 +17,8 @@ export interface Lot {
 }
 
 const MIN_DEPTH = 7;
+/** Room between the carriageway and the lots where there is no sidewalk. */
+const NO_SIDEWALK_SETBACK = 0.6;
 const WALL_THICKNESS = 0.3;
 const COMMERCIAL_KINDS = new Set(['primary', 'secondary', 'tertiary']);
 export const isCommercial = (road: RoadShape): boolean => COMMERCIAL_KINDS.has(road.kind);
@@ -43,7 +44,8 @@ export function fillLots(roads: RoadShape[], taken: Raster, inMap: (p: PlanePoin
       const dz = (b.y - a.y) / 100 / length;
       for (const side of [1, -1]) {
         const random = createRandom(`${road.id}/${i}/${side}`);
-        const front = road.width / 2 + SIDEWALK_WIDTH + 0.1;
+        const walk = side > 0 ? road.sidewalks.right : road.sidewalks.left;
+        const front = road.width / 2 + Math.max(walk + 0.1, NO_SIDEWALK_SETBACK);
         const rect: Rect = (s0, s1, d0, d1) =>
           ([[s0, d0], [s1, d0], [s1, d1], [s0, d1]] as const).map(([s, d]) => ({
             x: a.x / 100 + dx * s - dz * side * (front + d),

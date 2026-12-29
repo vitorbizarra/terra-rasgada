@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OsmElement } from '../tools/map/osm.ts';
-import { assembleRings, centroid, cleanRings, readOutline, shapeArea, toPath } from '../tools/map/geometry.ts';
+import { assembleRings, bufferSides, centroid, cleanRings, readOutline, shapeArea, toPath } from '../tools/map/geometry.ts';
 import { latLon, projection, square, way } from './fixtures.ts';
 
 const path = (points: [number, number][]) => toPath(points.map(([x, z]) => ({ x, z })));
@@ -62,5 +62,26 @@ describe('readOutline', () => {
       members: [{ type: 'way', ref: 2, role: 'outer', geometry: [...latLon([[0, 0], [1, 0]]), null] }],
     };
     expect(readOutline(relation, projection)).toBeNull();
+  });
+});
+
+describe('bufferSides', () => {
+  const extent = (points: [number, number][], left: number, right: number) => {
+    const all = bufferSides(path(points), left, right).flat();
+    const range = (v: number[]) => [Math.min(...v) / 100, Math.max(...v) / 100];
+    return { x: range(all.map((p) => p.x)), z: range(all.map((p) => p.y)) };
+  };
+
+  it('reaches further on one side', () => {
+    // Towards the north (-Z), the right is the east (+X).
+    const { x } = extent([[0, 100], [0, 0]], 3.5, 5.7);
+    expect(x[0]).toBeCloseTo(-3.5, 1);
+    expect(x[1]).toBeCloseTo(5.7, 1);
+  });
+
+  it('keeps the reach around a bend', () => {
+    const { x, z } = extent([[0, 100], [0, 0], [100, 0]], 3, 5);
+    expect(x[0]).toBeCloseTo(-3, 1);
+    expect(z[0]).toBeCloseTo(-3, 1);
   });
 });

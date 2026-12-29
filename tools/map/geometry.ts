@@ -152,6 +152,31 @@ export function bufferLine(line: Path64, width: number): Paths64 {
   return inflatePaths([line], (width * CM) / 2, JoinType.Round, EndType.Round, 2, ARC_TOLERANCE_CM);
 }
 
+/**
+ * Polygon covering a line with a different reach on each side, seen along its direction.
+ * It is the usual buffer of the line moved to the middle of the two reaches.
+ */
+export function bufferSides(line: Path64, left: number, right: number): Paths64 {
+  return bufferLine(shiftLine(line, (right - left) / 2), left + right);
+}
+
+/** Moves a line to its right by a distance in metres. */
+function shiftLine(line: Path64, distance: number): Path64 {
+  if (!distance) return line;
+  const normals = line.slice(1).map((b, i) => {
+    const a = line[i]!;
+    const length = Math.hypot(b.x - a.x, b.y - a.y);
+    return { x: -(b.y - a.y) / length, y: (b.x - a.x) / length };
+  });
+  return line.map((p, i) => {
+    const m = normals[i - 1] ?? normals[i]!;
+    const n = normals[i] ?? m;
+    // Mitre, limited so that a sharp bend does not throw the corner far away.
+    const k = (distance * CM) / Math.max(0.5, 1 + m.x * n.x + m.y * n.y);
+    return { x: Math.round(p.x + (m.x + n.x) * k), y: Math.round(p.y + (m.y + n.y) * k) };
+  });
+}
+
 export type Outline = { outers: Paths64; inners: Paths64; wayIds: number[] };
 
 /** Joins way pieces that share end points into closed rings. Null if any piece is left over. */

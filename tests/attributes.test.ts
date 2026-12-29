@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildingHeight, hasSidewalk, parseLength, roadUse, roadWidth } from '../tools/map/attributes.ts';
+import { buildingHeight, hasSidewalk, parseLength, roadUse, roadWidth, sidewalks } from '../tools/map/attributes.ts';
 
 describe('parseLength', () => {
   it.each([
@@ -57,5 +57,28 @@ describe('road classes', () => {
     expect(roadUse('proposed')).toBeNull();
     expect(hasSidewalk('residential')).toBe(true);
     expect(hasSidewalk('footway')).toBe(false);
+  });
+});
+
+describe('sidewalks', () => {
+  it('follows the side in the tags', () => {
+    expect(sidewalks({ highway: 'residential', sidewalk: 'both' })).toEqual({ left: 2.2, right: 2.2 });
+    expect(sidewalks({ highway: 'residential', sidewalk: 'right' })).toEqual({ left: 0, right: 2.2 });
+    expect(sidewalks({ highway: 'residential', sidewalk: 'left' })).toEqual({ left: 2.2, right: 0 });
+    expect(sidewalks({ highway: 'residential', sidewalk: 'no' })).toEqual({ left: 0, right: 0 });
+    expect(sidewalks({ highway: 'residential', 'sidewalk:left': 'no' })).toEqual({ left: 0, right: 2.2 });
+  });
+
+  it('keeps sidewalks that are mapped as a way of their own', () => {
+    expect(sidewalks({ highway: 'residential', 'sidewalk:right': 'separate' })).toEqual({ left: 2.2, right: 2.2 });
+  });
+
+  it('is wider on main streets and uses a tagged width', () => {
+    expect(sidewalks({ highway: 'secondary' }).left).toBeGreaterThan(sidewalks({ highway: 'residential' }).left);
+    expect(sidewalks({ highway: 'residential', 'sidewalk:both:width': '3.5' })).toEqual({ left: 3.5, right: 3.5 });
+  });
+
+  it('is missing on ways without one', () => {
+    expect(sidewalks({ highway: 'service' })).toEqual({ left: 0, right: 0 });
   });
 });
