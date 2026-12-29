@@ -29,7 +29,7 @@ const NOISE = `
  * First component of the attribute of the ground: which pattern to draw. The
  * mosaics also use the others: position along and across, and half of the width.
  */
-export const GROUND_PATTERN = { road: 1, sidewalk: 2, plaza: 3, water: 4, green: 5, earth: 6, promenade: 7, mosaicWalk: 8, rosette: 9, squareTiles: 10 } as const;
+export const GROUND_PATTERN = { road: 1, sidewalk: 2, plaza: 3, water: 4, green: 5, earth: 6, promenade: 7, mosaicWalk: 8, rosette: 9, squareTiles: 10, loops: 11 } as const;
 
 const paintGround = paintWith(
   'ground',
@@ -92,6 +92,14 @@ const paintGround = paintWith(
         float inner = vExtra.w > 4.0 ? motif(vec2((fract(q.x / 2.6 + 0.5) - 0.5) * 2.6, edge - 2.7)) : 0.0;
         dark = max(between(edge, 0.05, 0.17), max(outer, inner));
         average = 0.16;
+        scale = 0.5;
+      } else if (kind == 11.0) {
+        // Dark rings with four lobes between two bands.
+        float row = vExtra.w > 2.0 ? 1.4 : vExtra.w;
+        vec2 c = vec2((fract(q.x / 2.3) - 0.5) * 2.3, (edge - row) * 1.25);
+        float ring = between(length(c) + 0.08 * cos(4.0 * atan(c.y, c.x)), 0.5, 0.72);
+        dark = max(between(edge, 0.06, 0.24), ring);
+        average = 0.2;
         scale = 0.5;
       } else if (kind == 8.0) {
         // Light ovals on dark squares, and the other way round.

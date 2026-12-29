@@ -2,6 +2,7 @@ import type { Crosswalk, Junction, StreetSign, Vec3 } from '../../shared/mapForm
 import type { Terrain } from '../../shared/terrain.ts';
 import { hasSidewalk } from './attributes.ts';
 import type { Sidewalks } from './attributes.ts';
+import { bufferLine } from './geometry.ts';
 import type { Paths, Path } from './geometry.ts';
 import type { Raster } from './raster.ts';
 
@@ -10,12 +11,63 @@ export interface RoadShape {
   name: string | null;
   kind: string;
   width: number;
+  /** The width may shrink down to this one where the buildings leave less room. */
+  narrowest: number;
   use: 'vehicle' | 'pedestrian';
   lanes: number;
   oneway: boolean;
   line: Path;
   area: Paths;
   sidewalks: Sidewalks;
+}
+
+const FIT = { step: 4, reach: 12, sidewalk: 1.3, share: 0.2 };
+
+/**
+ * Narrows the streets whose estimated width does not fit between the real buildings.
+ * All the ways of a street get the same limit, or its edges would go in and out.
+ */
+export function fitBetweenBuildings(roads: RoadShape[], built: Raster, inMap: (x: number, z: number) => boolean): RoadShape[] {
+  const streets = new Map<string, RoadShape[]>();
+  for (const r of roads) {
+    const key = `${r.kind} ${r.name ?? r.id}`;
+    if (r.narrowest < r.width) streets.set(key, [...(streets.get(key) ?? []), r]);
+  }
+  const limits = new Map<RoadShape, number>();
+  for (const ways of streets.values()) {
+    const room: number[] = [];
+    let samples = 0;
+    for (const { line } of ways) {
+      for (let i = 1; i < line.length; i++) {
+        const a = line[i - 1]!, b = line[i]!;
+        const length = Math.hypot(b.x - a.x, b.y - a.y) / 100;
+        const dx = (b.x - a.x) / 100 / length, dz = (b.y - a.y) / 100 / length;
+        for (let s = FIT.step / 2; s < length; s += FIT.step) {
+          const x = a.x / 100 + dx * s, z = a.y / 100 + dz * s;
+          if (!inMap(x, z)) continue;
+          samples++;
+          for (const side of [-1, 1]) {
+            for (let d = 1; d < FIT.reach && inMap(x - dz * d * side, z + dx * d * side); d += 0.25) {
+              if (!built.isTaken(x - dz * d * side, z + dx * d * side)) continue;
+              room.push(d);
+              break;
+            }
+          }
+        }
+      }
+    }
+    // A few walls that stick out do not make the whole street narrow.
+    if (room.length < Math.max(4, samples * FIT.share)) continue;
+    room.sort((a, b) => a - b);
+    const limit = 2 * (room[Math.floor(room.length * FIT.share)]! - FIT.sidewalk);
+    for (const way of ways) limits.set(way, limit);
+  }
+  return roads.map((r) => {
+    const limit = limits.get(r);
+    if (limit === undefined || limit >= r.width) return r;
+    const width = round(Math.max(r.narrowest, limit), 10);
+    return { ...r, width, area: bufferLine(r.line, width) };
+  });
 }
 
 const CROSSWALK_GAP = 0.8;

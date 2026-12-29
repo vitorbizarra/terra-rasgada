@@ -12,17 +12,20 @@ import type {
 } from '../../shared/mapFormat.ts';
 import { Terrain } from '../../shared/terrain.ts';
 import type { TerrainGrid } from '../../shared/terrain.ts';
-import { buildingHeight, hash01, hasSidewalk, parseLength, roadUse, roadWidth, sidewalks } from './attributes.ts';
+import { buildingHeight, hash01, hasSidewalk, narrowestWidth, parseLength, roadUse, roadWidth, sidewalks, usualLanes } from './attributes.ts';
 import {
   bufferLine,
   bufferSides,
   centroid,
+  circle,
   cleanRings,
   clipLine,
   clipToBounds,
   grow,
+  overlap,
   overlapArea,
   readOutline,
+  roundCorners,
   shapeArea,
   shapePaths,
   subtract,
@@ -40,7 +43,7 @@ import { pick } from './random.ts';
 import type { ChosenSpawn, PlacedPoint, Places, Ring } from './placing.ts';
 import { placeProps } from './props.ts';
 import { Raster } from './raster.ts';
-import { findCrosswalks, findJunctions, placeSigns, round } from './streets.ts';
+import { findCrosswalks, findJunctions, fitBetweenBuildings, placeSigns, round } from './streets.ts';
 import type { RoadShape } from './streets.ts';
 import { contains, createTileCells, tileFileName } from './tiles.ts';
 import { COMMON_TRADES, buildingUse, tradeOf } from './uses.ts';
@@ -128,7 +131,9 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
   const { bounds } = options;
   const places = options.places ?? NO_PLACES;
   const buildings = readBuildings(osm.elements, projection, options, terrain, report);
-  const roads = readRoads(osm.elements, projection, report);
+  const real = new Raster({ minX: bounds.minX - 10, minZ: bounds.minZ - 10, maxX: bounds.maxX + 10, maxZ: bounds.maxZ + 10 });
+  for (const b of buildings) if (b.data.base === 0) real.fill(shapePaths([b.shape]));
+  const roads = fitBetweenBuildings(readRoads(osm.elements, projection, report), real, (x, z) => contains(bounds, { x, z }));
   for (const extra of options.fillEmptyLots ? places.extraBuildings : []) {
     const shape = { outer: ringOf(extra.ring), holes: [] };
     buildings.push({
@@ -142,7 +147,7 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
     });
     report.generated++;
   }
-  const layers = buildLayers(osm.elements, roads, projection, places, report);
+  const layers = buildLayers(osm.elements, roads, projection, places, buildings, report);
   findOverlaps(roads, buildings, report);
 
   const around = { minX: bounds.minX - 10, minZ: bounds.minZ - 10, maxX: bounds.maxX + 10, maxZ: bounds.maxZ + 10 };
@@ -184,7 +189,10 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
       });
     }
   }
-  for (const b of buildings) describeBuilding(b, roads, open, built);
+  for (const b of buildings) {
+    if (b.data.base === 0) b.data.height = heightOnSlope(b.data);
+    describeBuilding(b, roads, open, built);
+  }
 
   const junctions = findJunctions(roads);
   const crosswalks = findCrosswalks(junctions, terrain);
@@ -228,10 +236,10 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
       row: cell.row,
       bounds: cell.bounds,
       buildings: own.map((b) => b.data),
-      roads: roads.flatMap(({ line: whole, area: _area, sidewalks: _sidewalks, ...road }) =>
+      roads: roads.flatMap(({ line: whole, area: _area, sidewalks: _sidewalks, narrowest: _narrowest, ...road }) =>
         clipLine(whole, cell.bounds)
           .filter((line) => line.length >= 2)
-          .map((line): Road => ({ ...road, line: toVec3(line, terrain) })),
+          .map((line): Road => ({ ...road, lanes: places.streets[road.id]?.lanes ?? road.lanes, line: toVec3(line, terrain) })),
       ),
       surfaces,
       junctions: junctions
@@ -287,6 +295,12 @@ function levelOf(shape: Shape, terrain: Terrain): number {
   return round(heights.reduce((sum, h) => sum + h, 0) / heights.length);
 }
 
+/** On a steep street, the upper end of a long building would be under the ground. */
+function heightOnSlope({ level, height, outer }: Building): number {
+  const highest = Math.max(...outer.map((p) => p[1]));
+  return round(Math.max(height, highest - level + Math.min(height * 0.7, LOWEST_WALL)));
+}
+
 /** Areas that look empty on the map but are not empty lots. */
 function readKeepFree(elements: OsmElement[], projection: Projection): Paths[] {
   const result: Paths[] = [];
@@ -304,6 +318,8 @@ function readKeepFree(elements: OsmElement[], projection: Projection): Paths[] {
   return result;
 }
 
+/** What is left, at least, of a building above the highest ground beside it. Less for low walls. */
+const LOWEST_WALL = 2.6;
 const FRONT_REACH = 7;
 const MIN_FRONT = 2.4;
 
@@ -443,6 +459,12 @@ function readBuildings(
 
 function readRoads(elements: OsmElement[], projection: Projection, report: Report): RoadShape[] {
   const roads: RoadShape[] = [];
+  const streetOf = (tags: Tags): string => `${tags['highway']} ${tags['name']}`;
+  const usual = usualLanes(
+    elements
+      .filter((el) => el.type === 'way' && el.tags?.['highway'] && el.tags['name'])
+      .map((el) => ({ street: streetOf(el.tags!), lanes: parseLength(el.tags!['lanes']), length: lengthOf(toPath((el.geometry ?? []).filter((p): p is LatLon => p !== null).map(projection.toPlane))) })),
+  );
   for (const el of elements) {
     const tags = el.tags;
     const kind = tags?.['highway'];
@@ -457,15 +479,33 @@ function readRoads(elements: OsmElement[], projection: Projection, report: Repor
       discard(report, 'rua com menos de dois pontos', el);
       continue;
     }
-    const width = roadWidth(tags);
+    const tagged = Math.max(parseLength(tags['lanes']) ?? 0, usual.get(streetOf(tags)) ?? 0) || null;
+    const width = roadWidth(tags, tagged);
     const name = tags['name'] ?? null;
     report.roads++;
     if (!name && use === 'vehicle') report.unnamedVehicleRoads++;
-    const lanes = Math.max(1, Math.round(parseLength(tags['lanes']) ?? (width >= 6 ? 2 : 1)));
+    const lanes = Math.max(1, Math.round(tagged ?? (width >= 6 ? 2 : 1)));
     const oneway = tags['oneway'] === 'yes' || tags['oneway'] === '-1' || tags['junction'] === 'roundabout';
-    roads.push({ id: elementId(el), name, kind, use, width, lanes, oneway, line, area: bufferLine(line, width), sidewalks: sidewalks(tags) });
+    roads.push({ id: elementId(el), name, kind, use, width, narrowest: narrowestWidth(tags, tagged), lanes, oneway, line, area: bufferLine(line, width), sidewalks: sidewalks(tags) });
   }
   return roads;
+}
+
+const lengthOf = (line: Path): number => line.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - line[i]!.x, p.y - line[i]!.y) / 100, 0);
+
+/** Curve of the kerbs at the corners. */
+const CORNER_RADIUS = 4;
+const CORNER_REACH = 8;
+
+/**
+ * Ways end in half circles, and streets of different widths meet in steps. Around the
+ * ends of the ways, the edge becomes the curve that a kerb has there, except where
+ * it would leave no sidewalk in front of a wall.
+ */
+function smoothJunctions(area: Paths, roads: RoadShape[], radius: number, walls: Paths): Paths {
+  const ends = roads.filter((r) => r.use === 'vehicle').flatMap((r) => [r.line[0]!, r.line.at(-1)!].map((p) => circle(p.x / 100, p.y / 100, r.width / 2 + CORNER_REACH)));
+  const whole = unite(area);
+  return unite([...whole, ...subtract(overlap(roundCorners(whole, radius), unite(ends)), walls)]);
 }
 
 /** Splits the ground into surfaces that do not overlap, from highest to lowest priority. */
@@ -474,6 +514,7 @@ function buildLayers(
   roads: RoadShape[],
   projection: Projection,
   places: Places,
+  buildings: BuildingShape[],
   report: Report,
 ): Record<SurfaceKind, Paths> {
   const water: Paths = [];
@@ -508,14 +549,15 @@ function buildLayers(
     .filter((r) => r.sidewalks.left + r.sidewalks.right > 0)
     .flatMap((r) => bufferSides(r.line, r.width / 2 + r.sidewalks.left, r.width / 2 + r.sidewalks.right));
 
+  const walls = unite(grow(buildings.filter((b) => b.data.base === 0).flatMap((b) => shapePaths([b.shape])), 1.3));
   let taken: Paths = [];
   const claim = (paths: Paths): Paths => {
     const free = subtract(unite(paths), taken);
     taken = unite([...taken, ...free]);
     return free;
   };
-  const road = claim(areaOf((r) => r.use === 'vehicle'));
-  const sidewalk = claim([...kerbs, ...areaOf((r) => r.use === 'pedestrian' && r.kind !== 'pedestrian')]);
+  const road = claim(smoothJunctions(areaOf((r) => r.use === 'vehicle'), roads, CORNER_RADIUS, walls));
+  const sidewalk = claim([...smoothJunctions(kerbs, roads, CORNER_RADIUS / 2, []), ...areaOf((r) => r.use === 'pedestrian' && r.kind !== 'pedestrian')]);
   const promenade = claim([...areaOf((r) => r.kind === 'pedestrian'), ...joined(places.plazas)]);
   const waterArea = claim(water);
   const vegetationArea = claim([...joined(places.greens), ...vegetation]);

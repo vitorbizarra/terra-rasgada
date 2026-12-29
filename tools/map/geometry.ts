@@ -152,6 +152,17 @@ export function bufferLine(line: Path64, width: number): Paths64 {
   return inflatePaths([line], (width * CM) / 2, JoinType.Round, EndType.Round, 2, ARC_TOLERANCE_CM);
 }
 
+/** Rounds the inner corners and fills the notches that are too tight for a curve of this radius in metres. */
+export function roundCorners(paths: Paths64, radius: number): Paths64 {
+  const by = (p: Paths64, d: number): Paths64 => inflatePaths(p, d * CM, JoinType.Round, EndType.Polygon, 2, 3);
+  return by(by(paths, radius), -radius);
+}
+
+export const overlap = (a: Paths64, b: Paths64): Paths64 => (a.length && b.length ? intersect(a, b, FillRule.NonZero) : []);
+
+export const circle = (x: number, z: number, radius: number): Path64 =>
+  toPath(Array.from({ length: 24 }, (_, i) => ({ x: x + Math.cos((i / 24) * Math.PI * 2) * radius, z: z + Math.sin((i / 24) * Math.PI * 2) * radius })));
+
 /**
  * Polygon covering a line with a different reach on each side, seen along its direction.
  * It is the usual buffer of the line moved to the middle of the two reaches.

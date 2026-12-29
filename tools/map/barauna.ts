@@ -27,18 +27,18 @@ const FROM_EAST = facing(-1, 0.206);
 const PLAZA_RADIUS = 8;
 const AVENUE = 10;
 const WEST_PATH = 7;
-const EAST_PATH = 5;
+const EAST_PATH = 7;
 /** Distance from the obelisk at which a path of this width meets the edge of the plaza. */
 const meets = (width: number): number => Math.sqrt(PLAZA_RADIUS ** 2 - (width / 2) ** 2);
 type Path = readonly [from: XZ, to: XZ, width: number];
 /** One promenade from street to street, crossed by the way in from Rua Frei Baraúna. */
 const paths: Path[] = [
-  [at(0, -meets(AVENUE)), at(0, -41), AVENUE],
+  [at(0, -meets(AVENUE)), at(0, -40.1), AVENUE],
   [at(0, meets(AVENUE)), at(0, 47.6), AVENUE],
   [at(-meets(WEST_PATH), 0), west(-3, 5.6), WEST_PATH],
   [at(meets(EAST_PATH), 0), east(3, 5.8), EAST_PATH],
 ];
-const forecourt: Ring = [at(7.5, -41.1), at(27, -41.1), at(27.6, -27), at(7.5, -27)];
+const forecourt: Ring = [at(7.5, -40), at(21.8, -39.8), at(24.4, -39.1), at(26.3, -37.4), at(27.2, -35), at(27.6, -27), at(7.5, -27)];
 const garden: Ring = [west(-40, 5.8), east(-40, 6), east(47, 6), west(47, 5.8)];
 
 /** Continues each path under the plaza and the sidewalk, so that no grass shows in between. */
@@ -48,7 +48,7 @@ const longer = ([a, b, width]: Path): Ring => {
   return strip(step(a, -1.5), step(b, 1), width + 0.5);
 };
 
-export const mosaic = (kind: 'promenade' | 'mosaicWalk', [a, b, width]: Path): PlacedPaving => ({
+export const mosaic = (kind: 'promenade' | 'loops' | 'mosaicWalk', [a, b, width]: Path): PlacedPaving => ({
   ring: strip(a, b, width), color: 'stone', mosaic: { kind, x: a[0], z: a[1], heading: headingTo(a, b), half: width / 2 },
 });
 const kerbs = ([a, b, width]: Path): PlacedPaving[] =>
@@ -61,6 +61,7 @@ const beds: PlacedLandmark[] = [
   landmark('gardenBed', at(0, -23.6), TO_FORUM),
   landmark('gardenBed', at(0, 23.6), TO_MOTA),
   landmark('grassIsland', at(-20.5, -1.3), facing(-31, -3)),
+  landmark('pathBed', at(22.5, 2), facing(-1, -0.115)),
 ];
 
 const furniture: PlacedLandmark[] = [
@@ -68,11 +69,12 @@ const furniture: PlacedLandmark[] = [
   landmark('hedgeBushes', at(11.5, -24.4), TO_MOTA),
   landmark('busShelter', at(10, -38), TO_MOTA),
   landmark('totem', at(16.4, -38.4), TO_MOTA),
+  landmark('totem', at(-20.8, -38.2), TO_MOTA),
+  landmark('meterPole', at(13.4, -37.8), TO_MOTA),
+  landmark('hedgeBushes', at(17.6, -25.4), TO_MOTA),
+  landmark('hedgeBushes', at(23.2, -25.8), TO_MOTA),
   landmark('hydrant', at(20.4, -39.4), TO_MOTA),
   landmark('taxiStand', at(24, -30.5), FROM_EAST + Math.PI),
-  landmark('bikeRack', at(-13, -41.1), TO_MOTA),
-  landmark('motorbike', at(-22.5, -40.2), facing(1, 0.3)),
-  landmark('motorbike', at(-24, -39.8), facing(1, 0.2)),
   ...([[-17, 5.2], [17, 20], [-17, 27], [18, -16], [-15, -21]] as const).map(([u, v]) => landmark('floodLamp', at(u, v), TO_MOTA)),
   landmark('flagpoles', at(10.6, -12.5), facing(-1, 0)),
   landmark('parkingSign', west(-16, 4), facing(-0.3, -1)),
@@ -84,7 +86,11 @@ const furniture: PlacedLandmark[] = [
   landmark('hedgeBushes', at(20, 45), TO_FORUM),
 ];
 
+/** The two trees at the corner of the bar, which grow out of the pavement. */
+const cornerTrees: XZ[] = [at(24.6, -36.8), at(21.2, -33.6)];
+
 const greatTrees: PlacedLandmark[] = [
+  ...cornerTrees.flatMap((p, i) => [landmark('rainTree', p, 1.1 + i * 2.3), landmark('treePit', p, i)]),
   // Tunnel over Rua Frei Baraúna, open at the entrance of the garden.
   ...[-35, -24, -13, 4, 14.5, 25, 35.5].map((v, i) => landmark('rainTree', west(v, 7), i * 1.7)),
   landmark('rainTree', at(25, 16), 2.2),
@@ -96,7 +102,7 @@ const greatTrees: PlacedLandmark[] = [
 const palms: PlacedProp[] = [
   ...[-37, -29, -21.5, -14, 12, 19, 27, 35, 43].flatMap((v, i) =>
     [-6.7, 6.7].map((u, side) => prop('palm', at(u, v + side * 1.5), 1.45 + ((i * 3 + side) % 4) * 0.1, i + side * 2))),
-  prop('palm', at(-19, -38.4), 1.6),
+  prop('palm', at(-19, -38.4), 1.6), prop('palm', at(-8.2, -38.6), 1.7),
   // Fan palms next to the way in from Rua Frei Baraúna.
   ...([[-10.5, 6.4], [-13.4, 8.6], [-10.8, 11], [-15.6, 12]] as const).map(([u, v], i) => prop('palm', at(u, v), 0.75 + (i % 3) * 0.1, i)),
 ];
@@ -104,7 +110,7 @@ const palms: PlacedProp[] = [
 const seats: PlacedProp[] = [
   ...[-33, -18, 17, 29, 41].flatMap((v) => [prop('bench', at(4.7, v), 1, facing(-1, 0)), prop('bench', at(-4.7, v + 3), 1, facing(1, 0))]),
   prop('bench', at(-22, 3.2), 1, TO_MOTA), prop('bench', at(20, -1.4), 1, TO_FORUM),
-  prop('bin', at(5.6, -9.4)), prop('bin', at(-5.6, 9.4)), prop('bin', at(8.4, -32)),
+  prop('bin', at(5.6, -9.4)), prop('bin', at(-5.6, 9.4)), prop('bin', at(8.4, -32)), prop('bin', at(26.4, -31.6)),
 ];
 
 /** Distance from a point to a segment. */
@@ -135,7 +141,7 @@ for (let row = -5; row <= 6; row++) {
 }
 
 /* Lots around the square. */
-const MOTA_FRONT = -49.2;
+const MOTA_FRONT = -51.4;
 const motaLot = (from: number, to: number, depth: number): Ring =>
   [at(from, MOTA_FRONT), at(to, MOTA_FRONT), at(to, MOTA_FRONT - depth), at(from, MOTA_FRONT - depth)];
 const store: Ring = [at(-11.4, -61), at(1.2, -61), at(1.2, -69), at(-11.4, -69)];
@@ -146,8 +152,8 @@ const registry = { north: [-291.2, 265.82] as XZ, south: [-282.25, 274.29] as XZ
 const beside = (along: number, back: number): XZ =>
   [cm(registry.south[0] + 0.7263 * along + 0.6873 * back), cm(registry.south[1] + 0.6873 * along - 0.7263 * back)];
 const registryYard: Ring = [beside(0, -1), beside(17.6, -1), beside(17.6, 19), beside(0, 19)];
-const storeYard: Ring = [at(-15, -50), at(1.2, -49), at(1.2, -61), at(-11.8, -61)];
-const officeYard: Ring = [at(30.6, -49), at(38.6, -49), at(38.6, -58), at(30.6, -58)];
+const storeYard: Ring = [at(-15, -50.6), at(1.2, -50.2), at(1.2, -61), at(-11.8, -61)];
+const officeYard: Ring = [at(30.6, -50), at(38.6, -50), at(38.6, -58), at(30.6, -58)];
 
 const fronts: PlacedLandmark[] = [
   // Rua Cesário Mota.
@@ -185,9 +191,13 @@ const bays = (side: typeof west, sign: number, from: number, to: number): Placed
     ];
   });
 
+/** On the edge of the sidewalk of Rua Cesário Mota, which is slightly turned. */
+const onKerb = (u: number, off = 0): XZ => at(u, -40.07 + 0.0135 * u - off);
+
 const paving: PlacedPaving[] = [
   { ring: circle(OBELISK, PLAZA_RADIUS, 36), color: 'stone', mosaic: { kind: 'rosette', x: OBELISK[0], z: OBELISK[1], heading: TO_FORUM, half: PLAZA_RADIUS } },
-  ...paths.flatMap((p) => [mosaic('promenade', p), ...kerbs(p)]),
+  // The way in from the bar has the drawing of the sidewalks.
+  ...paths.flatMap((p, i) => [mosaic(i === 3 ? 'loops' : 'promenade', p), ...kerbs(p)]),
   // Kerb of the plaza, open where the paths arrive.
   ...Array.from({ length: 48 }, (_, i): XZ[] => [i, i + 1].map((k) => {
     const a = (k / 48) * Math.PI * 2, r = PLAZA_RADIUS + 0.13;
@@ -197,26 +207,28 @@ const paving: PlacedPaving[] = [
   { ring: forecourt, color: 'grey' },
   { ring: storeYard, color: 'grey' },
   mosaic('mosaicWalk', [west(-37, 4.7), west(46, 4.7), 1.9]),
-  mosaic('mosaicWalk', [east(-14, 4.75), east(46, 4.75), 1.9]),
+  mosaic('loops', [east(-14, 4.75), east(46, 4.75), 1.9]),
   // On the other side of the streets it goes up to the façades.
   mosaic('mosaicWalk', [west(-29, -6.2), west(40, -6.2), 4.8]),
   mosaic('mosaicWalk', [east(13, -5.6), east(43, -5.6), 3.2]),
-  { ring: [at(1.2, -48.6), at(30.6, -48.6), at(30.6, -49.3), at(1.2, -49.3)], color: 'grey' },
+  { ring: [at(1.2, -50), at(30.6, -49.6), at(30.6, -51.5), at(1.2, -51.5)], color: 'grey' },
   // Kerb of Rua Cesário Mota, painted in black and white.
-  ...Array.from({ length: 27 }, (_, i): PlacedPaving => ({ ring: strip(at(-24 + i * 1.8, -42.72), at(-23.1 + i * 1.8, -42.72), 0.24), color: 'white' })),
+  ...Array.from({ length: 26 }, (_, i): PlacedPaving => ({ ring: strip(onKerb(-24 + i * 1.8), onKerb(-23.1 + i * 1.8), 0.24), color: 'white' })),
+  { ring: strip(onKerb(-22, 0.4), onKerb(18, 0.4), 0.14), color: 'yellow', onRoad: true },
   ...bays(west, 1, -32, 40), ...bays(west, -1, -20, 40), ...bays(east, 1, -8, 40),
 ];
 
 const START = at(-3.9, -38.6);
 
 export const BARAUNA = {
-  // The square has its own signs, taxis and motorbikes.
-  streets: { w265346281: { bays: false }, w265346283: { bays: false } } satisfies Places['streets'],
+  // The square has its own signs and marks.
+  // Rua Cesário Mota has a lane for the buses beside the square.
+  streets: { w265346281: { bays: false }, w265346283: { bays: false }, w1087576038: { lanes: 3 }, w274710507: { lanes: 3 } } satisfies Places['streets'],
 
   spawn: {
     // On one side of the promenade, with the obelisk ahead and the car at the kerb behind.
     player: { x: START[0], z: START[1], heading: headingTo(START, OBELISK) },
-    car: { x: at(-3.5, -43.7)[0], z: at(-3.5, -43.7)[1], heading: facing(1, 0) },
+    car: { x: at(-3.5, -41.7)[0], z: at(-3.5, -41.7)[1], heading: facing(1, 0) },
   },
 
   buildings: {

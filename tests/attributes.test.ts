@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildingHeight, hasSidewalk, parseLength, roadUse, roadWidth, sidewalks } from '../tools/map/attributes.ts';
+import { buildingHeight, hasSidewalk, narrowestWidth, parseLength, roadUse, roadWidth, sidewalks, usualLanes } from '../tools/map/attributes.ts';
 
 describe('parseLength', () => {
   it.each([
@@ -37,16 +37,35 @@ describe('buildingHeight', () => {
   });
 });
 
+describe('usualLanes', () => {
+  it('takes the value that covers most of the street', () => {
+    const lanes = usualLanes([{ street: 'a', lanes: 2, length: 300 }, { street: 'a', lanes: 1, length: 40 }, { street: 'a', lanes: null, length: 900 }, { street: 'b', lanes: null, length: 5 }]);
+    expect([...lanes]).toEqual([['a', 2]]);
+  });
+});
+
 describe('roadWidth', () => {
   it('prefers width, then lanes, then the default of the type', () => {
     expect(roadWidth({ highway: 'primary', width: '15', lanes: '2' })).toBe(15);
-    expect(roadWidth({ highway: 'primary', lanes: '3' })).toBeCloseTo(9.9);
+    expect(roadWidth({ highway: 'primary', lanes: '3' })).toBeCloseTo(11.4);
     expect(roadWidth({ highway: 'primary' })).toBe(10);
     expect(roadWidth({ highway: 'residential' })).toBe(7);
   });
 
+  it('makes a main street wider than a side street with the same lanes', () => {
+    const widths = ['primary', 'secondary', 'tertiary', 'residential'].map((highway) => roadWidth({ highway, lanes: '2' }));
+    expect(widths).toEqual([...widths].sort((a, b) => b - a));
+    expect(new Set(widths).size).toBe(4);
+  });
+
+  it('can shrink to the lanes alone, but not below a mapped width', () => {
+    expect(narrowestWidth({ highway: 'secondary' }, 2)).toBeCloseTo(6.6);
+    expect(narrowestWidth({ highway: 'secondary', width: '9' }, 2)).toBe(9);
+  });
+
   it('keeps single lane streets drivable', () => {
-    expect(roadWidth({ highway: 'residential', lanes: '1' })).toBe(4);
+    expect(roadWidth({ highway: 'service', lanes: '1' })).toBe(4);
+    expect(roadWidth({ highway: 'residential', lanes: '1' })).toBe(5.5);
   });
 });
 

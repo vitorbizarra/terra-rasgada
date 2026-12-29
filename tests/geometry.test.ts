@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { OsmElement } from '../tools/map/osm.ts';
-import { assembleRings, bufferSides, centroid, cleanRings, readOutline, shapeArea, toPath } from '../tools/map/geometry.ts';
+import { assembleRings, bufferLine, bufferSides, centroid, cleanRings, readOutline, roundCorners, shapeArea, toPath, unite } from '../tools/map/geometry.ts';
+import type { Paths } from '../tools/map/geometry.ts';
 import { latLon, projection, square, way } from './fixtures.ts';
 
 const path = (points: [number, number][]) => toPath(points.map(([x, z]) => ({ x, z })));
@@ -83,5 +84,21 @@ describe('bufferSides', () => {
     const { x, z } = extent([[0, 100], [0, 0], [100, 0]], 3, 5);
     expect(x[0]).toBeCloseTo(-3, 1);
     expect(z[0]).toBeCloseTo(-3, 1);
+  });
+});
+
+describe('roundCorners', () => {
+  const area = (paths: Paths): number => paths.reduce((sum, p) => sum + shapeArea({ outer: p, holes: [] }), 0);
+  const cross = unite([...bufferLine(toPath([{ x: -40, z: 0 }, { x: 40, z: 0 }]), 9), ...bufferLine(toPath([{ x: 0, z: -40 }, { x: 0, z: 40 }]), 6)]);
+
+  it('gives the four corners of a crossing the curve of a kerb', () => {
+    // Each corner gains a square without a quarter of a circle.
+    expect(area(roundCorners(cross, 4)) - area(cross)).toBeCloseTo(4 * (16 - (Math.PI * 16) / 4), 0);
+  });
+
+  it('leaves the edges of a straight street where they were', () => {
+    const xs = roundCorners(cross, 4).flat().map((p) => p.y).filter((y) => Math.abs(y) < 600);
+    expect(Math.max(...xs)).toBeLessThan(860);
+    expect(xs.some((y) => Math.abs(y - 450) <= 2)).toBe(true);
   });
 });

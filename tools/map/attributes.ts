@@ -5,6 +5,13 @@ const METRES_PER_LEVEL = 3;
 const MAX_HEIGHT = 250;
 const METRES_PER_LANE = 3.3;
 const MIN_LANES_WIDTH = 4;
+/** One lane, and room to pass a stopped car. */
+const SINGLE_LANE_STREET = 5.5;
+/**
+ * The `lanes` tag only counts lanes with traffic. Along the kerbs there is also room
+ * for parked cars or a shoulder, and more of it on the streets that matter most.
+ */
+const KERB_ROOM: Record<string, number> = { motorway: 2, trunk: 1.5, primary: 1.5, secondary: 2.6, tertiary: 1.8, unclassified: 1, residential: 1 };
 
 /** Parses OSM lengths: "12", "12.5 m", "12,5", "40 ft", "6'2\"". Returns metres. */
 export function parseLength(value: string | undefined): number | null {
@@ -72,16 +79,41 @@ function baseKind(kind: string): string {
   return kind.replace(/_link$/, '');
 }
 
-export function roadWidth(tags: Tags): number {
+/** Width without the room along the kerbs: what a street has at least, however close the buildings are. */
+export function narrowestWidth(tags: Tags, lanes: number | null): number {
+  const usual = roadWidth(tags, lanes);
+  return lanes === null || parseLength(tags['width']) !== null ? usual : Math.min(usual, Math.max(MIN_LANES_WIDTH, lanes * METRES_PER_LANE));
+}
+
+/**
+ * Uses `width`, then `lanes` plus the room along the kerbs. With two lanes or
+ * more, a street is never narrower than the usual one of its type, so that a main
+ * street is wider than a side street. `lanes` replaces the tag when it is given.
+ */
+export function roadWidth(tags: Tags, lanes = parseLength(tags['lanes'])): number {
   const width = parseLength(tags['width']);
   if (width !== null && width <= 60) return width;
   const kind = tags['highway'] ?? '';
-  const lanes = parseLength(tags['lanes']);
   if (lanes !== null && lanes <= 12 && !PEDESTRIAN_KINDS.has(kind)) {
-    return Math.max(MIN_LANES_WIDTH, lanes * METRES_PER_LANE);
+    const room = KERB_ROOM[kind];
+    return room === undefined ? Math.max(MIN_LANES_WIDTH, lanes * METRES_PER_LANE) : Math.max(lanes > 1 ? DEFAULT_WIDTH[kind]! : SINGLE_LANE_STREET, lanes * METRES_PER_LANE + room);
   }
   if (kind.endsWith('_link')) return 5;
   return DEFAULT_WIDTH[kind] ?? 6;
+}
+
+/**
+ * Lanes of each street, from the most common value along it. A street is split into many
+ * ways, and one of them with a different or missing tag would make its width jump.
+ */
+export function usualLanes(ways: { street: string; lanes: number | null; length: number }[]): Map<string, number> {
+  const lengths = new Map<string, Map<number, number>>();
+  for (const { street, lanes, length } of ways) {
+    if (lanes === null) continue;
+    const of = lengths.get(street) ?? new Map<number, number>();
+    lengths.set(street, of.set(lanes, (of.get(lanes) ?? 0) + length));
+  }
+  return new Map([...lengths].map(([street, of]) => [street, [...of].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]![0]]));
 }
 
 /** Ways without a sidewalk of their own: alleys, bus lanes and pedestrian ways. */

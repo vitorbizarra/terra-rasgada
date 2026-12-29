@@ -40,18 +40,20 @@ const lot = (along: number, back: number): XZ => [
   cm(BAR_CORNER[0] + alongSquare[0] * along + alongSquare[1] * back),
   cm(BAR_CORNER[1] + alongSquare[1] * along - alongSquare[0] * back),
 ];
-/** Same, but following the slanted side of the building. */
+/** Sidewalk of Rua Cesário Mota: the bar starts after it. */
+const BAR_SETBACK = 2.5;
+/** Same, but counted from the bar and following its slanted side. */
 const barSide = (along: number, back: number): XZ => {
-  const p = lot(along, 0);
+  const p = lot(BAR_SETBACK + along, 0);
   return [cm(p[0] + alongMota[0] * back), cm(p[1] + alongMota[1] * back)];
 };
 const BAR = { front: 12.5, room: 7.5, depth: 21 };
 const barHeading = headingTo([0, 0], [-alongSquare[1], alongSquare[0]]);
-const barTables: XZ[] = [[14.9, 1.6], [15.4, 4.2], [28.6, 1.6], [34.4, 4.8]];
-const umbrellaTables: XZ[] = [[18.3, 1.6], [19.2, 5.4], [30.6, 4.6], [33.6, 1.4]];
+const barTables: XZ[] = [[17, 1.6], [17.2, 4.4], [28.6, 1.6], [34.4, 4.8]];
+const umbrellaTables: XZ[] = [[20, 1.6], [20.2, 5.4], [30.6, 4.6], [33.6, 1.4]];
 /** Garage: from the garden to the register office, and back into the block. */
 const GARAGE = { from: 37, to: 53.2, depth: 30 };
-const barGarden: Ring = [lot(BAR.front, -0.2), lot(GARAGE.from, -0.2), lot(GARAGE.from, 21), barSide(BAR.front, BAR.depth)];
+const barGarden: Ring = [lot(BAR_SETBACK + BAR.front, -0.2), lot(GARAGE.from, -0.2), lot(GARAGE.from, 21), barSide(BAR.front, BAR.depth)];
 
 export const PLACES: Places = {
   spawn: BARAUNA.spawn,
@@ -108,7 +110,7 @@ export const PLACES: Places = {
     ...BAR_BLOCK.extraBuildings,
     {
       id: 'x-corner-bar',
-      floorAt: lot(BAR.front / 2, 0),
+      floorAt: barSide(BAR.front / 2, 0),
       ring: [barSide(0, BAR.room), barSide(BAR.front, BAR.room), barSide(BAR.front, BAR.depth), barSide(0, BAR.depth)],
       height: 10.5,
       use: 'public',
@@ -174,7 +176,7 @@ export const PLACES: Places = {
   ],
 
   landmarks: [
-    landmark('cornerBar', lot(BAR.front / 2, 0), barHeading),
+    landmark('cornerBar', barSide(BAR.front / 2, 0), barHeading),
     onWall('muralWall', barSide(BAR.front, 0), barSide(BAR.front, BAR.depth), lot(6, 6)),
     landmark('flowerKiosk', lot(23.8, 4.8), barHeading),
     ...barTables.map(([s, d], i) => landmark('barTables', lot(s, d), barHeading + (i % 3) * 0.3)),
@@ -211,7 +213,7 @@ export const PLACES: Places = {
 
   props: [
     // Garden behind the flower stand.
-    ...([['tree', 28.6, 11, 1.7], ['palm', 21.5, 13.5, 0.95], ['tree', 34.6, 13.4, 1.2], ['tree', 33.5, 18.5, 1.4], ['palm', 34.6, 9.4, 0.5], ['tree', 17, 12.5, 0.6],
+    ...([['tree', 28.6, 11, 1.7], ['palm', 21.5, 13.5, 0.95], ['tree', 34.6, 13.4, 1.2], ['tree', 33.5, 18.5, 1.4], ['palm', 34.6, 9.4, 0.5], ['tree', 20.2, 16.5, 0.6],
       ['lamp', 19.6, 8.2, 1.1], ['lamp', 31.4, 8.2, 1.1]] as const).map(([kind, s, d, scale]) => {
       const [x, z] = lot(s, d);
       return { kind, x, z, scale };

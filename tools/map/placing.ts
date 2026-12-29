@@ -29,6 +29,8 @@ export interface StreetRules {
   parking?: 'left';
   bays?: false;
   trees?: false;
+  /** Painted lanes, when the tags have another number. The width stays. */
+  lanes?: number;
 }
 
 export interface PlacedPaving {

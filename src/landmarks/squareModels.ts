@@ -10,6 +10,7 @@ const STEEL = 0x8f979b;
 const BARK = 0x6b5140;
 const WHITE = 0xefeae0;
 const INK = 0x2a2c30;
+const EARTH = 0xa0623f;
 const LEAVES = [0x4f7a35, 0x5f8a3a, 0x6f9440, 0x47703a];
 
 /** Rounded mass of leaves: a wide belt that closes above and below. */
@@ -84,6 +85,27 @@ export function gardenBed(): LandmarkModel {
 /** Strip of grass that divides the way in from Rua Frei Baraúna. */
 export const grassIsland = (): LandmarkModel => ({
   parts: [...capsule(6.5, 1.9, -0.5, 0.14, WHITE), ...capsule(6.5, 1.5, 0, 0.18, 0x6f8a3c), ...[-5, 0.4, 5.4].flatMap((z) => plant(0, z, 0.18, 0.5))],
+});
+
+/** Bed of bare earth in the middle of the path that comes from the street of the bar. */
+export const pathBed = (): LandmarkModel => ({
+  parts: [
+    ...capsule(4, 1.7, -0.5, 0.14, WHITE), ...capsule(4, 1.3, 0, 0.17, EARTH),
+    round(0, 2.6, 0.1, 2, 0.06, 0.04, BARK, 6, { solid: 'post' }), ...clump(0, 2.3, 2.6, 0.75, 1.2, LEAVES[1]!),
+    ...plant(0.1, -0.6, 0.17, 0.6), ...plant(-0.1, -3.4, 0.17, 0.5),
+  ],
+});
+
+/** Earth that was left open in the pavement around a great tree. */
+export const treePit = (): LandmarkModel => ({ parts: [round(0, 0, -0.4, 0.05, 2, 1.95, EARTH, 9)] });
+
+/** Pole beside the bus stop, with the box of the electricity meter and a floodlight. */
+export const meterPole = (): LandmarkModel => ({
+  parts: [
+    round(0, 0, SUNK, 6.2, 0.07, 0.06, STEEL, 8, { solid: 'post' }),
+    box(0, 0.16, 2.2, 3.3, 0.7, 0.3, 0xb9bdba, { under: true }), box(0.22, 0.32, 2.7, 2.85, 0.05, 0.03, BLACK),
+    box(0, 0.12, 4.2, 4.7, 0.3, 0.2, 0x4a4f52, { under: true }), box(0.2, 0.2, 5.3, 5.5, 0.45, 0.3, BLACK, { under: true }),
+  ],
 });
 
 /** Red newsstand, closed, with its band and its scribbles. */
@@ -183,21 +205,6 @@ export const motorbike = (): LandmarkModel => ({
     beam([-0.6, 0.24], [0, 0.3], 0.06, 0.12, 0.18, STEEL),
     box(0, 0, SUNK, 0.9, 1.5, 0.3, BLACK, { solid: 'post', top: [0.001, 0.001] }),
   ],
-});
-
-/** Three blue shared bicycles at a rack. */
-export const bikeRack = (): LandmarkModel => ({
-  parts: [-0.8, 0, 0.8].flatMap((z) => {
-    const blue = 0x2f6fd0;
-    const flat = (p: Part): Part => (p.shape === 'plate' ? { ...p, z0: p.z0 * 0.5 + z, z1: p.z1 * 0.5 + z } : p);
-    return [
-      ...[...wheel(-0.55, 0.32), ...wheel(0.55, 0.32)].map(flat),
-      ...[beam([-0.55, 0.32], [-0.15, 0.36], 0.04, -0.04, 0.04, blue), beam([-0.15, 0.3], [0.4, 0.75], 0.09, -0.05, 0.05, blue),
-        beam([-0.55, 0.32], [-0.25, 0.72], 0.05, -0.04, 0.04, blue), beam([0.55, 0.32], [0.38, 0.95], 0.05, -0.04, 0.04, blue)].map(flat),
-      box(-0.28, z, 0.78, 0.84, 0.28, 0.14, BLACK, { under: true }), box(0.38, z, 0.98, 1.02, 0.05, 0.5, BLACK, { under: true }),
-      box(0.62, z, 0.7, 0.9, 0.3, 0.3, 0x27303a, { under: true }), box(0.85, z, SUNK, 0.8, 0.08, 0.08, STEEL, { solid: 'post' }),
-    ];
-  }),
 });
 
 /** Bushes that close the garden behind the newsstand. */

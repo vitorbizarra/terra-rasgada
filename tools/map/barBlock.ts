@@ -10,7 +10,7 @@ import type { PlacedProp } from './props.ts';
  */
 
 /** Rua Cesário Mota: `s` runs from the corner of the bar to the largo, and `d` into the block. */
-const mota = (s: number, d: number): XZ => [cm(-330.81 + 0.8197 * s + 0.5722 * d), cm(229.37 - 0.5722 * s + 0.8197 * d)];
+const mota = (s: number, d: number): XZ => [cm(-328.99 + 0.8197 * s + 0.5722 * d), cm(231.09 - 0.5722 * s + 0.8197 * d)];
 const TO_MOTA = headingTo([0, 0], [-0.5722, -0.8197]);
 const ALONG_MOTA = headingTo([0, 0], [0.8197, -0.5722]);
 /** Where the bar ends, the buildings change, and the parking lot and the fabric shop end. */
