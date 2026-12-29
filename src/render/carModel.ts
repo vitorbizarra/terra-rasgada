@@ -137,7 +137,7 @@ function addBody({ shell: g, glass }: Parts, body: CarBody, paint: Color, roof: 
   }
 
   for (const k of [-1, 1]) {
-    addFrustum(g, { y: 0, x: 0.17, front: -L - 0.005, back: -L + 0.2 }, { y: 0.14, x: 0.15, front: -L + 0.02, back: -L + 0.25 }, LAMP, k * 0.56);
+    addBox(g, [k * 0.5, 0.055, -L + 0.03], [0.32, 0.115, 0.1], LAMP);
     addBox(g, [k * 0.63, 0.06, L - 0.01], [0.2, 0.17, 0.05], TAIL);
     for (const z of [CAR.frontAxle, CAR.rearAxle]) addArch(g, k, z, dark, full);
   }
@@ -162,14 +162,14 @@ function addArch(g: GeometryBuilder, side: number, z: number, lip: Color, full: 
 
 function addDetails(g: GeometryBuilder, s: Shape, paint: Color): void {
   // Grille, lamps and blank plates.
-  addBox(g, [0, -0.02, -L], [0.7, 0.1, 0.03], TRIM);
-  for (const y of [-0.045, 0.005]) addBox(g, [0, y, -L - 0.012], [0.66, 0.012, 0.02], CHROME);
+  addBox(g, [0, -0.02, -L], [0.64, 0.1, 0.03], TRIM);
+  for (const y of [-0.045, 0.005]) addBox(g, [0, y, -L - 0.012], [0.6, 0.012, 0.02], CHROME);
   for (const [z, d] of [[-L - 0.035, -1], [L + 0.035, 1]] as const) {
     addBox(g, [0, -0.2, z], [0.4, 0.13, 0.015], PLATE);
     addBox(g, [0, -0.15, z + d * 0.004], [0.4, 0.028, 0.015], PLATE_TOP);
   }
   for (const k of [-1, 1]) {
-    addBox(g, [k * 0.76, 0.06, -L + 0.07], [0.07, 0.1, 0.14], AMBER);
+    addBox(g, [k * 0.7, 0.055, -L + 0.03], [0.075, 0.115, 0.1], AMBER);
     addBox(g, [k * (W + 0.07), BELT + 0.07, s.screen[0] + 0.32], [0.13, 0.1, 0.07], paint);
     addBox(g, [k * (W + 0.07), BELT + 0.07, s.screen[0] + 0.357], [0.1, 0.075, 0.006], CHROME);
     // Door: its joints and the handle.
