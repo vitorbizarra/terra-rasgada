@@ -65,10 +65,11 @@ O relatório conta o que foi descartado e mostra a área construída de cada blo
 
 - **Do OpenStreetMap:** traçado, nome e sentido das ruas, contorno de 619 prédios, tipo de parte do comércio, semáforos, praças, áreas verdes e água.
 - **Relevo:** vem do SRTM, com um ponto a cada 25 m, suavizado para apagar o efeito dos prédios sobre a medição do satélite. A diferença entre o ponto mais baixo e o mais alto é de 54 m.
-- **Prédios gerados:** o OSM tem poucos prédios em 9 dos 16 blocos. Para a cidade não ficar vazia, o pipeline preenche os lotes livres com 1.892 casas, lojas, muros e edifícios plausíveis, mas inventados. Eles têm `generated: true` nos blocos.
+- **Lugares feitos à mão:** Largo de São Bento, Praça Frei Baraúna com o obelisco, Fórum Velho, Catedral, Praça Cel. Fernando Prestes, Mercado Municipal, relógio da Praça Nicolau Scarpa, Biblioteca Infantil, Palacete Scarpa e Estação Ferroviária. As formas e cores seguem fotos, mas as medidas são aproximadas. A posição de jardins, caminhos, palmeiras, bancos, bustos e pergolado também é aproximada. Nenhuma foto é usada no jogo.
+- **Prédios gerados:** o OSM tem poucos prédios em 9 dos 16 blocos. Para a cidade não ficar vazia, o pipeline preenche os lotes livres com 1.857 casas, lojas, muros e edifícios plausíveis, mas inventados. Eles têm `generated: true` nos blocos.
 - **Altura dos prédios:** 162 dos 619 têm altura ou número de andares no OSM. Os outros usam um valor estimado, sempre o mesmo para cada prédio.
 - **Largura das ruas:** vem do número de faixas ou de um padrão por tipo de rua. Por isso, alguns prédios avançam um pouco sobre a pista.
-- **Aparência:** fachadas, telhados, letreiros, a torre da catedral, postes, árvores, bancos, faixas de pedestre e carros estacionados são criados pelo jogo. Os letreiros mostram só o ramo da loja, sem marcas nem nomes reais.
+- **Aparência:** fachadas, telhados, letreiros, postes, árvores, bancos, faixas de pedestre e carros estacionados são criados pelo jogo. Os letreiros mostram só o ramo da loja, sem marcas nem nomes reais.
 - **Horizonte:** o relevo além do 1 km² é real, mas os prédios ali são blocos decorativos.
 
 ## Desempenho
@@ -85,6 +86,7 @@ Medido em 29/12/2026 no build de produção, em 1920 × 1080, com a câmera para
 - **Depois dessa medição**, os objetos distantes ficaram mais simples, o que cortou pela metade os triângulos nas duas últimas ruas, e as sombras passaram a ser atualizadas em quadros alternados. O ganho ainda não foi medido com a máquina livre.
 - **Com a memória do computador esgotada por outros programas**, o jogo caiu para 12 a 30 FPS. Se estiver lento, feche outros programas e abas.
 - **Resolução automática:** quando o FPS cai, o jogo reduz a resolução até 70% e volta a subir quando há folga.
+- **Depois dos lugares feitos à mão**, a versão nova e a anterior foram comparadas em cinco pontos, em 1920 × 1080: as duas ficaram entre 10 e 13 ms por quadro (valor mediano), sem diferença além da variação da medição.
 - **Carregamento inicial:** 6,2 MB, ou 2,1 MB com compressão gzip. Quase tudo é o motor de física.
 
 ## Organização
@@ -96,12 +98,15 @@ src/
   config/    ajustes do carro, do personagem e das câmeras
   core/      loop de passo fixo, regras e ligação entre as partes
   world/     leitura do mapa, busca de ruas, encaixe no relevo
+  landmarks/ modelos dos lugares reais, usados no desenho e na colisão
   physics/   Rapier: cenário, personagem e carro
   render/    cena, materiais, malhas e modelos
   controls/  teclado, mouse e câmeras
   ui/        painel, HUD e debug
 tests/       testes, incluindo simulações no mapa real
 ```
+
+Para detalhar mais um lugar real, edite `tools/map/places.ts` (posição, piso e jardins) e `src/landmarks/models.ts` (forma), e rode `npm run map:build`.
 
 Para mudar a sensação de dirigir ou andar, edite `src/config/tuning.ts`.
 
@@ -112,5 +117,7 @@ Dados do mapa: **© colaboradores do OpenStreetMap**, disponíveis sob a [Open D
 Os arquivos em `public/map/` são um banco de dados derivado do OpenStreetMap e também estão sob a ODbL. Ao redistribuí-los, mantenha a atribuição e a mesma licença.
 
 Relevo: SRTM GL1, da NASA, de domínio público, obtido pelo [OpenTopoData](https://www.opentopodata.org).
+
+Referências dos lugares feitos à mão: fotos do [Wikimedia Commons](https://commons.wikimedia.org) e do blog [Nenê de Sorocaba](https://nenedesorocaba.blogspot.com/2019/04/andando-por-sorocaba-mosteiro-sao-bento.html), textos do [Visite Sorocaba](https://visite.sorocaba.sp.gov.br/visite/praca-frei-barauna/) e do [iPatrimônio](https://www.ipatrimonio.org/sorocaba-antigo-forum/), e imagens aéreas da Esri para conferir as posições.
 
 Feito com [Three.js](https://threejs.org), [Rapier](https://rapier.rs) e [Vite](https://vite.dev).
