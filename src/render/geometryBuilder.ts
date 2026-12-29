@@ -55,6 +55,20 @@ export class GeometryBuilder {
     }
   }
 
+  get vertexCount(): number {
+    return this.positions.length / 3;
+  }
+
+  /** Copies the faces of another builder, moved. Both must have the same extra data. */
+  append(other: GeometryBuilder, x: number, y: number, z: number): void {
+    const first = this.vertexCount;
+    other.positions.forEach((v, i) => this.positions.push(v + [x, y, z][i % 3]!));
+    for (const n of other.normals) this.normals.push(n);
+    for (const c of other.colors) this.colors.push(c);
+    for (const e of other.extras) this.extras.push(e);
+    for (const i of other.indices) this.indices.push(first + i);
+  }
+
   get empty(): boolean {
     return this.indices.length === 0;
   }
