@@ -1,0 +1,88 @@
+import { existsSync } from 'node:fs';
+import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import type { Manifest } from '../../shared/mapFormat.ts';
+import {
+  CACHE_FILE,
+  LOW_COVERAGE,
+  MAP_BOUNDS,
+  ORIGIN,
+  ORIGIN_FEATURE_NAME,
+  ORIGIN_TOLERANCE_M,
+  OUTPUT_DIR,
+  TILES_PER_SIDE,
+  TILE_SIZE,
+} from './config.ts';
+import { convert, distanceToFeature } from './convert.ts';
+import type { Report } from './convert.ts';
+import { validateResponse } from './osm.ts';
+import { tileFileName } from './tiles.ts';
+
+function printReport(report: Report, manifest: Manifest, bytes: number): void {
+  const h = report.heightSources;
+  console.log(`\nDados do OSM de ${manifest.dataTimestamp}`);
+  console.log(`Prédios: ${report.buildings} (fora do mapa: ${report.outsideMap}, corrigidos: ${report.repaired})`);
+  console.log(`  altura: ${h.height} por height, ${h.levels} por andares, ${h.default} estimada`);
+  console.log(`Ruas: ${report.roads} trechos, ${report.unnamedVehicleRoads} de veículos sem nome`);
+
+  const discarded = Object.entries(report.discarded);
+  console.log(`Descartados: ${discarded.reduce((n, [, ids]) => n + ids.length, 0)}`);
+  for (const [reason, ids] of discarded) console.log(`  ${reason}: ${ids.length} (${ids.join(', ')})`);
+
+  const overlaps = report.roadsThroughBuildings;
+  console.log(`Prédios sobre a pista: ${overlaps.length}`);
+  for (const o of overlaps.slice(0, 10)) console.log(`  ${o.road} x ${o.building}: ${o.area} m²`);
+
+  console.log('\nÁrea construída por bloco (norte em cima; * = podem faltar prédios no OSM):');
+  for (let row = 0; row < TILES_PER_SIDE; row++) {
+    const line = manifest.tiles
+      .filter((t) => t.row === row)
+      .map((t) => {
+        const mark = t.buildingCoverage < LOW_COVERAGE ? '*' : ' ';
+        return `${(t.buildingCoverage * 100).toFixed(0).padStart(3)}%${mark} (${String(t.buildingCount).padStart(3)})`;
+      });
+    console.log(`  ${line.join('  ')}`);
+  }
+  const low = manifest.tiles.filter((t) => t.buildingCoverage < LOW_COVERAGE).length;
+  if (low) console.log(`Atenção: ${low} de ${manifest.tiles.length} blocos têm menos de ${LOW_COVERAGE * 100}% de área construída.`);
+  console.log(`\n${manifest.tiles.length} blocos em ${OUTPUT_DIR} (${(bytes / 1024).toFixed(0)} KB)`);
+}
+
+async function main(): Promise<void> {
+  if (!existsSync(CACHE_FILE)) throw new Error('Cache não encontrado. Rode "npm run map:fetch" primeiro.');
+  const osm = validateResponse(JSON.parse(await readFile(CACHE_FILE, 'utf8')));
+
+  const offset = distanceToFeature(osm, ORIGIN_FEATURE_NAME, ORIGIN);
+  if (offset === null) throw new Error(`"${ORIGIN_FEATURE_NAME}" não está nos dados.`);
+  if (offset > ORIGIN_TOLERANCE_M) {
+    throw new Error(`A origem está a ${offset.toFixed(0)} m de "${ORIGIN_FEATURE_NAME}". Corrija ORIGIN.`);
+  }
+  console.log(`Origem confirmada: a ${offset.toFixed(1)} m do centro de "${ORIGIN_FEATURE_NAME}"`);
+
+  const { tiles, manifest, report } = convert(osm, {
+    origin: ORIGIN,
+    bounds: MAP_BOUNDS,
+    tileSize: TILE_SIZE,
+  });
+
+  await mkdir(OUTPUT_DIR, { recursive: true });
+  for (const file of await readdir(OUTPUT_DIR)) {
+    if (/^tile_\d+_\d+\.json$/.test(file)) await rm(join(OUTPUT_DIR, file));
+  }
+  let bytes = 0;
+  const write = async (file: string, data: unknown): Promise<void> => {
+    const text = JSON.stringify(data);
+    bytes += text.length;
+    await writeFile(join(OUTPUT_DIR, file), text);
+  };
+  for (const tile of tiles) await write(tileFileName(tile), tile);
+  await write('manifest.json', manifest);
+  printReport(report, manifest, bytes);
+}
+
+try {
+  await main();
+} catch (error) {
+  console.error(error instanceof Error ? error.message : error);
+  process.exitCode = 1;
+}
