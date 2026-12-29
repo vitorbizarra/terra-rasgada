@@ -38,6 +38,8 @@ export const LOOKS: Record<BuildingLook, { wall: Color; roof: Color; windows: 'n
   station: { wall: c(0xf1ece0), roof: c(0x77726c), windows: 'house' },
   warehouse: { wall: c(0xecc163), roof: c(0xc26d45), windows: 'house' },
   beigeHouse: { wall: c(0xe6d3b0), roof: c(0xb65a38), windows: 'house' },
+  greyBlock: { wall: c(0x7d8184), roof: c(0x8f8b85), windows: 'house' },
+  registry: { wall: c(0x6a6f74), roof: c(0xb65a38), windows: 'house' },
   reading: { wall: c(0xeadcbc), roof: c(0xb65a38), windows: 'house' },
 };
 export const PAVING: Record<PavingColor, Color> = { white: c(0xece8dd), red: c(0xb4533c), blue: c(0x5f86a6), grey: c(0xa9a59d) };

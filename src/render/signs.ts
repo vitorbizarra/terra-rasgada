@@ -7,7 +7,7 @@ import { TextAtlas } from './textAtlas.ts';
 /** Flat text: centre, direction that it faces (unit vector) and size. */
 export interface Label {
   text: string;
-  /** Letters on a white wall instead of a shop sign. */
+  /** Belongs to a landmark, which sets its colours. */
   engraved?: true;
   x: number;
   y: number;
@@ -43,9 +43,13 @@ export class SignPainter {
   constructor(tiles: Tile[]) {
     const trades = new Set(tiles.flatMap((t) => t.buildings.map((b) => b.trade)).filter((t) => t !== undefined));
     const streets = new Set(tiles.flatMap((t) => t.signs.flatMap((s) => s.plates.map((p) => p.name))));
-    const engraved = new Set(tiles.flatMap((t) => t.landmarks.flatMap((l) => landmarkModel(l.kind).texts ?? [])).map((t) => t.text));
+    const engraved = new Map(tiles.flatMap((t) => t.landmarks.flatMap((l) => landmarkModel(l.kind).texts ?? [])).map((t) => [t.text, t]));
     this.atlas = new TextAtlas([
-      ...[...engraved].map((text) => ({ key: `engraved/${text}`, text, style: ENGRAVED_STYLE })),
+      ...[...engraved.values()].map(({ text, background, ink }) => ({
+        key: `engraved/${text}`,
+        text,
+        style: { background: background ?? ENGRAVED_STYLE.background, color: ink ?? ENGRAVED_STYLE.color },
+      })),
       ...[...trades].map((text, i) => ({ key: `shop/${text}`, text, style: SHOP_STYLES[i % SHOP_STYLES.length]! })),
       ...[...streets].map((text) => ({ key: `street/${text}`, text: short(text), style: STREET_STYLE })),
     ]);

@@ -94,6 +94,25 @@ describe('on foot', () => {
     expect(up).toBeGreaterThan(1.8);
   });
 
+  it('walks from the sidewalk into the corner bar', async () => {
+    // It walks on until the back wall.
+    const { left } = await walk(find('cornerBar'), [-0.7, 1.5], [-0.7, -7], 5);
+    expect(left).toBeLessThan(0.8);
+  });
+
+  it('walks through the gate to the pool tables', async () => {
+    const garage = find('billiardGarage');
+    const { left, up } = await walk(garage, [-1.4, 1.5], [-0.5, -16.5], 8);
+    expect(left).toBeLessThan(0.8);
+    // Feet on the concrete, although the ground below it slopes down.
+    expect(up).toBeGreaterThan(0.95);
+  });
+
+  it('stops at the walls of the garage', async () => {
+    const { left } = await walk(find('billiardGarage'), [-4.45, 1.5], [-4.45, -4], 5);
+    expect(left).toBeGreaterThan(3.5);
+  });
+
   it('cannot walk through the obelisk', async () => {
     const { left } = await walk(find('obelisk'), [0, 8], [0, -8], 10);
     expect(left).toBeGreaterThan(8);

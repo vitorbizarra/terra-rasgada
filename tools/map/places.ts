@@ -23,7 +23,7 @@ export interface PlacedLandmark {
 export interface Places {
   /** By id of the element in OpenStreetMap. */
   buildings: Record<string, KnownBuilding>;
-  extraBuildings: { id: string; ring: Ring; height: number; use: BuildingUse; look: BuildingLook }[];
+  extraBuildings: { id: string; floorAt?: XZ; ring: Ring; height: number; use: BuildingUse; look: BuildingLook }[];
   /** Squares that are gardens. The others are mainly paved. */
   greenSquares: string[];
   plazas: Ring[];
@@ -115,6 +115,28 @@ const FORUM = { west: [-317.07, 341.66] as XZ, north: [-293.09, 324.84] as XZ, i
 const CATHEDRAL = { north: [-60.1, -14.67] as XZ, south: [-46.77, 2.66] as XZ, inside: [-77, 12] as XZ };
 const PERGOLA: XZ = [13, 12];
 
+/*
+ * Corner of Praça Frei Baraúna and Rua Cesário Mota: bar, flower stand and the
+ * garage with pool tables, up to the register office. Distances run along the
+ * square from the corner, and back from the line of the façades.
+ */
+const BAR_CORNER: XZ = [-330.81, 229.37];
+const alongSquare: XZ = [0.7275, 0.6866];
+const alongMota: XZ = [0.8197, -0.5722];
+const lot = (along: number, back: number): XZ => [
+  cm(BAR_CORNER[0] + alongSquare[0] * along + alongSquare[1] * back),
+  cm(BAR_CORNER[1] + alongSquare[1] * along - alongSquare[0] * back),
+];
+/** Same, but following the slanted side of the building. */
+const barSide = (along: number, back: number): XZ => {
+  const p = lot(along, 0);
+  return [cm(p[0] + alongMota[0] * back), cm(p[1] + alongMota[1] * back)];
+};
+const BAR = { front: 12.5, room: 7.5, depth: 21 };
+const barHeading = headingTo([0, 0], [-alongSquare[1], alongSquare[0]]);
+const barTables: XZ[] = [[15.6, 1.6], [18.4, 1], [16.6, 4.6], [19.2, 5.4], [28.6, 1.6], [29.4, 5], [32.4, 2.8]];
+const barGarden: Ring = [lot(BAR.front, -0.2), lot(41.2, -0.2), lot(41.2, 21), barSide(BAR.front, BAR.depth)];
+
 export const PLACES: Places = {
   buildings: {
     w482953907: {
@@ -125,6 +147,7 @@ export const PLACES: Places = {
       ],
     },
     w991352220: { look: 'oldHouse' },
+    w740553675: { look: 'registry', height: 5.6 },
     w991352532: { look: 'oldHouse' },
     w991350927: {
       parts: [
@@ -158,6 +181,14 @@ export const PLACES: Places = {
   },
 
   extraBuildings: [
+    {
+      id: 'x-corner-bar',
+      floorAt: lot(BAR.front / 2, 0),
+      ring: [barSide(0, BAR.room), barSide(BAR.front, BAR.room), barSide(BAR.front, BAR.depth), barSide(0, BAR.depth)],
+      height: 10.5,
+      use: 'public',
+      look: 'greyBlock',
+    },
     // Long house beside the monastery, seen in photos but missing in OpenStreetMap.
     {
       id: 'x-sao-bento-house',
@@ -179,6 +210,12 @@ export const PLACES: Places = {
     strip([-337, 291], [-311, 325], 4),
     // In front of the stairs of the Fórum.
     strip([-321, 336.7], [-295, 318.6], 6),
+    // Pavement around the flower stand, the floor of the bar and the yard of the garage.
+    // They reach under the sidewalk, which wins, so that no earth shows in between.
+    [lot(BAR.front, -1.6), lot(41.2, -1.6), lot(41.2, 7), barSide(BAR.front, 8)],
+    strip(lot(26.5, 6), lot(33, 19), 2.4),
+    [lot(-1.4, -1.6), lot(BAR.front, -1.6), barSide(BAR.front, BAR.room), barSide(-1.4, BAR.room)],
+    [lot(41.2, -1.6), lot(53.2, -1.6), lot(53.2, 17.5), lot(41.2, 17.5)],
     // Small triangle beside the market.
     [[-212, -216], [-194, -222], [-180, -224], [-170, -214], [-160, -205], [-201, -199]],
     // Approaches of the cathedral.
@@ -186,6 +223,7 @@ export const PLACES: Places = {
   ],
 
   greens: [
+    barGarden,
     // Garden of the largo.
     [[-168, 195], [-111, 269], [-149.5, 291], [-149.3, 283.3], [-160.8, 266.2], [-169, 271.7], [-182, 240], [-183, 212]],
     // Woods behind the monastery, up to the street.
@@ -206,6 +244,8 @@ export const PLACES: Places = {
   ],
 
   designed: [
+    barGarden,
+    [lot(0, -0.2), lot(53.2, -0.2), lot(53.2, 17.5), lot(0, 17.5)],
     bentoSquare,
     ...bentoPaths,
     strip([-337, 291], [-311, 325], 7),
@@ -218,6 +258,12 @@ export const PLACES: Places = {
   ],
 
   landmarks: [
+    landmark('cornerBar', lot(BAR.front / 2, 0), barHeading),
+    onWall('muralWall', barSide(BAR.front, 0), barSide(BAR.front, BAR.depth), lot(6, 6)),
+    landmark('flowerKiosk', lot(23.8, 4.8), barHeading),
+    ...barTables.map(([s, d], i) => landmark('barTables', lot(s, d), barHeading + (i % 3) * 0.3)),
+    landmark('billiardGarage', lot(47.3, 0.2), barHeading),
+
     onWall('churchFront', BENTO.west, BENTO.gap, BENTO.inside),
     onWall('monasteryFront', BENTO.gap, BENTO.east, BENTO.inside),
     onWall('oldHouseFront', [-189.46, 226.13], [-183.14, 235.59], [-194, 236]),
@@ -246,6 +292,13 @@ export const PLACES: Places = {
   ],
 
   props: [
+    // Garden behind the flower stand.
+    ...([['tree', 28.6, 11, 1.7], ['palm', 21.5, 13.5, 0.95], ['tree', 36.5, 13, 1.2], ['tree', 33.5, 18.5, 1.4], ['palm', 38.8, 8.6, 0.5], ['tree', 17, 12.5, 0.6],
+      ['lamp', 19.6, 8.2, 1.1], ['lamp', 31.4, 8.2, 1.1]] as const).map(([kind, s, d, scale]) => {
+      const [x, z] = lot(s, d);
+      return { kind, x, z, scale };
+    }),
+
     // Tall palms and shade in front of the monastery.
     ...([[-190, 205], [-184.5, 195], [-181, 219]] as XZ[]).map(([x, z]) => ({ kind: 'palm' as const, x, z, scale: 1.35 })),
     ...([[-228, 178], [-233, 184], [-223, 173]] as XZ[]).map(([x, z]) => ({ kind: 'palm' as const, x, z, scale: 1.5 })),

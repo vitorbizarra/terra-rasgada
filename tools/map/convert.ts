@@ -135,7 +135,7 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
       centre: centroid(shape),
       tags: {},
       data: {
-        id: extra.id, level: levelOf(shape, terrain), base: 0, height: extra.height, heightSource: 'default',
+        id: extra.id, level: extra.floorAt ? round(terrain.heightAt(...extra.floorAt)) : levelOf(shape, terrain), base: 0, height: extra.height, heightSource: 'default',
         use: extra.use, look: extra.look, fronts: [], generated: true, ...toPolygon(shape, terrain),
       },
     });

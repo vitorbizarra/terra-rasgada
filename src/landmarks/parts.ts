@@ -71,6 +71,9 @@ export interface EngravedText {
   z: number;
   width: number;
   height: number;
+  /** Colours of a painted sign. Without them, the letters are carved in a white wall. */
+  background?: string;
+  ink?: string;
 }
 
 export interface LandmarkModel {

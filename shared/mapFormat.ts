@@ -23,7 +23,7 @@ export type BuildingUse = (typeof BUILDING_USES)[number];
 
 /** Colours and roof of real places, chosen by hand from photos. */
 export const BUILDING_LOOKS = [
-  'church', 'monastery', 'oldHouse', 'yellowHouse', 'forum', 'cathedral', 'market', 'library', 'palace', 'station', 'warehouse', 'beigeHouse', 'reading',
+  'church', 'monastery', 'oldHouse', 'yellowHouse', 'forum', 'cathedral', 'market', 'library', 'palace', 'station', 'warehouse', 'beigeHouse', 'reading', 'greyBlock', 'registry',
 ] as const;
 export type BuildingLook = (typeof BUILDING_LOOKS)[number];
 
@@ -74,6 +74,7 @@ export type PropPlacement = [x: number, y: number, z: number, heading: number, s
 export const LANDMARK_KINDS = [
   'churchFront', 'monasteryFront', 'oldHouseFront', 'yellowHouseFront', 'founderStatue', 'bust', 'flagpoles', 'planter',
   'obelisk', 'forumFront', 'cathedralFront', 'pergola', 'kiosk', 'marketFront', 'clockColumn', 'libraryFront', 'palaceCorner', 'stationFront',
+  'cornerBar', 'muralWall', 'flowerKiosk', 'barTables', 'billiardGarage',
 ] as const;
 export type LandmarkKind = (typeof LANDMARK_KINDS)[number];
 
