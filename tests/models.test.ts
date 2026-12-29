@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { Color, Vector3 } from 'three';
 import type { SkinnedMesh } from 'three';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_LOOK, LOOK, STYLES, optionsOf, shuffleLook } from '../shared/look.ts';
@@ -35,6 +35,26 @@ describe('character', () => {
       expect(high.y).toBeLessThan(2.16);
       expect(high.x - low.x).toBeLessThan(1);
     }
+  });
+
+  it('has no skin on top of the hair', () => {
+    const skin = new Color(LOOK.skin.colors[0][0]);
+    LOOK.hair.choices.forEach(([id], hair) => {
+      if (id === 'none') return;
+      for (const figure of [0, 1]) {
+        const { geometry } = new PlayerModel({ ...DEFAULT_LOOK, hat: 1, hair, figure }).root.children[0] as SkinnedMesh;
+        const at = geometry.getAttribute('position'), color = geometry.getAttribute('color');
+        const top = { skin: 0, hair: 0 };
+        for (let i = 0; i < at.count; i++) {
+          if (Math.hypot(at.getX(i), at.getZ(i)) > 0.09) continue;
+          const isSkin = Math.abs(color.getX(i) - skin.r) + Math.abs(color.getY(i) - skin.g) + Math.abs(color.getZ(i) - skin.b) < 0.02;
+          const part = isSkin ? 'skin' : 'hair';
+          top[part] = Math.max(top[part], at.getY(i));
+        }
+        expect(top.skin, id).toBeGreaterThan(1.7);
+        expect(top.hair, id).toBeGreaterThan(top.skin + 0.003);
+      }
+    });
   });
 
   it.each([1, 3.2, 7.5])('keeps a foot near the ground at %s m/s', (speed) => {

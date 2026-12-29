@@ -559,6 +559,18 @@ function blob(g: GeometryBuilder, color: Color, r: number, x: number, y: number,
   for (let i = 0; i < p.count; i += 3) g.face([at(i), at(i + 1), at(i + 2)], color);
 }
 
+/** Lock of hair that turns around itself, thinner at both ends. `way` is 1 or -1. */
+function curl(g: GeometryBuilder, color: Color, x: number, z: number, low: number, high: number, way: number, start: number): void {
+  const n = Math.round((high - low) / 0.034);
+  loft(g, Array.from({ length: n + 1 }, (_, i): Ring => {
+    const t = i / n, a = start + i * 1.25;
+    const r = 0.034 * Math.min(1, 0.35 + t * 3, 0.55 + (1 - t) * 2.5) * (i % 2 ? 1.08 : 0.9);
+    // At the top it lies on the head.
+    const near = 1 - 0.16 * Math.max(0, (t - 0.7) / 0.3);
+    return { y: low + (high - low) * t, x: r, z: r, cx: x * near + way * Math.cos(a) * 0.012, cz: z * near + Math.sin(a) * 0.012 };
+  }), (_, level) => (level % 2 ? color : shade(color, 0.9)));
+}
+
 function addHair(g: GeometryBuilder, look: Look, hair: Color, head: Ring[]): void {
   const wanted = choiceOf(look, 'hair');
   if (wanted === 'none') return;
@@ -566,7 +578,8 @@ function addHair(g: GeometryBuilder, look: Look, hair: Color, head: Ring[]): voi
   // What does not fit under a hat is replaced by short hair.
   const kind = covered && (wanted === 'bun' || wanted === 'buns' || wanted === 'mohawk') ? 'short' : wanted;
   if (kind === 'buzz' || kind === 'mohawk') {
-    loft(g, shell(head, 1.69, 1.77, 1.03), hair);
+    // Over the top of the head, or the skin would show there.
+    loft(g, shell(head, 1.69, 1.775, 1.03).map((r) => ({ ...r, y: r.y + (r.y > 1.7 ? 0.008 : 0) })), hair);
     loft(g, shell(head, 1.6, 1.69, 1.03), hair, BACK_SIDES);
     if (kind === 'mohawk') for (let i = 0; i < 6; i++) addFrustum(g, { y: 1.75 - Math.max(0, i - 3) * 0.055, x: 0.02, front: -0.1 + i * 0.043, back: -0.05 + i * 0.043 }, { y: 1.86 - Math.max(0, i - 3) * 0.05, x: 0.009, front: -0.085 + i * 0.045, back: -0.05 + i * 0.045 }, hair);
     return;
@@ -608,6 +621,8 @@ function addHair(g: GeometryBuilder, look: Look, hair: Color, head: Ring[]): voi
   if (kind === 'braids') {
     for (const s of [-1, 1]) {
       const path: Point[] = [[0.122, 1.6, 0.01], [0.128, 1.55, -0.015], [0.127, 1.5, -0.05], [0.122, 1.45, -0.09], [0.116, 1.4, -0.125], [0.11, 1.35, -0.145], [0.105, 1.3, -0.158], [0.1, 1.25, -0.163], [0.097, 1.205, -0.16]];
+      // The core closes the gaps between the turns.
+      tube(g, path.map(([x, y, z]): Point => [s * x, y, z]), 0.02, shade(hair, 0.86));
       path.forEach(([x, y, z], i) => blob(g, i % 2 ? hair : shade(hair, 0.86), i === 8 ? 0.02 : 0.031, s * x, y, z, 0));
       blob(g, new Color(0xe0b04a), 0.018, s * 0.098, 1.222, -0.162, 0);
     }
@@ -621,9 +636,13 @@ function addHair(g: GeometryBuilder, look: Look, hair: Color, head: Ring[]): voi
   }
   if (kind === 'buns') for (const s of [-1, 1]) blob(g, hair, 0.052, s * 0.082, 1.805, 0.02);
   if (kind === 'longcurls') {
-    const top = covered ? [] : [[0, 1.795, -0.06], [0.06, 1.79, -0.02], [-0.06, 1.79, -0.02], [0, 1.8, 0.05]];
-    const fall = [1.7, 1.62, 1.54, 1.46, 1.38].flatMap((y, i) => [-1, 1].flatMap((s) => [[s * (0.118 + 0.012 * Math.min(i, 2)), y, 0.012 - i * 0.006], [s * 0.075, y - 0.03, 0.11 + 0.008 * i]]));
-    [...top, ...fall, [0, 1.6, 0.13], [0, 1.5, 0.15], [0, 1.4, 0.15]].forEach(([x, y, z], i) => blob(g, i % 3 ? hair : shade(hair, 0.86), 0.053, x!, y!, z!, 0));
+    if (!covered) loft(g, [{ y: 1.69, x: 0.129, z: 0.146, cz: 0.004 }, { y: 1.76, x: 0.124, z: 0.138, cz: 0.006 }, { y: 1.808, x: 0.086, z: 0.096, cz: 0.01 }, { y: 1.826, x: 0.04, z: 0.046, cz: 0.012 }], hair);
+    // One mass behind the head and over the back, and locks that turn as they fall all around it.
+    loft(g, [{ y: 1.37, x: 0.11, z: 0.03, cz: 0.125 }, { y: 1.47, x: 0.137, z: 0.05, cz: 0.108 }, { y: 1.58, x: 0.135, z: 0.068, cz: 0.085 }, { y: 1.71, x: 0.122, z: 0.078, cz: 0.062 }], shade(hair, 0.8));
+    const locks = [[0.137, -0.03, 1.37], [0.147, 0.035, 1.33], [0.137, 0.1, 1.29], [0.09, 0.15, 1.25], [0.031, 0.167, 1.23]] as const;
+    locks.forEach(([x, z, low], i) => {
+      for (const s of [-1, 1]) curl(g, i % 2 ? hair : shade(hair, 0.88), s * x, z, low, 1.71, s, i * 1.3);
+    });
   }
   if (kind === 'curly') {
     const top = covered ? [] : [[0, 1.79, -0.07], [0.065, 1.785, -0.03], [-0.065, 1.785, -0.03], [0.05, 1.8, 0.05], [-0.05, 1.8, 0.05]];
