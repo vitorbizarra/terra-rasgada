@@ -5,9 +5,10 @@ import type { Harness } from './harness.ts';
 
 let sim: Harness['sim'];
 let run: Harness['run'];
+let walkToCar: Harness['walkToCar'];
 let carAt: Harness['carAt'];
 beforeEach(async () => {
-  ({ sim, run, carAt } = await createHarness());
+  ({ sim, run, walkToCar, carAt } = await createHarness());
 });
 
 /** Middle of the steepest long stretch, facing uphill. */
@@ -29,6 +30,7 @@ function steepestStreet(): { x: number; z: number; heading: number; slope: numbe
 
 describe('by car', () => {
   beforeEach(() => {
+    walkToCar();
     run(1, {});
     expect(sim.enter()).toBe(true);
   });

@@ -36,7 +36,7 @@ import type { OsmElement, OverpassResponse, Tags } from './osm.ts';
 import { createProjection } from './projection.ts';
 import type { LatLon, PlanePoint, Projection } from './projection.ts';
 import { pick } from './random.ts';
-import type { Places, Ring } from './places.ts';
+import type { ChosenSpawn, PlacedPoint, Places, Ring } from './placing.ts';
 import { placeProps } from './props.ts';
 import { Raster } from './raster.ts';
 import { SIDEWALK_WIDTH, findCrosswalks, findJunctions, placeSigns, round } from './streets.ts';
@@ -187,7 +187,7 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
 
   const junctions = findJunctions(roads);
   const crosswalks = findCrosswalks(junctions, terrain);
-  const spawn = findSpawn(roads, buildings, terrain);
+  const spawn = places.spawn ? spawnAt(places.spawn, buildings, terrain) : findSpawn(roads, buildings, terrain);
   const carriageway = rasterOf(layers.road);
   const obstacles = rasterOf(layers.road);
   for (const b of buildings) obstacles.fill(shapePaths([b.shape]));
@@ -242,7 +242,7 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
         .filter((l) => contains(cell.bounds, l))
         .map((l) => ({ kind: l.kind, position: [l.x, round(terrain.heightAt(l.x, l.z)), l.z], heading: round(l.heading, 1000) })),
       paving: places.paving
-        .map((p) => ({ ring: toVec3(ringOf(p.ring), terrain), color: p.color }))
+        .map((p) => ({ ...p, ring: toVec3(ringOf(p.ring), terrain) }))
         .filter((p) => inCell(p.ring[0]!)),
       wires: wires.filter(([from]) => inCell(from)),
     });
@@ -577,6 +577,16 @@ function box(path: Path): { x0: number; y0: number; x1: number; y1: number } {
     b.y1 = Math.max(b.y1, p.y);
   }
   return b;
+}
+
+/** Starting point chosen by hand. */
+function spawnAt(spawn: ChosenSpawn, buildings: BuildingShape[], terrain: Terrain): Manifest['spawn'] {
+  const solid = shapePaths(buildings.map((b) => b.shape));
+  const point = ({ x, z, heading }: PlacedPoint): SpawnPoint => {
+    if (overlapArea(bufferLine(toPath([{ x, z }, { x: x + 0.1, z }]), 1.6), solid) > 0) throw new Error('The starting point is inside a building');
+    return { position: [round(x), round(terrain.heightAt(x, z)), round(z)], heading: round(heading, 1000) };
+  };
+  return { player: point(spawn.player), car: point(spawn.car) };
 }
 
 /** Car at the kerb of the closest clear street to the origin, player on the sidewalk beside it. */

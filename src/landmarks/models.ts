@@ -1,7 +1,15 @@
 import type { LandmarkKind } from '../../shared/mapFormat.ts';
 import { barTables, billiardGarage, cornerBar, flowerKiosk, graffitiWall, muralWall, umbrellaTable } from './barModels.ts';
-import { SUNK, arch, beam, box, cross, dome, ellipse, plate, rect, round, sheet, stairs, triangle, turned, windowPane } from './parts.ts';
+import {
+  beigeDepot, blueFlats, convenienceStore, cornerBazaar, creamHouse, greenHouse, greyShop, ivyHouse,
+  paintedGate, registryFront, registryGate, slattedFence, slattedOffice, tealGarage, yellowBalcony,
+} from './facadeModels.ts';
+import { SUNK, arch, beam, box, cross, dome, ellipse, plate, rect, round, series, sheet, stairs, triangle, turned, windowPane } from './parts.ts';
 import type { LandmarkModel, P2, Part, WindowStyle } from './parts.ts';
+import {
+  bikeRack, busShelter, figTree, floodLamp, gardenBed, hedgeBushes, hydrant, motorbike, newsstand,
+  parkingSign, rainTree, taxiStand, totem,
+} from './squareModels.ts';
 
 const WHITE = 0xf1ece0;
 const OFF_WHITE = 0xe2dccd;
@@ -17,9 +25,6 @@ const BRONZE = 0x5a4a33;
 const IRON = 0x3a3c40;
 const LEAF = 0x5f8f3e;
 const GRASS = 0x74903f;
-
-const series = (count: number, from: number, to: number): number[] =>
-  Array.from({ length: count }, (_, i) => (count === 1 ? (from + to) / 2 : from + ((to - from) * i) / (count - 1)));
 
 /** The four sides of a square tower: `side` draws one of them on a wall at `half`. */
 const fourSides = (x: number, z: number, side: () => Part[]): Part[] =>
@@ -171,7 +176,7 @@ const planter = (): LandmarkModel => ({
 
 /** Monument to the soldiers of the Italian campaign, inaugurated in 1948. */
 function obelisk(): LandmarkModel {
-  const green = 0x2f5444;
+  const green = 0x35685e;
   return {
     parts: [
       box(0, 0, SUNK, 0.2, 7, 7, STONE, { solid: 'wall' }),
@@ -504,6 +509,34 @@ const MODELS: Record<LandmarkKind, () => LandmarkModel> = {
   umbrellaTable,
   graffitiWall,
   billiardGarage,
+  rainTree,
+  figTree,
+  gardenBed,
+  newsstand,
+  busShelter,
+  taxiStand,
+  totem,
+  hydrant,
+  floodLamp,
+  parkingSign,
+  motorbike,
+  bikeRack,
+  hedgeBushes,
+  convenienceStore,
+  paintedGate,
+  blueFlats,
+  greyShop,
+  slattedOffice,
+  slattedFence,
+  cornerBazaar,
+  yellowBalcony,
+  beigeDepot,
+  tealGarage,
+  ivyHouse,
+  creamHouse,
+  greenHouse,
+  registryFront,
+  registryGate,
 };
 
 const cache = new Map<LandmarkKind, LandmarkModel>();

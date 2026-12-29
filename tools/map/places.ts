@@ -1,84 +1,7 @@
-import type { BuildingLook, BuildingUse, LandmarkKind, PavingColor } from '../../shared/mapFormat.ts';
-import type { PlacedProp } from './props.ts';
-
-type XZ = readonly [x: number, z: number];
-export type Ring = readonly XZ[];
-
-export interface KnownBuilding {
-  look?: BuildingLook;
-  height?: number;
-  /** Point that sets the height of the floor, usually the main door. */
-  floorAt?: XZ;
-  /** Replaces the outline, when one outline holds different buildings or a portico. */
-  parts?: { ring: Ring; look?: BuildingLook; height?: number }[];
-}
-
-export interface PlacedLandmark {
-  kind: LandmarkKind;
-  x: number;
-  z: number;
-  heading: number;
-}
-
-export interface Places {
-  /** By id of the element in OpenStreetMap. */
-  buildings: Record<string, KnownBuilding>;
-  extraBuildings: { id: string; floorAt?: XZ; ring: Ring; height: number; use: BuildingUse; look: BuildingLook }[];
-  /** Squares that are gardens. The others are mainly paved. */
-  greenSquares: string[];
-  plazas: Ring[];
-  greens: Ring[];
-  /** Where the trees of the greens are large and close together. */
-  woods: Ring[];
-  /** Areas where the objects are placed one by one. */
-  designed: Ring[];
-  props: PlacedProp[];
-  landmarks: PlacedLandmark[];
-  paving: { ring: Ring; color: PavingColor }[];
-}
-
-const mid = (a: XZ, b: XZ, t = 0.5): XZ => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-const distance = (a: XZ, b: XZ): number => Math.hypot(b[0] - a[0], b[1] - a[1]);
-const headingTo = (from: XZ, to: XZ): number => Math.atan2(from[0] - to[0], from[1] - to[1]);
-const cm = (v: number): number => Math.round(v * 100) / 100;
-
-const landmark = (kind: LandmarkKind, [x, z]: XZ, heading: number): PlacedLandmark => ({ kind, x: cm(x), z: cm(z), heading });
-
-/** Model on the wall from a to b, facing away from `inside`. */
-function onWall(kind: LandmarkKind, a: XZ, b: XZ, inside: XZ, t = 0.5): PlacedLandmark {
-  const p = mid(a, b, t);
-  let nx = b[1] - a[1];
-  let nz = a[0] - b[0];
-  if (nx * (inside[0] - p[0]) + nz * (inside[1] - p[1]) > 0) [nx, nz] = [-nx, -nz];
-  return landmark(kind, p, Math.atan2(-nx, -nz));
-}
-
-/** Strip along a line, moved sideways to the right by `side`. */
-function strip(a: XZ, b: XZ, width: number, side = 0): Ring {
-  const l = distance(a, b);
-  const rx = -(b[1] - a[1]) / l;
-  const rz = (b[0] - a[0]) / l;
-  const at = (p: XZ, s: number): XZ => [cm(p[0] + rx * s), cm(p[1] + rz * s)];
-  return [at(a, side - width / 2), at(b, side - width / 2), at(b, side + width / 2), at(a, side + width / 2)];
-}
-
-const circle = ([x, z]: XZ, radius: number, sides = 20): Ring =>
-  Array.from({ length: sides }, (_, i) => {
-    const a = (i / sides) * Math.PI * 2;
-    return [cm(x + Math.cos(a) * radius), cm(z + Math.sin(a) * radius)];
-  });
-
-/** Objects at equal distances along a line, moved to the right by `side`. */
-function row(kind: PlacedProp['kind'], a: XZ, b: XZ, spacing: number, side: number, scale = 1, start = 0): PlacedProp[] {
-  const l = distance(a, b);
-  const dx = (b[0] - a[0]) / l;
-  const dz = (b[1] - a[1]) / l;
-  const result: PlacedProp[] = [];
-  for (let s = start; s <= l; s += spacing) {
-    result.push({ kind, x: a[0] + dx * s - dz * side, z: a[1] + dz * s + dx * side, heading: Math.atan2(dz, -dx), scale });
-  }
-  return result;
-}
+import type { PavingColor } from '../../shared/mapFormat.ts';
+import { BARAUNA } from './barauna.ts';
+import { cm, headingTo, landmark, mid, onWall, row, strip } from './placing.ts';
+import type { Places, Ring, XZ } from './placing.ts';
 
 /*
  * Largo de São Bento, where the city began in 1654. The square is missing in
@@ -100,14 +23,6 @@ const bentoSquare: Ring = [
 const bentoTerrace: Ring = [[-181, 243], [-174, 235], [-160, 243], [-157, 252], [-166, 260], [-172, 260]];
 const bentoPaths: Ring[] = [strip([-152, 207], [-171, 239], 4), strip([-163, 248], [-122, 264], 4), strip([-160, 252], [-150, 280], 4)];
 
-/* Praça Frei Baraúna, with the obelisk in the middle of the garden. */
-const OBELISK: XZ = [-338, 283];
-const baraunaPaths: [XZ, XZ][] = [
-  [OBELISK, [-339.5, 236]],
-  [OBELISK, [-383, 268]],
-  [OBELISK, [-354.5, 346]],
-  [OBELISK, [-277, 295]],
-];
 
 /* Fórum Velho. The outline includes the portico, which here is open. */
 const FORUM = { west: [-317.07, 341.66] as XZ, north: [-293.09, 324.84] as XZ, inside: [-300, 340] as XZ };
@@ -141,6 +56,8 @@ const GARAGE = { from: 37, to: 53.2, depth: 30 };
 const barGarden: Ring = [lot(BAR.front, -0.2), lot(GARAGE.from, -0.2), lot(GARAGE.from, 21), barSide(BAR.front, BAR.depth)];
 
 export const PLACES: Places = {
+  spawn: BARAUNA.spawn,
+
   buildings: {
     w482953907: {
       floorAt: [-202, 204],
@@ -150,7 +67,8 @@ export const PLACES: Places = {
       ],
     },
     w991352220: { look: 'oldHouse' },
-    w740553675: { look: 'registry', height: 5.6 },
+    w740553675: { look: 'registry', height: 4.85 },
+    ...BARAUNA.buildings,
     w991352532: { look: 'oldHouse' },
     w991350927: {
       parts: [
@@ -184,6 +102,7 @@ export const PLACES: Places = {
   },
 
   extraBuildings: [
+    ...BARAUNA.extraBuildings,
     {
       id: 'x-corner-bar',
       floorAt: lot(BAR.front / 2, 0),
@@ -208,9 +127,7 @@ export const PLACES: Places = {
     bentoSquare,
     bentoTerrace,
     ...bentoPaths,
-    circle(OBELISK, 9.5),
-    ...baraunaPaths.map(([a, b]) => strip(a, b, 5)),
-    strip([-337, 291], [-311, 325], 4),
+    ...BARAUNA.plazas,
     // In front of the stairs of the Fórum.
     strip([-321, 336.7], [-295, 318.6], 6),
     // Pavement around the flower stand, the floor of the bar and the yard of the garage.
@@ -252,10 +169,8 @@ export const PLACES: Places = {
     [lot(GARAGE.from - 1, -0.2), lot(GARAGE.to + 1, -0.2), lot(GARAGE.to + 1, GARAGE.depth + 1), lot(GARAGE.from - 1, GARAGE.depth + 1)],
     bentoSquare,
     ...bentoPaths,
-    strip([-337, 291], [-311, 325], 7),
     bentoTerrace,
-    circle(OBELISK, 11),
-    ...baraunaPaths.map(([a, b]) => strip(a, b, 8)),
+    ...BARAUNA.designed,
     strip([-321, 336.7], [-295, 318.6], 8),
     // Praça Coronel Fernando Prestes.
     [[7, -44], [-22, -58], [-71, -36], [-46, 3], [-9, 44], [44, 4]],
@@ -280,7 +195,7 @@ export const PLACES: Places = {
     landmark('flagpoles', [-206, 180.5], bentoFront),
     ...([[-190, 205], [-184.5, 195], [-181, 219]] as XZ[]).map((p) => landmark('planter', p, 0)),
 
-    landmark('obelisk', OBELISK, headingTo(OBELISK, [-311, 325])),
+    ...BARAUNA.landmarks,
     onWall('forumFront', FORUM.west, FORUM.north, FORUM.inside),
 
     onWall('cathedralFront', CATHEDRAL.north, CATHEDRAL.south, CATHEDRAL.inside),
@@ -313,13 +228,7 @@ export const PLACES: Places = {
     { kind: 'tree', x: -172, z: 251, scale: 1.3 },
     { kind: 'bin', x: -181, z: 206 },
 
-    // Imperial palms along the paths to the obelisk.
-    ...baraunaPaths.flatMap(([a, b]) => [
-      ...row('palm', a, b, 9, 4.1, 1.55, 13),
-      ...row('palm', a, b, 9, -4.1, 1.55, 13),
-      ...row('bench', a, b, 18, 3, 1, 18),
-      ...row('lamp', a, b, 18, -3, 1, 14),
-    ]),
+    ...BARAUNA.props,
 
     // Praça Coronel Fernando Prestes: palms, benches and lamps in rows.
     ...row('palm', [-38, -14], [-6, 28], 8.8, 0, 1.6),
@@ -347,11 +256,7 @@ export const PLACES: Places = {
     { ring: strip([-213, 180.5], [-183.5, 224], 0.7), color: 'red' },
     { ring: strip([-210.5, 179], [-187, 213.5], 0.5), color: 'blue' },
 
-    // White kerbs of the garden paths.
-    ...baraunaPaths.flatMap(([a, b]) => {
-      const t = 9.6 / distance(a, b);
-      return [2.5, -2.5].map((side) => ({ ring: strip(mid(a, b, t), b, 0.28, side), color: 'white' as const }));
-    }),
+    ...BARAUNA.paving,
 
     // Blue stripes of the main square.
     ...Array.from({ length: 7 }, (_, i) => {

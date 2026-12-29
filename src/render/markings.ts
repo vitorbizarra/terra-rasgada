@@ -1,10 +1,11 @@
 import type { BufferGeometry, Color } from 'three';
-import type { Junction, Road, Tile } from '../../shared/mapFormat.ts';
+import type { Junction, Mosaic, Road, Tile } from '../../shared/mapFormat.ts';
 import type { Terrain } from '../../shared/terrain.ts';
 import { drapePolygon } from '../world/drape.ts';
 import { GeometryBuilder } from './geometryBuilder.ts';
-import type { Point } from './geometryBuilder.ts';
+import type { Extra, Point } from './geometryBuilder.ts';
 import { KERB_HEIGHT, signedArea } from './groundGeometry.ts';
+import { GROUND_PATTERN } from './materials.ts';
 import { PAINT_WHITE, PAINT_YELLOW, PAVING } from './palette.ts';
 
 const LIFT = 0.015;
@@ -15,7 +16,7 @@ const MIN_ROAD = 6;
 
 /** Lane lines, crosswalks and stop lines. Yellow separates opposite directions, as in Brazil. */
 export function buildMarkings(tile: Tile, junctions: Junction[], terrain: Terrain): BufferGeometry | null {
-  const g = new GeometryBuilder();
+  const g = new GeometryBuilder('ground');
 
   /** Rectangle around a point: `along` the heading and `across` it, in metres. */
   const rectangle = (
@@ -35,7 +36,12 @@ export function buildMarkings(tile: Tile, junctions: Junction[], terrain: Terrai
   for (const p of tile.paving) {
     const ring = signedArea(p.ring) > 0 ? [...p.ring].reverse() : p.ring;
     drapePolygon(ring.map(([x, , z]): [number, number] => [x, z]), terrain, (piece) => {
-      g.face(piece.map(([x, z]): Point => [x, terrain.heightAt(x, z) + LIFT, z]), PAVING[p.color]);
+      const lift = LIFT - (p.onRoad ? KERB_HEIGHT : 0);
+      g.face(
+        piece.map(([x, z]): Point => [x, terrain.heightAt(x, z) + lift, z]),
+        PAVING[p.color],
+        p.mosaic && piece.map(([x, z]) => mosaicPoint(p.mosaic!, x, z)),
+      );
     });
   }
 
@@ -75,6 +81,13 @@ export function buildMarkings(tile: Tile, junctions: Junction[], terrain: Terrai
     }
   }
   return g.empty ? null : g.build();
+}
+
+/** Position along and across the path, for the shader that draws the stones. */
+function mosaicPoint(m: Mosaic, x: number, z: number): Extra {
+  const fx = -Math.sin(m.heading), fz = -Math.cos(m.heading);
+  const dx = x - m.x, dz = z - m.z;
+  return [GROUND_PATTERN[m.kind], dx * fx + dz * fz, dz * fx - dx * fz, m.half];
 }
 
 const hasLaneLines = (r: Road): boolean =>

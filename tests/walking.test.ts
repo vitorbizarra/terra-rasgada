@@ -6,18 +6,23 @@ import type { Harness } from './harness.ts';
 
 let sim: Harness['sim'];
 let run: Harness['run'];
+let walkToCar: Harness['walkToCar'];
 let playerAt: Harness['playerAt'];
 beforeEach(async () => {
-  ({ sim, run, playerAt } = await createHarness());
+  ({ sim, run, walkToCar, playerAt } = await createHarness());
 });
 
 const groundAt = (p: { x: number; z: number }): number => sim.physics.terrain.heightAt(p.x, p.z);
 
 describe('on foot', () => {
-  it('starts on the ground, out of buildings and next to the car', () => {
+  it('starts on the ground, out of buildings and close to the car', () => {
     run(1, {});
     expect(playerAt().y - groundAt(playerAt())).toBeCloseTo(PLAYER.halfHeight + PLAYER.radius, 1);
     expect(insideBuilding(playerAt().x, playerAt().z)).toBeUndefined();
+    const car = sim.car.body.translation();
+    expect(Math.hypot(playerAt().x - car.x, playerAt().z - car.z)).toBeLessThan(8);
+    walkToCar();
+    run(0.5, {});
     expect(sim.canEnter).toBe(true);
   });
 

@@ -25,13 +25,13 @@ const NOISE = `
     return mix(mix(hash2(i), hash2(i + vec2(1, 0)), f.x), mix(hash2(i + vec2(0, 1)), hash2(i + vec2(1, 1)), f.x), f.y);
   }`;
 
-/** First component of the attribute of the ground: which pattern to draw. */
-export const GROUND_PATTERN = { road: 1, sidewalk: 2, plaza: 3, water: 4, green: 5, earth: 6 } as const;
+/**
+ * First component of the attribute of the ground: which pattern to draw. The
+ * mosaics also use the others: position along and across, and half of the width.
+ */
+export const GROUND_PATTERN = { road: 1, sidewalk: 2, plaza: 3, water: 4, green: 5, earth: 6, promenade: 7, mosaicWalk: 8, rosette: 9 } as const;
 
-export const groundMaterial = new MeshLambertMaterial({ vertexColors: true });
-// Three.js tells programs apart by the source of onBeforeCompile, which is the same for both patches.
-groundMaterial.customProgramCacheKey = () => 'ground';
-groundMaterial.onBeforeCompile = paintWith(
+const paintGround = paintWith(
   'ground',
   `
   float lines(vec2 p, float width) {
@@ -39,6 +39,11 @@ groundMaterial.onBeforeCompile = paintWith(
     vec2 d = abs(fract(p - 0.5) - 0.5);
     vec2 l = 1.0 - smoothstep(vec2(width), vec2(width) + aa, d);
     return max(l.x, l.y) * (1.0 - smoothstep(0.25, 0.6, max(aa.x, aa.y)));
+  }
+  /** 1 between two values, with soft edges. */
+  float between(float v, float low, float high) {
+    float aa = fwidth(v) + 1e-4;
+    return smoothstep(low - aa, low + aa, v) * (1.0 - smoothstep(high - aa, high + aa, v));
   }`,
   `{
     float kind = floor(vExtra.x + 0.5);
@@ -59,9 +64,47 @@ groundMaterial.onBeforeCompile = paintWith(
       shade = 0.9 + 0.2 * valueNoise(p * 0.8);
     } else if (kind == 5.0) {
       shade = 0.82 + 0.25 * valueNoise(p * 0.35) + 0.12 * valueNoise(p * 2.3);
+      // The red earth shows where the grass is worn.
+      float bare = valueNoise(p * 0.13 + 3.0) * 0.75 + valueNoise(p * 0.7) * 0.25;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.4, 0.14, 0.06), smoothstep(0.55, 0.68, bare) * 0.6);
     } else if (kind == 6.0) {
       shade = 0.86 + 0.2 * wide + 0.08 * valueNoise(p * 1.3);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.19, 0.24, 0.07), smoothstep(0.55, 0.8, valueNoise(p * 0.16 + 7.0)) * 0.55);
+    } else if (kind > 6.5) {
+      vec2 q = vExtra.yz;
+      float edge = vExtra.w - abs(q.y);
+      float dark = 0.0;
+      float average = 0.25;
+      float scale = 1.0;
+      if (kind == 7.0) {
+        // Two rows of ovals between dark bands.
+        vec2 c = vec2((fract(q.x / 2.1) - 0.5) * 2.1, abs(q.y) - vExtra.w * 0.55);
+        float r = length(c / vec2(0.86, vExtra.w * 0.24));
+        dark = max(between(edge, 0.3, 0.55), max(between(r, 0.7, 1.0), between(r, -1.0, 0.26)));
+        scale = 0.5;
+      } else if (kind == 8.0) {
+        // Light ovals on dark squares, and the other way round.
+        vec2 cell = floor(q / 0.48);
+        vec2 c = fract(q / 0.48) - 0.5;
+        float odd = mod(cell.x + cell.y, 2.0);
+        c = vec2(c.x + c.y * (odd * 2.0 - 1.0), c.x * (1.0 - odd * 2.0) + c.y) * 0.7071;
+        float oval = between(length(c / vec2(0.56, 0.27)), -1.0, 1.0);
+        dark = odd > 0.5 ? 1.0 - oval : oval * 0.55;
+        average = 0.42;
+      } else {
+        float r = length(q);
+        float petal = (fract(atan(q.y, q.x) / 6.28318 * 18.0) - 0.5) * 6.28318 / 18.0 * r;
+        float oval = length(vec2(petal / 0.95, (r - 7.75) / 0.9));
+        dark = max(max(between(r, 9.2, 9.6), between(r, 6.0, 6.3)), between(oval, 0.68, 1.0));
+        scale = 0.5;
+      }
+      float blur = smoothstep(0.35, 1.1, max(fwidth(q.x), fwidth(q.y)) / 0.48 * scale);
+      vec3 basalt = vec3(0.075, 0.07, 0.07);
+      float worn = 0.8 - 0.25 * wide;
+      diffuseColor.rgb = mix(diffuseColor.rgb, basalt, mix(dark, average, blur) * worn);
+      // The small stones, only from near.
+      float stone = max(fwidth(p.x), fwidth(p.y)) * 13.0;
+      shade = 0.93 + 0.1 * wide + 0.2 * (hash2(floor(p * 13.0)) - 0.5) * (1.0 - smoothstep(0.3, 1.0, stone));
     }
     diffuseColor.rgb *= shade;
   }`,
@@ -171,13 +214,20 @@ buildingMaterial.onBeforeCompile = paintWith(
   }`,
 );
 
-/** Lane markings lie on the road, slightly above it. */
+/** Painted lines and mosaics lie on the ground, slightly above it. */
 export const markingMaterial = new MeshLambertMaterial({
   vertexColors: true,
   polygonOffset: true,
   polygonOffsetFactor: -2,
   polygonOffsetUnits: -4,
 });
+
+export const groundMaterial = new MeshLambertMaterial({ vertexColors: true });
+for (const material of [groundMaterial, markingMaterial]) {
+  // Three.js tells programs apart by the source of onBeforeCompile, which is the same for both patches.
+  material.customProgramCacheKey = () => 'ground';
+  material.onBeforeCompile = paintGround;
+}
 
 export const plainMaterial = new MeshLambertMaterial({ vertexColors: true });
 

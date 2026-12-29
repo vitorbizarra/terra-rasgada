@@ -34,6 +34,12 @@ export async function createHarness() {
   const sim = new Simulation(physics, roads, manifest.spawn);
   return {
     sim,
+    /** Puts the player on the sidewalk, beside the parked car. */
+    walkToCar(): void {
+      const { x, z } = sim.car.body.translation();
+      const px = x + Math.cos(sim.car.heading) * 2, pz = z - Math.sin(sim.car.heading) * 2;
+      sim.player.place(px, physics.terrain.heightAt(px, pz), pz, 0);
+    },
     run(seconds: number, intent: Partial<Intent>): void {
       for (let i = 0; i < seconds / FIXED_STEP; i++) sim.step(FIXED_STEP, { ...idle, ...intent });
     },

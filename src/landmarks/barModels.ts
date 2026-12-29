@@ -1,4 +1,4 @@
-import { SUNK, arch, beam, box, ellipse, plate, rect, round, sheet, triangle, turned, windowPane } from './parts.ts';
+import { SUNK, arch, beam, box, ellipse, plate, rect, round, series, sheet, triangle, turned, windowPane } from './parts.ts';
 import type { LandmarkModel, P2, Part, Prism } from './parts.ts';
 
 const RED = 0xd3232a;
@@ -12,9 +12,6 @@ const LEAF = 0x5f8f3e;
 const CLAY = 0xb65a38;
 const YELLOW = 0xf0c52e;
 const FELT = 0x2a7a4b;
-
-const series = (count: number, from: number, to: number): number[] =>
-  Array.from({ length: count }, (_, i) => (count === 1 ? (from + to) / 2 : from + ((to - from) * i) / (count - 1)));
 
 /** Upright prism over any convex ring. */
 const block = (ring: P2[], y0: number, y1: number, color: number, o: Partial<Pick<Prism, 'solid' | 'under'>> = {}): Prism =>
@@ -89,7 +86,7 @@ export const umbrellaTable = (): LandmarkModel => ({
   ],
 });
 
-function plant(x: number, z: number, y: number, r: number): Part[] {
+export function plant(x: number, z: number, y: number, r: number): Part[] {
   return Array.from({ length: 7 }, (_, i) => {
     const a = (i / 7) * Math.PI * 2 + x;
     const cos = Math.cos(a), sin = Math.sin(a);
@@ -273,7 +270,7 @@ export function muralWall(): LandmarkModel {
 const INK = 0x2a2c30;
 
 /** Tag in one jagged line, on a wall at `z`. It spells nothing. */
-function tag(x: number, y: number, count: number, size: number, color: number, z = 0.15): Part[] {
+export function tag(x: number, y: number, count: number, size: number, color: number, z = 0.15): Part[] {
   const heights = [0, 1, 0.35, 1.15, -0.1, 0.8, 0.45, 1, 0.1, 0.65, 0.2, 1.2];
   const at = (i: number): P2 => [x + i * size * 0.34, y + size * heights[(i + count) % heights.length]!];
   const line = Array.from({ length: count }, (_, i) => beam(at(i), at(i + 1), size * 0.1, z + 0.01, z + 0.03, color));
@@ -281,7 +278,7 @@ function tag(x: number, y: number, count: number, size: number, color: number, z
 }
 
 /** Round letter with an outline. */
-const swell = (x: number, y: number, rx: number, ry: number, color: number, z = 0.15): Part[] => [
+export const swell = (x: number, y: number, rx: number, ry: number, color: number, z = 0.15): Part[] => [
   plate(ellipse(x, y, rx + 0.07, ry + 0.07, 9), z, z + 0.015, INK),
   plate(ellipse(x, y, rx, ry, 9), z + 0.015, z + 0.03, color),
 ];
@@ -377,7 +374,7 @@ function mesh(x0: number, x1: number, y0: number, y1: number, z: number, step = 
 }
 
 /** Coil of razor wire along the top of a wall. */
-function coil(x0: number, x1: number, y: number, z: number): Part[] {
+export function coil(x0: number, x1: number, y: number, z: number): Part[] {
   const r = 0.24;
   const pitch = 0.34;
   const sides = 8;

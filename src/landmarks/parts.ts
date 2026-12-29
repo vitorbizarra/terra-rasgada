@@ -95,6 +95,10 @@ export function box(x: number, z: number, y0: number, y1: number, width: number,
   return { shape: 'prism', ring, y0, y1, top: [1, 1], under: false, tiles: false, color, ...o };
 }
 
+/** Evenly spaced values from one end to the other, both included. */
+export const series = (count: number, from: number, to: number): number[] =>
+  Array.from({ length: count }, (_, i) => (count === 1 ? (from + to) / 2 : from + ((to - from) * i) / (count - 1)));
+
 /** Upright cylinder or cone with a radius at each end. */
 export function round(x: number, z: number, y0: number, y1: number, r0: number, r1: number, color: number, sides = 8, o: PrismOptions = {}): Prism {
   const ring = Array.from({ length: sides }, (_, i): P2 => {

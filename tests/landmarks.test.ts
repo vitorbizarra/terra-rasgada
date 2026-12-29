@@ -5,7 +5,7 @@ import { landmarkModel } from '../src/landmarks/models.ts';
 import { corners, placer } from '../src/landmarks/placement.ts';
 import { insidePolygon } from '../src/world/polygon.ts';
 import { PLACES } from '../tools/map/places.ts';
-import { createHarness, insideBuilding, tiles } from './harness.ts';
+import { createHarness, insideBuilding, manifest, tiles } from './harness.ts';
 
 const landmarks = tiles.flatMap((t) => t.landmarks);
 const find = (kind: LandmarkKind): Landmark => landmarks.find((l) => l.kind === kind)!;
@@ -66,6 +66,37 @@ describe('real places', () => {
         expect(part.z1).toBeGreaterThan(part.z0);
       }
     }
+  });
+});
+
+describe('Praça Frei Baraúna', () => {
+  const { player, car } = manifest.spawn;
+
+  it('is where the game starts, facing the obelisk', () => {
+    const [x, , z] = find('obelisk').position;
+    const dx = x - player.position[0], dz = z - player.position[2];
+    expect(Math.hypot(dx, dz)).toBeLessThan(45);
+    expect(-Math.sin(player.heading) * dx - Math.cos(player.heading) * dz).toBeGreaterThan(0.99 * Math.hypot(dx, dz));
+  });
+
+  it('has the car on the street', () => {
+    const [x, , z] = car.position;
+    expect(tiles.flatMap((t) => t.surfaces.road).some((s) => insidePolygon(x, z, s))).toBe(true);
+  });
+
+  it('leaves the promenade free from the start to the Fórum', async () => {
+    const { sim, run, playerAt } = await createHarness();
+    run(0.5, {});
+    // Down one side of the garden beds, around the obelisk and on to the other street.
+    for (const [u, v] of [[2.7, -30], [2.7, -11], [7, 0], [2.7, 12], [2.7, 46]] as const) {
+      const target = PLACES.landmarks.find((l) => l.kind === 'obelisk')!;
+      const x = target.x + 0.8192 * u + 0.5736 * v, z = target.z - 0.5736 * u + 0.8192 * v;
+      for (let i = 0; i < 140 && Math.hypot(playerAt().x - x, playerAt().z - z) > 0.6; i++) {
+        run(0.1, { forward: 1, cameraYaw: Math.atan2(playerAt().x - x, playerAt().z - z) });
+      }
+      expect(Math.hypot(playerAt().x - x, playerAt().z - z), `towards ${u}, ${v}`).toBeLessThan(0.7);
+    }
+    expect(sim.mode).toBe('walk');
   });
 });
 

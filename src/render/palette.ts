@@ -39,10 +39,18 @@ export const LOOKS: Record<BuildingLook, { wall: Color; roof: Color; windows: 'n
   warehouse: { wall: c(0xecc163), roof: c(0xc26d45), windows: 'house' },
   beigeHouse: { wall: c(0xe6d3b0), roof: c(0xb65a38), windows: 'house' },
   greyBlock: { wall: c(0x7d8184), roof: c(0x8f8b85), windows: 'house' },
-  registry: { wall: c(0x6a6f74), roof: c(0xb65a38), windows: 'house' },
+  registry: { wall: c(0x676c71), roof: c(0xb65a38), windows: 'house' },
+  depot: { wall: c(0xe4e0d4), roof: c(0xb9b4aa), windows: 'none' },
+  ivory: { wall: c(0xe3e4e4), roof: c(0x9b9891), windows: 'none' },
+  ochre: { wall: c(0xe0a848), roof: c(0xb65a38), windows: 'house' },
+  cream: { wall: c(0xeadfc2), roof: c(0x9c5236), windows: 'none' },
+  mint: { wall: c(0xb5cf8a), roof: c(0xa64b2e), windows: 'none' },
+  lilac: { wall: c(0x8c9cc8), roof: c(0xa79c90), windows: 'house' },
+  slate: { wall: c(0x8d9196), roof: c(0x9b9891), windows: 'none' },
+  store: { wall: c(0xb9bdbc), roof: c(0x6a7074), windows: 'none' },
   reading: { wall: c(0xeadcbc), roof: c(0xb65a38), windows: 'house' },
 };
-export const PAVING: Record<PavingColor, Color> = { white: c(0xece8dd), red: c(0xb4533c), blue: c(0x5f86a6), grey: c(0xa9a59d) };
+export const PAVING: Record<PavingColor, Color> = { white: c(0xece8dd), red: c(0xb4533c), blue: c(0x5f86a6), grey: c(0xa9a59d), stone: c(0xcdb48e) };
 export const TILE_ROOFS = list(0xb65a38, 0xa64b2e, 0xc26d45, 0x9c5236);
 export const FLAT_ROOFS = list(0xb9aea0, 0xa79c90, 0xc7b8a3, 0x9b9891);
 export const AWNINGS = list(0xc0392b, 0x2f6f9f, 0x2e8b57, 0xe08a1e, 0x7a4a8c);

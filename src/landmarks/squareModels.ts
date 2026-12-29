@@ -1,0 +1,198 @@
+import { plant, tag } from './barModels.ts';
+import { SUNK, beam, box, ellipse, plate, rect, round, series, turned } from './parts.ts';
+import type { LandmarkModel, P2, Part } from './parts.ts';
+
+/* Objects of Praça Frei Baraúna, seen from the front like every landmark. */
+
+const RED = 0xc8262c;
+const BLACK = 0x1e2022;
+const STEEL = 0x8f979b;
+const BARK = 0x6b5140;
+const WHITE = 0xefeae0;
+const INK = 0x2a2c30;
+const EARTH = 0xa4603f;
+const LEAVES = [0x4f7a35, 0x5f8a3a, 0x6f9440, 0x47703a];
+
+/** Rounded mass of leaves: a wide belt that closes above and below. */
+const clump = (x: number, y: number, z: number, r: number, h: number, color: number): Part[] => [
+  round(x, z, y - h * 0.4, y, r * 0.62, r, color, 8, { under: true }),
+  round(x, z, y, y + h * 0.6, r, r * 0.45, color, 8),
+];
+
+/** Branch that leaves the trunk towards an angle. */
+const branch = (angle: number, from: P2, to: P2, width: number): Part =>
+  turned([beam(from, to, width, -width / 2, width / 2, BARK)], 0, 0, angle)[0]!;
+
+/** Huge spreading tree of Rua Frei Baraúna, with ferns on the trunk. */
+export function rainTree(): LandmarkModel {
+  const arms = [0.3, 1.5, 2.6, 3.9, 5.1];
+  return {
+    parts: [
+      round(0, 0, SUNK, 0.5, 1.15, 0.72, BARK, 9),
+      round(0, 0, 0.5, 3.4, 0.72, 0.6, BARK, 9, { solid: 'post' }),
+      ...arms.flatMap((a, i) => [branch(a, [0.1, 2.7], [3, 6.2 + (i % 2) * 0.5], 0.42), branch(a + 0.12, [2.8, 6], [5.6, 8.1], 0.24)]),
+      ...arms.flatMap((a, i) => {
+        const r = 5.1 + (i % 2) * 0.8;
+        return clump(Math.cos(a) * r, 8.4 + (i % 3) * 0.5, -Math.sin(a) * r, 3.5, 2.5, LEAVES[i % 4]!);
+      }),
+      ...clump(0, 9.9, 0, 4.2, 2.6, LEAVES[2]!),
+      ...[0.4, 2.4, 4.5].flatMap((a) => plant(Math.cos(a) * 0.55, Math.sin(a) * 0.55, 2.7, 0.7)),
+    ],
+  };
+}
+
+/** Old fig tree, with roots like walls and others that hang from the branches. */
+export function figTree(): LandmarkModel {
+  const arms = [0.2, 1.3, 2.4, 3.6, 4.7, 5.6];
+  return {
+    parts: [
+      round(0, 0, SUNK, 3.6, 1.5, 1, 0x7b6a5a, 10, { solid: 'post' }),
+      ...series(9, 0, 5.6).map((a, i): Part => turned([
+        plate([[0.7, 0], [2.6 + (i % 3) * 0.7, 0], [0.7, 1.5 + (i % 2) * 0.7]], -0.12, 0.12, 0x7b6a5a, { back: true }),
+      ], 0, 0, a)[0]!),
+      ...arms.flatMap((a, i) => [branch(a, [0.4, 2.8], [4.4, 5.8 + (i % 2) * 0.6], 0.55)]),
+      ...arms.flatMap((a, i) => clump(Math.cos(a) * 4.6, 7.2 + (i % 2) * 0.7, -Math.sin(a) * 4.6, 3.6, 3.1, [0x3f6a30, 0x47703a, 0x3a6330][i % 3]!)),
+      ...clump(0, 8.8, 0, 4.4, 3.2, 0x47703a),
+      ...arms.flatMap((a) => [2.2, 3].map((r, k) => box(Math.cos(a + k * 0.3) * r, -Math.sin(a + k * 0.3) * r, SUNK, 5, 0.09, 0.09, 0x8a7868))),
+    ],
+  };
+}
+
+/** Bed in the middle of a path: white kerb, red earth and young shrubs. */
+export function gardenBed(): LandmarkModel {
+  return {
+    parts: [
+      box(0, 0, -0.5, 0.14, 2.1, 5.6, WHITE),
+      ...[-2.8, 2.8].map((z) => round(0, z, -0.5, 0.14, 1.05, 1.05, WHITE, 12)),
+      box(0, 0, 0, 0.17, 1.7, 5.6, EARTH),
+      ...[-2.8, 2.8].map((z) => round(0, z, 0, 0.17, 0.85, 0.85, EARTH, 12)),
+      ...([[-0.2, -2.1, 0.55], [0.3, 0.3, 0.75], [-0.25, 2.3, 0.6]] as const).flatMap(([x, z, r], i) => [
+        round(x, z, 0.1, 0.7 + r, 0.05, 0.035, BARK, 5, { solid: 'post' }),
+        ...clump(x, 0.95 + r, z, r, r * 1.3, LEAVES[(i + 1) % 4]!),
+      ]),
+      ...plant(0.2, -0.9, 0.17, 0.5), ...plant(-0.2, 1.4, 0.17, 0.45),
+    ],
+  };
+}
+
+/** Red newsstand, closed, with its band and its scribbles. */
+export function newsstand(): LandmarkModel {
+  return {
+    parts: [
+      box(0, 0, SUNK, 0.12, 5.2, 2.8, 0xa8a096, { solid: 'wall' }),
+      box(0, 0, 0.12, 2.35, 4.9, 2.4, 0xb3222a, { solid: 'wall' }),
+      box(0, 0.15, 2.35, 2.85, 5.4, 3.1, RED, { under: true }),
+      box(0, 0.15, 2.85, 2.9, 5.2, 2.9, 0x8e1c22),
+      ...[-1.3, 1.25].flatMap((x) => [
+        plate(rect(x, 0.35, 2.15, 2.1), 1.2, 1.23, 0x9c1d25),
+        ...series(9, 0.45, 2.05).map((y) => plate(rect(x, y, y + 0.04, 2.1), 1.23, 1.25, 0x7d161d)),
+      ]),
+      ...tag(0.4, 1.1, 9, 0.5, 0xefeae0, 1.24), ...tag(-2.1, 1.3, 7, 0.4, INK, 1.24),
+    ],
+    texts: [{ text: 'BANCA', x: -1.2, y: 2.6, z: 1.72, width: 1.5, height: 0.36, background: '#c8262c', ink: '#ffffff' }],
+  };
+}
+
+/** Glass bus stop with a bench, open to the street. */
+export function busShelter(): LandmarkModel {
+  return {
+    parts: [
+      ...[-2.1, 2.1].flatMap((x) => [-0.6, 0.55].map((z) => box(x, z, SUNK, 2.45, 0.1, 0.1, STEEL, { solid: 'post' }))),
+      box(0, 0.05, 2.45, 2.62, 4.8, 1.9, 0x5d666b, { under: true }),
+      box(0, -0.62, 0.45, 2.1, 4.1, 0.03, 0x9fbcc4), box(0, -0.62, 0.4, 0.46, 4.2, 0.06, STEEL),
+      plate(rect(-0.7, 1, 2, 2.3), -0.6, -0.59, 0x2c5c9c), plate(ellipse(-1.1, 1.5, 0.4, 0.3, 9), -0.59, -0.58, 0xf0c52e), plate(rect(-0.3, 1.35, 1.5, 1), -0.59, -0.58, WHITE),
+      box(2.1, 0, 0.35, 2.2, 0.06, 1, 0x3a5a8a),
+      box(-0.2, -0.3, 0.42, 0.48, 3, 0.36, STEEL, { under: true, solid: 'post' }), ...[-1.4, 1].map((x) => box(x, -0.3, SUNK, 0.42, 0.08, 0.3, STEEL)),
+    ],
+  };
+}
+
+/** Taxi stand: a light roof on blue posts, with blue benches. */
+export function taxiStand(): LandmarkModel {
+  const blue = 0x2456a0;
+  return {
+    parts: [
+      ...[-1.9, 1.9].map((x) => box(x, 0, SUNK, 2.6, 0.14, 0.14, blue, { solid: 'post' })),
+      { ...beam([-2.6, 2.5], [0, 2.9], 0.07, -1.4, 1.4, 0xc3c8ca) }, { ...beam([0, 2.9], [2.6, 2.5], 0.07, -1.4, 1.4, 0xc3c8ca) },
+      ...[-0.45, 0.45].flatMap((z) => [
+        box(0, z, 0.42, 0.49, 3.2, 0.36, blue, { under: true, solid: 'post' }),
+        ...[-1.4, 1.4].map((x) => box(x, z, SUNK, 0.42, 0.08, 0.3, blue)),
+      ]),
+      box(0, 0, 0.72, 0.8, 3.2, 0.08, blue, { under: true }),
+    ],
+    texts: [{ text: 'TÁXI', x: 0, y: 2.2, z: 0.1, width: 0.9, height: 0.32, background: '#f0c52e', ink: '#1e2022' }],
+  };
+}
+
+export const totem = (): LandmarkModel => ({
+  parts: [box(0, 0, SUNK, 2.5, 0.75, 0.2, BLACK, { solid: 'post' }), plate(rect(0, 1.3, 2.1, 0.5), 0.1, 0.11, 0x3a3d40), plate(rect(0, 0.9, 0.94, 0.5), 0.1, 0.11, STEEL)],
+});
+
+export const hydrant = (): LandmarkModel => ({
+  parts: [
+    round(0, 0, SUNK, 0.08, 0.2, 0.2, 0xb03a30, 9), round(0, 0, 0.08, 0.62, 0.13, 0.12, RED, 9, { solid: 'post' }),
+    round(0, 0, 0.5, 0.58, 0.18, 0.18, 0xb03a30, 9, { under: true }), round(0, 0, 0.62, 0.8, 0.15, 0.05, RED, 9),
+    box(0, 0, 0.34, 0.46, 0.42, 0.12, RED, { under: true }), box(0, 0.12, 0.34, 0.46, 0.12, 0.14, RED, { under: true }),
+  ],
+});
+
+/** Tall pole with four floodlights. */
+export const floodLamp = (): LandmarkModel => ({
+  parts: [
+    round(0, 0, SUNK, 11, 0.13, 0.08, STEEL, 8, { solid: 'post' }),
+    box(0, 0, 10.8, 10.9, 1.9, 0.08, STEEL, { under: true }), box(0, 0, 10.3, 10.4, 1.5, 0.08, STEEL, { under: true }),
+    ...[-0.85, 0.85].map((x) => box(x, 0.08, 10.9, 11.2, 0.4, 0.22, 0x4c5054, { under: true })),
+    ...[-0.65, 0.65].map((x) => box(x, 0.08, 10.4, 10.7, 0.4, 0.22, 0x4c5054, { under: true })),
+  ],
+});
+
+/** Round "no parking" sign, common around the square. */
+export const parkingSign = (): LandmarkModel => ({
+  parts: [
+    round(0, 0, SUNK, 2.7, 0.035, 0.035, STEEL, 6, { solid: 'post' }),
+    plate(rect(0, 1.95, 2.75, 0.62), 0.04, 0.06, 0xf4f2ec, { back: true }),
+    plate(ellipse(0, 2.42, 0.27, 0.27, 14), 0.06, 0.065, RED), plate(ellipse(0, 2.42, 0.2, 0.2, 14), 0.065, 0.07, 0xf4f2ec),
+    plate(rect(0, 2, 2.08, 0.4), 0.06, 0.065, BLACK),
+  ],
+  texts: [{ text: 'E', x: 0, y: 2.42, z: 0.075, width: 0.34, height: 0.3, background: '#f4f2ec', ink: '#1e2022' }],
+});
+
+const wheel = (x: number, r: number, color = BLACK): Part[] => [
+  plate(ellipse(x, r, r, r, 12), -0.05, 0.05, color, { back: true }), plate(ellipse(x, r, r * 0.5, r * 0.5, 8), -0.055, 0.055, STEEL, { back: true }),
+];
+
+/** Parked motorbike, seen from its side. */
+export const motorbike = (): LandmarkModel => ({
+  parts: [
+    ...wheel(-0.65, 0.3), ...wheel(0.65, 0.3),
+    beam([0.62, 0.35], [0.38, 0.98], 0.05, -0.06, 0.06, STEEL),
+    box(0, 0, 0.28, 0.58, 0.5, 0.24, 0x55595c, { under: true }),
+    box(0.16, 0, 0.62, 0.86, 0.46, 0.26, RED, { under: true, top: [0.8, 0.7] }),
+    box(-0.36, 0, 0.66, 0.78, 0.66, 0.24, BLACK, { under: true }), box(-0.66, 0, 0.62, 0.7, 0.3, 0.18, RED, { under: true }),
+    box(0.4, 0, 0.98, 1.02, 0.05, 0.66, BLACK, { under: true }), box(0.5, 0, 0.78, 0.94, 0.12, 0.16, 0xe8e6da, { under: true }),
+    beam([-0.6, 0.24], [0, 0.3], 0.06, 0.12, 0.18, STEEL),
+    box(0, 0, SUNK, 0.9, 1.5, 0.3, BLACK, { solid: 'post', top: [0.001, 0.001] }),
+  ],
+});
+
+/** Three blue shared bicycles at a rack. */
+export const bikeRack = (): LandmarkModel => ({
+  parts: [-0.8, 0, 0.8].flatMap((z) => {
+    const blue = 0x2f6fd0;
+    const flat = (p: Part): Part => (p.shape === 'plate' ? { ...p, z0: p.z0 * 0.5 + z, z1: p.z1 * 0.5 + z } : p);
+    return [
+      ...[...wheel(-0.55, 0.32), ...wheel(0.55, 0.32)].map(flat),
+      ...[beam([-0.55, 0.32], [-0.15, 0.36], 0.04, -0.04, 0.04, blue), beam([-0.15, 0.3], [0.4, 0.75], 0.09, -0.05, 0.05, blue),
+        beam([-0.55, 0.32], [-0.25, 0.72], 0.05, -0.04, 0.04, blue), beam([0.55, 0.32], [0.38, 0.95], 0.05, -0.04, 0.04, blue)].map(flat),
+      box(-0.28, z, 0.78, 0.84, 0.28, 0.14, BLACK, { under: true }), box(0.38, z, 0.98, 1.02, 0.05, 0.5, BLACK, { under: true }),
+      box(0.62, z, 0.7, 0.9, 0.3, 0.3, 0x27303a, { under: true }), box(0.85, z, SUNK, 0.8, 0.08, 0.08, STEEL, { solid: 'post' }),
+    ];
+  }),
+});
+
+/** Bushes that close the garden behind the newsstand. */
+export const hedgeBushes = (): LandmarkModel => ({
+  parts: ([[-2.4, 0, 1.1], [-0.9, 0.5, 1.3], [0.7, -0.3, 1.2], [2.3, 0.3, 1.05]] as const)
+    .flatMap(([x, z, r], i) => [...clump(x, 0.75, z, r, 1.7, LEAVES[(i * 2 + 1) % 4]!), ...plant(x + 0.5, z + 0.9, 0.2, 0.8)]),
+});
+

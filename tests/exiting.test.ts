@@ -4,13 +4,15 @@ import type { Harness } from './harness.ts';
 
 let sim: Harness['sim'];
 let run: Harness['run'];
+let walkToCar: Harness['walkToCar'];
 let playerAt: Harness['playerAt'];
 beforeEach(async () => {
-  ({ sim, run, playerAt } = await createHarness());
+  ({ sim, run, walkToCar, playerAt } = await createHarness());
 });
 
 describe('getting out of the car', () => {
   beforeEach(() => {
+    walkToCar();
     run(1, {});
     expect(sim.enter()).toBe(true);
   });
