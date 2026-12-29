@@ -115,6 +115,7 @@ async function main(): Promise<void> {
     const url = serverUrl();
     let self = { id: 0, nick: profile.nick };
     let placed = false;
+    let room = '';
     const showOnline = (): void => {
       const n = others.count;
       ui.setOnline(`Você está na cidade como ${self.nick}, ${n === 0 ? 'por enquanto sem outros jogadores' : n === 1 ? 'com mais 1 pessoa' : `com mais ${n} pessoas`}.`, n + 1);
@@ -124,7 +125,7 @@ async function main(): Promise<void> {
       onSay = (text) => {
         if (!connection?.say(text)) ui.chat.tell('Sem contato com o servidor: ninguém recebeu a mensagem.');
       };
-      connection = new Connection(url, (message) => {
+      connection = new Connection(url, { people: () => others.count + 1, isTied: () => game.isSharingCar }, (message) => {
         if (message.t === 'leave' && others.nickOf(message.id)) ui.chat.tell(`${others.nickOf(message.id)} saiu.`);
         if (message.t === 'player' && message.p.id !== self.id && !others.nickOf(message.p.id)) {
           ui.chat.tell(`${message.p.nick} chegou à cidade.`);
@@ -141,6 +142,8 @@ async function main(): Promise<void> {
         if (message.t === 'ride' && message.id === self.id) game.setRide(message.to);
         if (message.t === 'welcome') {
           self = { id: message.id, nick: message.nick };
+          if (room && room !== message.room && message.players.length) ui.chat.tell(message.players.length === 1 ? 'Você encontrou mais 1 pessoa.' : `Você encontrou mais ${message.players.length} pessoas.`);
+          room = message.room;
           // Only at the start: a reconnection must not move anybody.
           if (!placed) game.sim.spread(message.slot);
           placed = true;

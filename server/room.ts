@@ -215,6 +215,10 @@ export class Session {
     }
     if (typeof message !== 'object' || message === null) return false;
     if (this.id === null) {
+      if (message.t === 'peek') {
+        send(this.peer, { t: 'room', room: this.room.name, size: this.room.size });
+        return true;
+      }
       if (message.t !== 'join') return false;
       if (message.v !== PROTOCOL) return this.refuse('version');
       if (!isKey(message.key)) return false;

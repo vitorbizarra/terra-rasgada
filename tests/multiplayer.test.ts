@@ -9,6 +9,7 @@ import { DEFAULT_LOOK, LOOK, LOOK_KEYS, MAX_CHAT, MAX_NICK, cleanChat, cleanLook
 import { GRACE, MAX_PLAYERS, MULTIPLAYER_PATH, PROTOCOL, STATE, STATE_LENGTH, isState } from '../shared/protocol.ts';
 import type { NetState, ServerMessage } from '../shared/protocol.ts';
 import { passengerSeats } from '../shared/seats.ts';
+import { isBetterRoom } from '../src/net/connection.ts';
 import { SnapshotBuffer } from '../src/net/snapshotBuffer.ts';
 import { insideBuilding, createHarness, manifest } from './harness.ts';
 
@@ -173,6 +174,30 @@ describe('room', () => {
     again.session.close(false, 1e6);
     room.tick(1e6 + GRACE);
     expect(a.got.at(-1)).toEqual({ t: 'leave', id: b.id });
+  });
+
+  it('tells its size before anybody joins', () => {
+    const room = new Room();
+    visitor(room);
+    const got: string[] = [];
+    const looking = room.connect({ send: (t) => got.push(t) }, 0);
+    expect(looking.receive('{"t":"peek"}', 0)).toBe(true);
+    expect(JSON.parse(got[0]!)).toEqual({ t: 'room', room: room.name, size: 1 });
+    expect(room.size).toBe(1);
+  });
+
+  it('brings everybody to the same room', () => {
+    const rooms = new Map([['a', 1], ['b', 1], ['c', 3], ['d', 3], ['e', 2]]);
+    const pick = [3, 1, 4, 1, 0, 2, 4, 3, 2, 0];
+    for (let turn = 0; turn < 200; turn++) {
+      const names = [...rooms.keys()];
+      const own = names[pick[turn % 10]! % names.length]!, other = names[(pick[(turn * 7 + 3) % 10]! + turn) % names.length]!;
+      if (own === other || !rooms.get(own)) continue;
+      if (!isBetterRoom({ room: other, size: rooms.get(other)! }, { room: own, size: rooms.get(own)! })) continue;
+      rooms.set(own, rooms.get(own)! - 1);
+      rooms.set(other, rooms.get(other)! + 1);
+    }
+    expect([...rooms.values()].filter((n) => n > 0)).toEqual([10]);
   });
 
   it('has the same number of seats as the models of cars', () => {

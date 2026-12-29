@@ -213,6 +213,12 @@ export class Game {
     return { x: walker.x, z: walker.z, heading: walker.heading };
   }
 
+  /** With somebody else in the same car. */
+  get isSharingCar(): boolean {
+    const { others } = this.parts;
+    return this.ride !== null || others.passengers(others.self) > 0;
+  }
+
   get ownCar(): OwnCar {
     return { root: this.carModel.root, vehicle: this.vehicle, look: this.look };
   }

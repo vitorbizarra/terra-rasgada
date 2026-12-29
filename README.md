@@ -54,7 +54,7 @@ O terminal mostra o endereço para os outros abrirem. O Windows pode pedir para 
 O `vercel.json` publica o jogo e o servidor juntos: `api/multiplayer.ts` roda a mesma sala do `npm start` numa função com WebSocket. Para publicar, use `vercel deploy --prod`.
 
 - Cada conexão dura no máximo 5 minutos na Vercel. O jogo abre outra aos 4 minutos, sem ninguém sair do lugar.
-- A sala fica na memória de uma instância. Se a Vercel abrir uma segunda, por excesso de gente ou logo depois de publicar uma versão nova, quem estiver em cada uma não vê os outros. Para resolver isso seria preciso um serviço externo, como o Redis, ou um servidor sempre ligado.
+- A sala fica na memória de uma instância. Quando várias pessoas entram no mesmo instante, a Vercel abre várias instâncias, cada uma com a sua sala. Por isso o jogo procura as outras salas de tempos em tempos e muda para a mais cheia, até todos ficarem juntos. Quem está de carona, ou levando alguém, espera a viagem acabar. Para ter uma sala única desde o início seria preciso um serviço externo, como o Redis, ou um servidor sempre ligado.
 
 ### Em outra hospedagem
 

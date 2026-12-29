@@ -49,6 +49,8 @@ export interface PlayerInfo {
 export const isKey = (value: unknown): value is string => typeof value === 'string' && /^[\w-]{16,64}$/.test(value);
 
 export type ClientMessage =
+  /** Before joining: asks which room this is, to look for the others when the host runs several servers. */
+  | { t: 'peek' }
   | { t: 'join'; v: number; key: string; nick: string; look: Look }
   | { t: 'look'; nick: string; look: Look }
   | { t: 'state'; s: NetState }
@@ -63,6 +65,7 @@ export type ServerMessage =
    * where the same numbers are other people.
    */
   | { t: 'welcome'; room: string; id: number; slot: number; time: number; nick: string; ride: Ride | null; players: PlayerInfo[] }
+  | { t: 'room'; room: string; size: number }
   /** Somebody arrived, or changed the nick or the look. */
   | { t: 'player'; p: PlayerInfo }
   | { t: 'leave'; id: number }

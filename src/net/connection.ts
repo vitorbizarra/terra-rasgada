@@ -9,6 +9,18 @@ const FIRST_WAIT = 1000;
 const LONGEST_WAIT = 30_000;
 /** Some servers end every connection after five minutes, so a new one takes over before that. */
 const RENEW = 240_000;
+/** Between tries to renew, when they reach another server. */
+const RENEW_AGAIN = 3000;
+/**
+ * A host may start several servers, each one with its own room. So each game looks at the
+ * others now and then, more often at the beginning, and moves to the room with more people.
+ */
+const LOOK = { soon: 5000, later: 25_000, arriving: 60_000 };
+
+export interface RoomSize { room: string; size: number }
+/** Everybody ends up in the same room, because no two rooms are equal in this order. */
+export const isBetterRoom = (other: RoomSize, own: RoomSize): boolean =>
+  other.size > own.size || (other.size === own.size && other.room > own.room);
 /** Without the page on screen for this long, the player leaves. */
 const HIDDEN = 120_000;
 
@@ -30,15 +42,24 @@ export class Connection {
   private lastSent = 0;
   private lastState = '';
   private timer = 0;
+  private room = '';
+  private joinedAt = 0;
+  private arrivedAt = 0;
   private hiding = 0;
   /** Continues as the same person after a new connection. */
   private readonly key = Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, '0')).join('');
   private readonly url: string;
+  /** People in the room, this one included. */
+  private readonly people: () => number;
+  /** In the middle of something that would end in another room, such as a ride. */
+  private readonly isTied: () => boolean;
   private readonly onMessage: (message: ServerMessage) => void;
   private readonly onStatus: (status: NetStatus) => void;
 
-  constructor(url: string, onMessage: (message: ServerMessage) => void, onStatus: (status: NetStatus) => void) {
+  constructor(url: string, group: { people(): number; isTied(): boolean }, onMessage: (message: ServerMessage) => void, onStatus: (status: NetStatus) => void) {
     this.url = url;
+    this.people = () => group.people();
+    this.isTied = () => group.isTied();
     this.onMessage = onMessage;
     this.onStatus = onStatus;
     document.addEventListener('visibilitychange', () => {
@@ -89,6 +110,18 @@ export class Connection {
     this.timer = window.setTimeout(() => this.open(), milliseconds);
   }
 
+  private get renewing(): boolean {
+    return performance.now() - this.joinedAt > RENEW;
+  }
+
+  /** Plans the next look at the rooms. */
+  private next(): void {
+    const arriving = performance.now() - this.arrivedAt < LOOK.arriving;
+    // Not all at the same time, or they would only change places.
+    const wait = this.renewing ? RENEW_AGAIN : (arriving ? LOOK.soon : LOOK.later) * (0.6 + 0.8 * Math.random());
+    this.later(wait);
+  }
+
   private rest(): void {
     clearTimeout(this.timer);
     const { socket } = this;
@@ -101,12 +134,23 @@ export class Connection {
     clearTimeout(this.timer);
     let refused = false;
     const socket = new WebSocket(this.url);
-    socket.addEventListener('open', () => socket.send(JSON.stringify({ t: 'join', v: PROTOCOL, key: this.key, ...this.profile! } satisfies ClientMessage)));
+    const join = (): void => socket.send(JSON.stringify({ t: 'join', v: PROTOCOL, key: this.key, ...this.profile! } satisfies ClientMessage));
+    socket.addEventListener('open', () => {
+      if (this.socket) socket.send(JSON.stringify({ t: 'peek' } satisfies ClientMessage));
+      else join();
+    });
     socket.addEventListener('message', (event) => {
       const message = JSON.parse(String(event.data)) as ServerMessage;
       if (message.t === 'refused') {
         refused = true;
         if (!this.socket) this.onStatus(message.why);
+        return;
+      }
+      if (message.t === 'room') {
+        const renewing = this.renewing;
+        const own = message.room === this.room;
+        if (!this.socket || (own ? renewing : !this.isTied() && isBetterRoom(message, { room: this.room, size: this.people() }))) join();
+        else socket.close(1000);
         return;
       }
       if (message.t === 'welcome') {
@@ -115,7 +159,10 @@ export class Connection {
         old?.close(1000);
         this.wait = FIRST_WAIT;
         this.lastState = '';
-        this.later(RENEW);
+        this.joinedAt = performance.now();
+        if (this.room !== message.room) this.arrivedAt = this.joinedAt;
+        this.room = message.room;
+        this.next();
         this.onStatus('online');
       }
       // What the old one still had to say is already known by the new one.
@@ -129,10 +176,11 @@ export class Connection {
         return;
       }
       // An old one that was replaced, or somebody who left.
-      if (this.socket || document.hidden) {
-        if (this.socket && refused) this.later(LONGEST_WAIT);
+      if (this.socket) {
+        this.next();
         return;
       }
+      if (document.hidden) return;
       if (!refused) this.onStatus('offline');
       this.later(refused ? LONGEST_WAIT : this.wait);
       this.wait = Math.min(LONGEST_WAIT, this.wait * 2);
