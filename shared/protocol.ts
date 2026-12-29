@@ -42,11 +42,14 @@ export type ClientMessage =
   | { t: 'state'; s: NetState };
 
 export type ServerMessage =
-  /** `slot` is the lowest number that no other player has, used to spread the players at the start. */
-  | { t: 'welcome'; id: number; slot: number; nick: string; players: PlayerInfo[] }
+  /**
+   * `slot` is the lowest number that no other player has, used to spread the players at the start.
+   * `time` is the clock of the server in milliseconds.
+   */
+  | { t: 'welcome'; id: number; slot: number; time: number; nick: string; players: PlayerInfo[] }
   /** Somebody arrived, or changed the nick or the look. */
   | { t: 'player'; p: PlayerInfo }
   | { t: 'leave'; id: number }
-  /** States that changed since the last one. `time` is the clock of the server in milliseconds. */
+  /** States that changed since the last one. */
   | { t: 'states'; time: number; s: [id: number, state: NetState][] }
   | { t: 'refused'; why: 'full' | 'version' };
