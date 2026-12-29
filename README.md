@@ -1,32 +1,157 @@
 # Terra Rasgada
 
-Jogo 3D de exploração no navegador que se passa no Centro de Sorocaba, SP. Você percorre as ruas reais da cidade, a pé ou de carro. A cidade tem relevo, comércio, casas, prédios e praças arborizadas. Você escolhe seu nome, sua aparência e seu carro, e pode explorar com outras pessoas. Não há missões, trânsito, carros estacionados nem personagens controlados pelo jogo.
+[![Terra Rasgada: o Centro de Sorocaba em um jogo de mundo aberto](public/banner.jpg)](https://terra-rasgada.vercel.app)
 
-"Terra rasgada" é o significado de Sorocaba em tupi.
+**[Jogue agora no navegador](https://terra-rasgada.vercel.app)**, de graça, sem instalar nada e sem criar conta, no computador ou no celular.
 
-A versão beta está em **https://terra-rasgada.vercel.app**, para jogar sozinho ou com outras pessoas. Esta versão é um protótipo com 0,2 km²: a Praça Frei Baraúna e os quarteirões em volta, o Largo de São Bento e a Rua de São Bento até a Praça Coronel Fernando Prestes. O mapa é pequeno de propósito, para ganhar detalhe antes de crescer.
+Terra Rasgada é um jogo 3D de mundo aberto que se passa no Centro de Sorocaba, SP. Você percorre as ruas reais da cidade, a pé ou de carro, sozinho ou com outras pessoas: toma um café no bar da esquina, toca violão na praça, faz entregas e dá carona. "Terra rasgada" é o significado de Sorocaba em tupi.
 
-## Como rodar
+O jogo está em versão beta. O mapa tem 0,2 km²: a Praça Frei Baraúna e os quarteirões em volta, o Largo de São Bento e a Rua de São Bento até a Praça Coronel Fernando Prestes. Ele é pequeno de propósito, para ganhar detalhe antes de crescer. Ainda não há trânsito nem personagens controlados pelo jogo.
 
-Requer Node.js 22.18 ou mais novo e um navegador com WebGL 2, no computador ou no celular.
+![Vista do alto da Praça Frei Baraúna, com o obelisco e o Fórum Velho ao fundo](docs/screenshots/praca-frei-barauna.jpg)
 
-```bash
-npm install
-npm run dev
-```
+## Conteúdo
 
-Abra o endereço que aparece no terminal e clique em **Jogar**. O mapa já vem no repositório.
+- **O jogo:** [recursos](#recursos) · [lugares](#lugares) · [controles](#controles) · [jogar com outras pessoas](#jogar-com-outras-pessoas)
+- **O projeto:** [como rodar](#como-rodar) · [como funciona](#como-funciona) · [como gerar o mapa](#como-gerar-o-mapa) · [o que é real e o que é estimado](#o-que-é-real-e-o-que-é-estimado) · [desempenho](#desempenho) · [organização](#organização) · [créditos](#créditos-e-licença-dos-dados)
 
-| Comando | O que faz |
-| --- | --- |
-| `npm run dev` | Servidor de desenvolvimento |
-| `npm run build` | Gera a versão estática em `dist/` |
-| `npm run preview` | Serve a versão de `dist/`, sem multiplayer |
-| `npm start` | Serve a versão de `dist/` com multiplayer |
-| `npm run typecheck` | Verifica os tipos |
-| `npm test` | Roda os testes |
+## Recursos
 
-A pasta `dist/` funciona em qualquer hospedagem de arquivos estáticos, para jogar sozinho.
+- **Cidade real:** ruas, relevo e contornos de prédios vêm de dados abertos, e os lugares marcantes foram modelados à mão.
+- **A pé ou de carro:** nove modelos, com freio de mão, buzina, faróis e velocímetro.
+- **Vida na praça:** sentar, comer, beber, tocar violão, dançar, tirar fotos e fazer entregas.
+- **Multiplayer:** até 32 pessoas na mesma sala, com conversa em balões e carona em todos os bancos.
+- **Manhã, tarde e noite:** a luz muda, e os postes, as janelas e os faróis se acendem.
+- **Personagem e garagem:** corpo, rosto, 18 cabelos, roupas, acessórios, pintura, adesivos, rodas e mais.
+- **Celular:** controles na tela, em modo paisagem.
+- **Minimapa e mapa do Centro**, com os nomes das ruas e dos lugares.
+- **Sons criados na hora**, do motor às cordas do violão, sem nenhum arquivo de áudio.
+
+### Dirigir
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/dirigir.jpg" alt="Carro esportivo vermelho na Rua Cesário Mota, à tarde" /><br /><sub>Rua Cesário Mota, à tarde</sub></td>
+    <td width="50%"><img src="docs/screenshots/dirigir-a-noite.jpg" alt="Carro na mesma rua à noite, com os faróis acesos e o bar iluminado" /><br /><sub>A mesma rua, à noite</sub></td>
+  </tr>
+</table>
+
+O dia passa durante o jogo: manhã, tarde e noite duram dez minutos cada. Todos na cidade veem a mesma hora, a não ser quem escolher um horário fixo nos ajustes. A duração fica em `src/core/dayCycle.ts`, e as cores de cada hora em `src/render/daylight.ts`.
+
+### O que fazer a pé
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/screenshots/violao.jpg" alt="Personagem de vestido amarelo toca violão em um banco da praça" /><br /><sub>Violão, com sete acordes</sub></td>
+    <td width="33%"><img src="docs/screenshots/bar.jpg" alt="Balcão do bar da esquina com a lista de preços" /><br /><sub>Bar da esquina</sub></td>
+    <td width="33%"><img src="docs/screenshots/entregas.jpg" alt="Celular do personagem com três entregas para escolher" /><br /><sub>Entregas, pelo celular</sub></td>
+  </tr>
+</table>
+
+- **Sentar** em cerca de 200 bancos e cadeiras, ou no chão, pelos gestos.
+- **Comer e beber:** cinco lojas vendem café, caldo de cana, coxinha, picolé, flores e outras coisas. O copo vazio vai para a lixeira.
+- **Violão:** escolha-o em Personagem, Acessórios, Bolsa. São sete acordes, com batida ou dedilhado, e três músicas feitas para o jogo tocam sozinhas. Quem está por perto escuta.
+- **Celular do personagem:** câmera com selfie (a foto é baixada), entregas pagas, com gorjeta para quem chega no prazo, chamar o carro para a rua mais próxima e a lista de lugares a conhecer.
+- **Gestos:** acenar, bater palmas e dançar.
+
+O dinheiro, os lugares e as entregas ficam guardados só neste navegador. As lojas, as portas de entrega e os lugares para sentar ficam em `src/world/spots.ts`, e as regras em `src/core/activities.ts`.
+
+### Com outras pessoas
+
+![Uma pessoa dirige a picape e outra vai de carona na caçamba, com balões de conversa](docs/screenshots/carona.jpg)
+
+Todos se encontram na mesma cidade, conversam e pegam carona. Os detalhes estão em [Jogar com outras pessoas](#jogar-com-outras-pessoas).
+
+### Personagem e garagem
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/personagem.jpg" alt="Menu de personagem, com miniaturas dos cortes de cabelo" /><br /><sub>Personagem</sub></td>
+    <td width="50%"><img src="docs/screenshots/garagem.jpg" alt="Menu da garagem, com oito estilos de carro" /><br /><sub>Garagem</sub></td>
+  </tr>
+</table>
+
+O menu, na tela inicial ou na pausa, tem duas entradas. Arraste a imagem para girar.
+
+- **Personagem:** corpo feminino ou masculino, porte, altura, pele, olhos, expressão, maquiagem, barba, 18 cabelos, roupas, calçados, chapéus, óculos, brincos, colares e bolsas.
+- **Garagem:** nove modelos, pintura, faixas e adesivos, rodas, vidros, bancos, aerofólio, o que vai no teto, luz embaixo do carro e buzina.
+
+Cada opção aparece numa miniatura feita com os modelos do jogo. **Estilos** traz conjuntos prontos para começar, e **Sortear** escolhe tudo ao acaso. Quem entra pela primeira vez recebe um estilo ao acaso.
+
+As opções e os estilos ficam em `shared/look.ts`. Opções novas entram sempre no fim de cada lista, porque as aparências salvas guardam só a posição. Depois de mudar as listas, aumente `PROTOCOL` em `shared/protocol.ts`.
+
+### No celular
+
+![Jogo na tela de um celular deitado, com direcional à esquerda e pedais à direita](docs/screenshots/celular.jpg)
+
+Os controles mudam conforme a situação: a pé são ações, e no carro viram pedais. Veja [como jogar no celular](#controles-no-celular).
+
+## Lugares
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/largo-de-sao-bento.jpg" alt="Largo de São Bento, com o mosteiro ao fundo" /><br /><sub>Largo de São Bento</sub></td>
+    <td width="50%"><img src="docs/screenshots/catedral.jpg" alt="Catedral e a Praça Coronel Fernando Prestes" /><br /><sub>Catedral e Praça Cel. Fernando Prestes</sub></td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/forum-velho.jpg" alt="Fachada do Fórum Velho vista da praça" /><br /><sub>Fórum Velho</sub></td>
+    <td width="50%"><img src="docs/screenshots/noite-do-alto.jpg" alt="Praça Frei Baraúna à noite, vista do alto" /><br /><sub>Praça Frei Baraúna, à noite</sub></td>
+  </tr>
+</table>
+
+Também foram feitos à mão a Praça Carlos de Campos, o Edifício Antares, o quarteirão do bar da esquina e a loja de conveniência da Rua Cesário Mota. Conhecer cada um dos sete lugares marcados no mapa rende um dinheiro.
+
+![Mapa do Centro, com os nomes das ruas e dos lugares](docs/screenshots/mapa.jpg)
+
+## Controles
+
+| Tecla | A pé | No carro |
+| --- | --- | --- |
+| Mouse | Olhar em volta | Olhar em volta |
+| W A S D ou setas | Andar | Acelerar, frear, dar ré e virar |
+| Shift | Correr | |
+| Espaço | Pular | Freio de mão |
+| E | Entrar no carro, pegar carona, sentar, comprar, entregar | Sair, com o carro quase parado |
+| T | Celular | |
+| G | Tocar ou guardar o violão | |
+| B | Gestos | |
+| Q | Beber, comer ou, no violão, tocar sozinho | |
+| X | Largar o que está na mão | |
+| 1 a 9 | Escolher uma opção ou tocar um acorde (com Shift, dedilhado) | |
+| F | | Trocar de lugar, na carona |
+| H | | Buzina |
+| R | Voltar à rua mais próxima | Voltar à rua mais próxima |
+| / ou Enter | Conversar | Conversar |
+| M | Mapa do Centro | Mapa do Centro |
+| N | Ligar ou desligar o som | Ligar ou desligar o som |
+| K | Mostrar ou esconder as teclas na tela | Mostrar ou esconder as teclas na tela |
+| Tab | Ver quem está na cidade | Ver quem está na cidade |
+| Esc | Pausar | Pausar |
+
+O volume, a velocidade do mouse, o horário, as teclas na tela e a conversa se ajustam em **Ajustes**, no menu.
+
+Durante o jogo, a barra de baixo mostra o que cada tecla faz naquele momento, e a tecla que não serve para nada fica apagada. O minimapa gira com a câmera e mostra o seu carro e as pessoas por perto. A pé, uma marca mostra onde o carro ficou e a que distância. O nome da praça aparece quando você chega a ela.
+
+Os sons (motor, buzina, pneus, batidas, passos, portas, pássaros e vento) são criados pelo navegador na hora, sem arquivos de áudio.
+
+### Controles no celular
+
+O jogo é jogado com o aparelho deitado. No Android, ele abre em tela cheia e vira sozinho ao tocar em **Jogar**. O iPhone não permite isso a um site: vire o aparelho e, para ter a tela cheia, use Compartilhar e **Adicionar à Tela de Início**.
+
+- **Lado esquerdo:** arraste para andar ou virar o carro. Até a borda, corre.
+- **Lado direito:** arraste para olhar em volta.
+- **Botões:** são as mesmas ações da barra de teclas e mudam conforme a situação. No carro, viram pedais.
+
+O celular usa menos pixels e sombras menores (`LIGHT_VIEW`, em `src/config/tuning.ts`), e reduz mais a resolução se os quadros atrasarem. Os toques ficam em `src/controls/touch.ts`.
+
+Opções na URL:
+
+- `?debug` mostra FPS, draw calls, triângulos e colisores. A tecla C liga e desliga os colisores.
+- `?hora=21.5` para o dia em uma hora, de 0 a 24.
+- `?livre` troca o jogo por uma câmera que voa: WASD para mover, Q e E para descer e subir, Shift para acelerar.
 
 ## Jogar com outras pessoas
 
@@ -60,74 +185,45 @@ O `vercel.json` publica o jogo e o servidor juntos: `api/multiplayer.ts` roda a 
 
 Para usar o jogo em uma hospedagem estática com o servidor em outro lugar, gere com o endereço dele: `MULTIPLAYER_URL=wss://exemplo.com/multiplayer npm run build`.
 
-## Personalizar
+## Como rodar
 
-O menu, na tela inicial ou na pausa, tem duas entradas. Arraste a imagem para girar.
+Requer Node.js 22.18 ou mais novo e um navegador com WebGL 2, no computador ou no celular.
 
-- **Personagem:** corpo feminino ou masculino, porte, altura, pele, olhos, expressão, maquiagem, barba, 18 cabelos, roupas, calçados, chapéus, óculos, brincos, colares e bolsas.
-- **Garagem:** nove modelos, pintura, faixas e adesivos, rodas, vidros, bancos, aerofólio, o que vai no teto, luz embaixo do carro e buzina.
+```bash
+npm install
+npm run dev
+```
 
-Cada opção aparece numa miniatura feita com os modelos do jogo. **Estilos** traz conjuntos prontos para começar, e **Sortear** escolhe tudo ao acaso. Quem entra pela primeira vez recebe um estilo ao acaso.
+Abra o endereço que aparece no terminal e clique em **Jogar**. O mapa já vem no repositório.
 
-As opções e os estilos ficam em `shared/look.ts`. Opções novas entram sempre no fim de cada lista, porque as aparências salvas guardam só a posição. Depois de mudar as listas, aumente `PROTOCOL` em `shared/protocol.ts`.
+| Comando | O que faz |
+| --- | --- |
+| `npm run dev` | Servidor de desenvolvimento |
+| `npm run build` | Gera a versão estática em `dist/` |
+| `npm run preview` | Serve a versão de `dist/`, sem multiplayer |
+| `npm start` | Serve a versão de `dist/` com multiplayer |
+| `npm run typecheck` | Verifica os tipos |
+| `npm test` | Roda os testes |
 
-## Controles
+A pasta `dist/` funciona em qualquer hospedagem de arquivos estáticos, para jogar sozinho.
 
-| Tecla | A pé | No carro |
-| --- | --- | --- |
-| Mouse | Olhar em volta | Olhar em volta |
-| W A S D ou setas | Andar | Acelerar, frear, dar ré e virar |
-| Shift | Correr | |
-| Espaço | Pular | Freio de mão |
-| E | Entrar no carro, pegar carona, sentar, comprar, entregar | Sair, com o carro quase parado |
-| T | Celular | |
-| G | Tocar ou guardar o violão | |
-| B | Gestos | |
-| Q | Beber, comer ou, no violão, tocar sozinho | |
-| X | Largar o que está na mão | |
-| 1 a 9 | Escolher uma opção ou tocar um acorde (com Shift, dedilhado) | |
-| F | | Trocar de lugar, na carona |
-| H | | Buzina |
-| R | Voltar à rua mais próxima | Voltar à rua mais próxima |
-| / ou Enter | Conversar | Conversar |
-| M | Mapa do Centro | Mapa do Centro |
-| N | Ligar ou desligar o som | Ligar ou desligar o som |
-| K | Mostrar ou esconder as teclas na tela | Mostrar ou esconder as teclas na tela |
-| Tab | Ver quem está na cidade | Ver quem está na cidade |
-| Esc | Pausar | Pausar |
+## Como funciona
 
-O volume, a velocidade do mouse, o horário, as teclas na tela e a conversa se ajustam em **Ajustes**, no menu.
+```mermaid
+flowchart LR
+  subgraph antes [Antes do jogo, uma vez]
+    dados[OpenStreetMap, Overture Maps, GHSL e SRTM] --> pipeline[tools/map]
+    mao[Lugares e fichas feitos à mão] --> pipeline
+    pipeline --> blocos[Blocos em public/map]
+  end
+  blocos --> jogo[Jogo no navegador: Three.js e Rapier]
+  jogo <-->|WebSocket| sala[Servidor: sala na memória]
+  sala <--> outros[Outros jogadores]
+```
 
-O dia passa durante o jogo: manhã, tarde e noite duram dez minutos cada, e o horário aparece no alto da tela. Todos na cidade veem a mesma hora, a não ser quem escolher um horário fixo nos ajustes. À noite, os postes, as janelas e os faróis de quem dirige se acendem. A duração fica em `src/core/dayCycle.ts`, e as cores de cada hora em `src/render/daylight.ts`.
-
-Durante o jogo, a barra de baixo mostra o que cada tecla faz naquele momento, e a tecla que não serve para nada fica apagada. O minimapa gira com a câmera e mostra o seu carro e as pessoas por perto. A pé, uma marca mostra onde o carro ficou e a que distância. O nome da praça aparece quando você chega a ela.
-
-Os sons (motor, buzina, pneus, batidas, passos, portas, pássaros e vento) são criados pelo navegador na hora, sem arquivos de áudio.
-
-### No celular
-
-O jogo é jogado com o aparelho deitado. No Android, ele abre em tela cheia e vira sozinho ao tocar em **Jogar**. O iPhone não permite isso a um site: vire o aparelho e, para ter a tela cheia, use Compartilhar e **Adicionar à Tela de Início**.
-
-- **Lado esquerdo:** arraste para andar ou virar o carro. Até a borda, corre.
-- **Lado direito:** arraste para olhar em volta.
-- **Botões:** são as mesmas ações da barra de teclas e mudam conforme a situação. No carro, viram pedais.
-
-O celular usa menos pixels e sombras menores (`LIGHT_VIEW`, em `src/config/tuning.ts`), e reduz mais a resolução se os quadros atrasarem. Os toques ficam em `src/controls/touch.ts`.
-
-## O que fazer na cidade
-
-- **Sentar** nos bancos e nas cadeiras dos bares, ou no chão, pelos gestos.
-- **Comer e beber:** cinco lojas vendem café, caldo de cana, coxinha, picolé, flores e outras coisas. O copo vazio vai para a lixeira.
-- **Violão:** escolha-o em Personagem, Acessórios, Bolsa. São sete acordes, e três músicas feitas para o jogo tocam sozinhas. Quem está por perto escuta.
-- **Celular:** câmera com selfie (a foto é baixada), entregas pagas, chamar o carro para a rua mais próxima e a lista de lugares a conhecer.
-
-O dinheiro, os lugares e as entregas ficam guardados só neste navegador. As lojas, as portas de entrega e os lugares para sentar ficam em `src/world/spots.ts`, e as regras em `src/core/activities.ts`.
-
-Opções na URL:
-
-- `?debug` mostra FPS, draw calls, triângulos e colisores. A tecla C liga e desliga os colisores.
-- `?hora=21.5` para o dia em uma hora, de 0 a 24.
-- `?livre` troca o jogo por uma câmera que voa: WASD para mover, Q e E para descer e subir, Shift para acelerar.
+- **Tudo é geometria e cor gerada por código:** não há modelos 3D, texturas nem sons em arquivo.
+- **A física roda em passo fixo** no navegador de cada pessoa, e o servidor repassa posições, conversa, gestos e acordes.
+- **Os testes simulam o jogo no mapa real:** andam, dirigem, sentam, compram e entregam, e conferem erros do mapa, como muros abertos, canteiros afundados e objetos dentro de outros.
 
 ## Como gerar o mapa
 
@@ -163,7 +259,7 @@ As fichas ficam em `tools/map/facades.json`, e o formato está em `shared/facade
 - **Quarteirão do bar:** os quatro lados seguem imagens aéreas e de rua: as lojas, o estacionamento com o mural das máquinas de costura, a loja de tecidos e o terreno gramado na Rua Cesário Mota; a casa antiga ao lado da igreja, os muros pintados e a casa amarela no Largo de São Bento; os muros com grafite da Rua Doutor Arthur Martins; e os portões e a grade da Praça Frei Baraúna. As medidas, os desenhos dos murais e dos grafites e a posição de cada árvore são aproximados.
 - **Largo de São Bento:** o jardim elevado com mureta de pedra e escada, o ponto de táxi, o mosteiro em obras com tapumes, os murais e as fachadas do outro lado da rua seguem imagens de rua e aéreas. As medidas, os desenhos e a posição de cada árvore são aproximados, e os letreiros são genéricos.
 - **Praça Carlos de Campos:** a praça no encontro com a Rua Cesário Mota, com a construção de azulejo vermelho, as vagas, os canteiros, o estacionamento da esquina com seus muros e as fachadas em volta, segue imagens de rua de 2024 e 2025. As medidas, a largura de cada fachada, a altura das torres e a posição de cada árvore são aproximadas, e os letreiros são genéricos.
-- **Jardim do Fórum Velho:** os três caminhos, as laterais do prédio, as árvores grandes, os canteiros seguem imagens de rua de 2025, e o pátio de trás, a imagem aérea. As medidas e a posição das árvores menores são aproximadas. Nas imagens, parte do chão é de terra; aqui, é tudo grama.
+- **Jardim do Fórum Velho:** os três caminhos, as laterais do prédio, as árvores grandes e os canteiros seguem imagens de rua de 2025, e o pátio de trás, a imagem aérea. As medidas e a posição das árvores menores são aproximadas. Nas imagens, parte do chão é de terra; aqui, é tudo grama.
 - **Loja de conveniência:** a esquina das ruas Cesário Mota e José Antônio Ferreira Prestes segue imagens de rua de 2025 e a imagem aérea. As medidas são aproximadas, e o letreiro é genérico.
 - **Edifício Antares:** na Rua Doutor Arthur Martins, 63. Os andares em degraus, a torre lisa e as antenas seguem fotos, e a posição, o número e a imagem aérea. As medidas são aproximadas.
 - **Fichas:** as construções com ficha usam as respostas dadas em `/fichas.html`. A ficha diz de onde veio a informação.
@@ -223,6 +319,7 @@ src/
   net/       conexão com o servidor e os outros jogadores
   ui/        painel, personalização, HUD, conversa, mapas e debug
 tests/       testes, incluindo simulações no mapa real
+docs/        imagens deste README
 ```
 
 Para detalhar mais um lugar real, edite `tools/map/places.ts` (posição, piso e jardins) e os modelos em `src/landmarks/` (forma), e rode `npm run map:build`. A Praça Frei Baraúna e o ponto inicial do jogo ficam em `tools/map/barauna.ts`, o quarteirão do bar, em `tools/map/barBlock.ts`, o Largo de São Bento, em `tools/map/largo.ts`, a Praça Carlos de Campos, em `tools/map/carlos.ts`, o Edifício Antares, em `tools/map/antares.ts`, e os fundos do Fórum Velho, em `tools/map/forum.ts`. A forma do jardim elevado do largo fica em `shared/largoTerrace.ts`, porque o mapa e os modelos a usam.
