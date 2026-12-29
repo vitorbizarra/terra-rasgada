@@ -9,6 +9,8 @@ import {
   ELEVATION_CACHE_FILE,
   ELEVATION_ENDPOINT,
   FETCH_MARGIN_M,
+  FOOTPRINT_CACHE_FILE,
+  HEIGHT_CACHE_FILE,
   MAP_BOUNDS,
   ORIGIN,
   OVERPASS_ENDPOINTS,
@@ -18,6 +20,8 @@ import {
 import { emptyGrid, gridPoints } from './elevation.ts';
 import type { ElevationCache } from './elevation.ts';
 import { buildQuery, validateResponse } from './osm.ts';
+import { fetchRegionalHeights } from './heights.ts';
+import { fetchFootprints } from './overture.ts';
 import { createProjection } from './projection.ts';
 
 const MAX_ATTEMPTS = 6;
@@ -113,10 +117,22 @@ async function fetchElevation(): Promise<void> {
   await save(ELEVATION_CACHE_FILE, JSON.stringify(cache));
 }
 
+async function fetchBuildings(): Promise<void> {
+  console.log('Baixando os prédios do Overture Maps (alguns megabytes)');
+  await save(FOOTPRINT_CACHE_FILE, JSON.stringify(await retry('Overture Maps', () => fetchFootprints(box))));
+}
+
+async function fetchHeights(): Promise<void> {
+  console.log('Baixando as alturas médias do GHSL');
+  await save(HEIGHT_CACHE_FILE, JSON.stringify(await retry('GHSL', () => fetchRegionalHeights(box))));
+}
+
 const force = process.argv.includes('--force');
 const tasks: [string, () => Promise<void>][] = [
   [CACHE_FILE, fetchMap],
   [ELEVATION_CACHE_FILE, fetchElevation],
+  [FOOTPRINT_CACHE_FILE, fetchBuildings],
+  [HEIGHT_CACHE_FILE, fetchHeights],
 ];
 const results = await Promise.allSettled(
   tasks.map(async ([file, run]) => {

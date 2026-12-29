@@ -28,6 +28,7 @@ export class Ui {
         <button type="button" disabled>Explorar</button>
         <h2>Controles</h2>
         <dl>${controls.map(([k, a]) => `<div><dt>${k}</dt><dd>${a}</dd></div>`).join('')}</dl>
+        <p class="sources">Prédios: <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps</a>, com Google Open Buildings e Microsoft. Alturas: <a href="https://human-settlement.emergency.copernicus.eu" target="_blank" rel="noopener">GHSL</a>, Comissão Europeia. Relevo: SRTM, NASA.</p>
       </section>
       <a class="credits" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© colaboradores do OpenStreetMap</a>`;
     this.panel = root.querySelector('.panel')!;

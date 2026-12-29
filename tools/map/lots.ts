@@ -30,7 +30,7 @@ type Rect = (along0: number, along1: number, back0: number, back1: number) => Pl
  * Fills the empty land beside the streets with plausible lots. `taken` holds
  * everything that has to stay free, and each new lot is added to it.
  */
-export function fillLots(roads: RoadShape[], taken: Raster, inMap: (p: PlanePoint) => boolean): Lot[] {
+export function fillLots(roads: RoadShape[], taken: Raster, inMap: (p: PlanePoint) => boolean, tall: (p: PlanePoint) => number): Lot[] {
   const lots: Lot[] = [];
   // Main streets choose first, so they get the corners.
   const ordered = roads.filter((r) => hasSidewalk(r.kind)).sort((a, b) => b.width - a.width || a.id.localeCompare(b.id));
@@ -53,7 +53,8 @@ export function fillLots(roads: RoadShape[], taken: Raster, inMap: (p: PlanePoin
           }));
         let s = 0.5;
         while (s < length - 5) {
-          const tower = random() < (commercial ? 0.07 : 0.035);
+          // More towers where the region is tall.
+          const tower = random() < (commercial ? 0.07 : 0.035) * (0.4 + 2 * tall({ x: a.x / 100, z: a.y / 100 }));
           let width = tower ? 15 + random() * 7 : 6.5 + random() * 6;
           if (length - s - width < 5) width = Math.min(length - s, 14);
           const wanted = tower ? 16 + random() * 6 : 11 + random() * 11;

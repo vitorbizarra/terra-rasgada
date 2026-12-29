@@ -23,6 +23,9 @@
     "@types/node": "^26.6.12",
     "@types/three": "^0.188.0",
     "clipper2-ts": "^3.0.1",
+    "geotiff": "^3.0.5",
+    "hyparquet": "^1.35.3",
+    "hyparquet-compressors": "^1.1.5",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"

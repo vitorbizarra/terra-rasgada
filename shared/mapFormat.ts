@@ -14,7 +14,7 @@ export interface Polygon {
   holes: Vec3[][];
 }
 
-export type HeightSource = 'height' | 'levels' | 'default';
+export type HeightSource = 'height' | 'levels' | 'estimated' | 'default';
 
 export const BUILDING_USES = [
   'house', 'shop', 'office', 'apartments', 'church', 'cathedral', 'public', 'warehouse', 'canopy', 'wall',
@@ -42,7 +42,9 @@ export interface Building extends Polygon {
   /** Edges of the outer ring that face a street, as the index of their first point. */
   fronts: number[];
   look?: BuildingLook;
-  /** Not in OpenStreetMap: fills an empty lot. */
+  /** From Overture Maps: a real building, but only its outline is known. */
+  traced?: true;
+  /** In no data: fills an empty lot. */
   generated?: true;
 }
 
@@ -177,8 +179,10 @@ export interface TileInfo {
   row: number;
   bounds: Bounds;
   buildingCount: number;
+  /** Those of `buildingCount` that come from Overture Maps. */
+  tracedCount: number;
   generatedCount: number;
-  /** Share of the tile covered by buildings of OpenStreetMap, from 0 to 1. */
+  /** Share of the tile covered by real buildings, from 0 to 1. */
   buildingCoverage: number;
 }
 

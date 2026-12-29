@@ -178,3 +178,13 @@ dd {
   font: 12px/1.5 Consolas, monospace;
   pointer-events: none;
 }
+
+.sources {
+  margin: 1rem 0 0;
+  font-size: 0.75rem;
+  opacity: 0.75;
+}
+
+.sources a {
+  color: inherit;
+}

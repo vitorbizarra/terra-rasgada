@@ -24,7 +24,7 @@ describe('real places', () => {
   it('keep invented buildings out of their squares and gardens', () => {
     const areas = [...PLACES.plazas, ...PLACES.greens].map(polygon);
     const invented = tiles.flatMap((t) => t.buildings).filter((b) => b.id.startsWith('g'));
-    expect(invented.length).toBeGreaterThan(1000);
+    expect(invented.length).toBeGreaterThan(500);
     const inside = invented.filter((b) => {
       const x = b.outer.reduce((s, p) => s + p[0], 0) / b.outer.length;
       const z = b.outer.reduce((s, p) => s + p[2], 0) / b.outer.length;

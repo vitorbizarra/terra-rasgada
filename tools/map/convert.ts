@@ -35,8 +35,12 @@ import {
   unite,
 } from './geometry.ts';
 import type { Path, Paths, Shape } from './geometry.ts';
+import { fitFootprints } from './footprints.ts';
+import { estimateHeight, tallness, usualHeight } from './heights.ts';
+import type { RegionalHeights } from './heights.ts';
 import { fillLots, isCommercial } from './lots.ts';
 import type { OsmElement, OverpassResponse, Tags } from './osm.ts';
+import type { Footprint } from './overture.ts';
 import { createProjection } from './projection.ts';
 import type { LatLon, PlanePoint, Projection } from './projection.ts';
 import { pick } from './random.ts';
@@ -62,7 +66,11 @@ export interface ConvertOptions {
   /** Heights relative to the origin. */
   terrain: TerrainGrid;
   surroundings: TerrainGrid;
-  /** Fill empty lots with buildings that are not in OpenStreetMap. */
+  /** Outlines of buildings that OpenStreetMap does not have. */
+  footprints?: readonly Footprint[];
+  /** Average heights of the region, for the buildings without a measure. */
+  regionalHeights?: RegionalHeights;
+  /** Fill the lots that stay empty with buildings that are in no data. */
   fillEmptyLots: boolean;
   /** Real places detailed by hand. */
   places?: Places;
@@ -74,6 +82,8 @@ export interface Report {
   repaired: number;
   /** Reason to ids of the elements that were dropped. */
   discarded: Record<string, string[]>;
+  /** Buildings that come from Overture Maps. */
+  traced: number;
   generated: number;
   outsideMap: number;
   roads: number;
@@ -118,9 +128,10 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
   const projection = createProjection(options.origin);
   const report: Report = {
     buildings: 0,
-    heightSources: { height: 0, levels: 0, default: 0 },
+    heightSources: { height: 0, levels: 0, estimated: 0, default: 0 },
     repaired: 0,
     discarded: {},
+    traced: 0,
     generated: 0,
     outsideMap: 0,
     roads: 0,
@@ -158,6 +169,26 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
     for (const paths of groups) raster.fill(paths);
     return raster;
   };
+  const drop = (reason: string, id: string): void => void (report.discarded[reason] ??= []).push(id);
+  if (options.footprints?.length) {
+    const occupied = unite([
+      ...layers.road, ...layers.sidewalk, ...layers.plaza, ...layers.river, ...layers.water, ...joined(places.designed),
+      ...grow(buildings.flatMap((b) => shapePaths([b.shape])), 0.1),
+    ]);
+    for (const { footprint, shape } of fitFootprints(options.footprints, occupied, bounds, projection, drop)) {
+      report.traced++;
+      buildings.push({
+        shape,
+        centre: centroid(shape),
+        tags: footprint.kind ? { building: footprint.kind } : {},
+        data: { id: footprint.id, level: levelOf(shape, terrain), base: 0, height: 4, heightSource: 'default', use: 'house', fronts: [], traced: true, ...toPolygon(shape, terrain) },
+      });
+    }
+  }
+  const { regionalHeights } = options;
+  const tall = (p: PlanePoint): number => (regionalHeights ? tallness(regionalHeights, projection.toLatLon(p)) : 0);
+  if (regionalHeights) estimateHeights(buildings, places, tall, report);
+
   const open = rasterOf(layers.road, layers.sidewalk, layers.plaza);
   const built = new Raster(around);
   for (const b of buildings) built.fill(shapePaths([b.shape]));
@@ -166,7 +197,7 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
     const taken = rasterOf(layers.road, layers.sidewalk, layers.plaza, layers.river, layers.water, layers.green);
     for (const b of buildings) taken.fill(unite(grow(shapePaths([b.shape]), 0.3)));
     for (const paths of readKeepFree(osm.elements, projection)) taken.fill(paths);
-    for (const lot of fillLots(roads, taken, (p) => contains(bounds, p))) {
+    for (const lot of fillLots(roads, taken, (p) => contains(bounds, p), tall)) {
       const shape = { outer: lot.ring, holes: [] };
       const centre = centroid(shape);
       if (!contains(bounds, centre)) continue;
@@ -268,6 +299,7 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
       row: cell.row,
       bounds: cell.bounds,
       buildingCount: real.length,
+      tracedCount: real.filter((b) => b.data.traced).length,
       generatedCount: own.length - real.length,
       buildingCoverage: Number((area / options.tileSize ** 2).toFixed(3)),
     });
@@ -282,7 +314,7 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
       tileSize: options.tileSize,
       bounds,
       dataTimestamp: osm.osm3s.timestamp_osm_base,
-      attribution: '© colaboradores do OpenStreetMap',
+      attribution: '© colaboradores do OpenStreetMap, Overture Maps Foundation',
       license: 'ODbL-1.0',
       spawn,
       terrain: ground,
@@ -290,6 +322,22 @@ export function convert(osm: OverpassResponse, options: ConvertOptions): Convert
       tiles: infos,
     },
   };
+}
+
+/** Gives a height to the buildings that nobody measured. Those detailed by hand keep theirs. */
+function estimateHeights(buildings: BuildingShape[], places: Places, tall: (p: PlanePoint) => number, report: Report): void {
+  const known = buildings.filter((b) => b.data.base === 0 && (b.data.heightSource === 'height' || b.data.heightSource === 'levels')).map((b) => ({ ...b.centre, height: b.data.height }));
+  for (const b of buildings) {
+    const { data, centre, shape } = b;
+    const special = data.generated || data.look || data.base > 0 || places.buildings[data.id] || /^(church|chapel|cathedral|roof|carport)$/.test(b.tags['building'] ?? '');
+    if (data.heightSource !== 'default' || special) continue;
+    const region = tall(centre);
+    const around = lengthOf([...shape.outer, shape.outer[0]!]);
+    data.height = estimateHeight(data.id, shapeArea(shape), around, region, usualHeight(centre.x, centre.z, region, known));
+    data.heightSource = 'estimated';
+    if (!data.traced) report.heightSources.default--;
+    report.heightSources.estimated++;
+  }
 }
 
 /** Middle of the river, in the direction of the current. */
