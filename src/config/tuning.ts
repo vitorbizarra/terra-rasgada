@@ -13,6 +13,8 @@ export const PLAYER = {
   turnResponse: 12,
   /** Distance from the centre of the car at which it can be entered. */
   enterRange: 3.2,
+  /** The same for a chair, a counter or a bin. */
+  reach: 1.35,
 };
 
 export const CAR = {
@@ -68,6 +70,10 @@ export const CAMERA = {
   /** How quickly the camera moves away again after an obstacle, per second. */
   releaseResponse: 5,
   walk: { distance: 4.2, height: 0.75, pitch: -0.18 },
+  /** How much lower the camera is when the player sits. */
+  sitting: 0.3,
+  /** From the arm that holds the phone to the head. */
+  selfie: 1.05,
   car: { distance: 7.5, height: 1.5, pitch: -0.2, followResponse: 3.2, positionResponse: 14 },
   /** Time without moving the mouse before the camera returns to the back of the car. */
   recentreDelay: 1.2,
@@ -96,3 +102,6 @@ export const VIEW = {
   /** Beyond this, repeated objects use simpler models. */
   propDetailDistance: 110,
 };
+
+/** What changes on a phone. */
+export const LIGHT_VIEW = { maxPixels: 1280 * 640, maxPixelRatio: 2, shadowMapSize: 1024, shadowRadius: 75 };

@@ -12,7 +12,7 @@ import {
 import type { LineBasicMaterial, Object3D, ShaderMaterial } from 'three';
 import type { Manifest, Tile } from '../../shared/mapFormat.ts';
 import { Terrain } from '../../shared/terrain.ts';
-import { VIEW } from '../config/tuning.ts';
+import { LIGHT_VIEW, VIEW } from '../config/tuning.ts';
 import { FIXED_HOUR } from '../core/dayCycle.ts';
 import { buildBuildings } from './buildingGeometry.ts';
 import { createDaylight, daylightAt } from './daylight.ts';
@@ -21,7 +21,7 @@ import { buildMarkings } from './markings.ts';
 import { buildingMaterial, groundMaterial, markingMaterial } from './materials.ts';
 import { createHalos, lampsOf, paintLamps, updateNight } from './nightLight.ts';
 import { Props, createWires } from './props.ts';
-import { ResolutionScaler } from './resolutionScaler.ts';
+import { PHONE_MIN, ResolutionScaler } from './resolutionScaler.ts';
 import { SignPainter } from './signs.ts';
 import { createSky } from './sky.ts';
 import { createBarrier, createHorizon, createSkyline } from './surroundings.ts';
@@ -36,6 +36,7 @@ export class Stage {
   readonly renderer: WebGLRenderer;
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera(VIEW.fov, 1, VIEW.near, VIEW.far);
+  private readonly view: Pick<typeof VIEW, 'maxPixels' | 'maxPixelRatio' | 'shadowMapSize' | 'shadowRadius'>;
   private readonly light = createDaylight();
   /** The sun or the moon. */
   private readonly sun = new DirectionalLight();
@@ -46,14 +47,17 @@ export class Stage {
   private wires: LineBasicMaterial | null = null;
   private hour = -1;
   private props: Props | null = null;
-  private readonly scaler = new ResolutionScaler();
+  private readonly scaler: ResolutionScaler;
   private oddFrame = false;
   private readonly right = new Vector3();
   private readonly up = new Vector3();
   private readonly focus = new Vector3();
 
-  constructor(canvas: HTMLCanvasElement) {
-    this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  /** `light` is for phones: fewer pixels and smaller shadows. */
+  constructor(canvas: HTMLCanvasElement, light = false) {
+    this.scaler = new ResolutionScaler(light ? PHONE_MIN : undefined);
+    this.view = light ? { ...VIEW, ...LIGHT_VIEW } : VIEW;
+    this.renderer = new WebGLRenderer({ canvas, antialias: !light, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
@@ -62,8 +66,8 @@ export class Stage {
     this.scene.add(this.ambient);
 
     const s = this.sun.shadow;
-    s.mapSize.set(VIEW.shadowMapSize, VIEW.shadowMapSize);
-    const r = VIEW.shadowRadius;
+    s.mapSize.set(this.view.shadowMapSize, this.view.shadowMapSize);
+    const r = this.view.shadowRadius;
     Object.assign(s.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: SUN_DISTANCE * 2 });
     s.bias = -0.0006;
     s.normalBias = 0.12;
@@ -150,7 +154,7 @@ export class Stage {
   /** Centre of the area with shadows. */
   setFocus(x: number, y: number, z: number): void {
     // Move in whole shadow texels, or the edges of the shadows shimmer.
-    const texel = (VIEW.shadowRadius * 2) / VIEW.shadowMapSize;
+    const texel = (this.view.shadowRadius * 2) / this.view.shadowMapSize;
     const f = this.focus.set(x, y, z);
     const dr = f.dot(this.right);
     const du = f.dot(this.up);
@@ -173,8 +177,8 @@ export class Stage {
 
   /** Sizes the drawing buffer to the window, within the pixel budget. */
   resize(width = innerWidth, height = innerHeight): void {
-    const budget = Math.sqrt(VIEW.maxPixels / Math.max(1, width * height));
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, VIEW.maxPixelRatio, budget) * this.scaler.scale);
+    const budget = Math.sqrt(this.view.maxPixels / Math.max(1, width * height));
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, this.view.maxPixelRatio, budget) * this.scaler.scale);
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / Math.max(1, height);
     this.camera.updateProjectionMatrix();

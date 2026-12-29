@@ -4,6 +4,8 @@ const TOO_SLOW = 1 / 54;
 const FAST_ENOUGH = 1 / 58;
 const STEP = 0.1;
 const MIN = 0.7;
+/** A phone has a dense screen, and shows fewer pixels well. */
+export const PHONE_MIN = 0.4;
 /** Pauses, such as a hidden tab, are not a sign of a slow computer. The loop reports them as 0.1. */
 const LONGEST_FRAME = 0.09;
 const FIRST_WAIT = 6;
@@ -18,6 +20,11 @@ export class ResolutionScaler {
   /** Seconds of good speed before trying more pixels. Grows with every failed attempt. */
   private wait = FIRST_WAIT;
   private raised = false;
+  private readonly min: number;
+
+  constructor(min = MIN) {
+    this.min = min;
+  }
 
   /** Returns true when the scale has changed. */
   update(frameTime: number): boolean {
@@ -42,7 +49,7 @@ export class ResolutionScaler {
   }
 
   private set(scale: number): boolean {
-    const next = Math.round(Math.min(1, Math.max(MIN, scale)) * 10) / 10;
+    const next = Math.round(Math.min(1, Math.max(this.min, scale)) * 10) / 10;
     const changed = next !== this.scale;
     this.scale = next;
     return changed;

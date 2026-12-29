@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { ResolutionScaler } from '../src/render/resolutionScaler.ts';
+import { PHONE_MIN, ResolutionScaler } from '../src/render/resolutionScaler.ts';
 
 const run = (s: ResolutionScaler, fps: number, seconds: number): void => {
   for (let i = 0; i < seconds * fps; i++) s.update(1 / fps);
@@ -38,4 +38,10 @@ it('ignores long pauses', () => {
   const s = new ResolutionScaler();
   for (let i = 0; i < 400; i++) s.update(i % 40 ? 1 / 60 : 0.1);
   expect(s.scale).toBe(1);
+});
+
+it('goes further down on a phone', () => {
+  const phone = new ResolutionScaler(PHONE_MIN);
+  for (let i = 0; i < 2000; i++) phone.update(1 / 25);
+  expect(phone.scale).toBe(PHONE_MIN);
 });
