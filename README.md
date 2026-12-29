@@ -43,7 +43,7 @@ O terminal mostra o endereço para os outros abrirem. O Windows pode pedir para 
 
 - Cabem 32 pessoas. Cada uma vê o nome, a aparência e o carro das outras. A tecla Tab mostra quem está na cidade.
 - **Conversa:** aperte / ou Enter, escreva e aperte Enter. A mensagem vai para todos, aparece no canto e num balão sobre a cabeça de quem falou. São até 120 letras, e o servidor segura quem manda muitas seguidas.
-- **Carona:** perto do carro de outra pessoa, aperte E. Todos os lugares funcionam: hatch e sedã levam três passageiros, a picape leva um na cabine e dois na caçamba, e o conversível leva um. F troca de lugar. O servidor decide quem fica em cada banco.
+- **Carona:** perto do carro de outra pessoa, aperte E. Todos os lugares funcionam: a picape leva um passageiro na cabine e dois na caçamba, o conversível e o esportivo levam um, e os outros carros levam três. F troca de lugar. O servidor decide quem fica em cada banco.
 - Ninguém bloqueia nem empurra ninguém: os jogadores e os carros dos outros são atravessáveis.
 - Se o servidor cair, o jogo continua sozinho e tenta voltar. Quem perde a conexão por até 8 segundos volta para o mesmo lugar, inclusive no banco do carro.
 - O nome e a aparência ficam salvos só no seu navegador. O servidor não guarda nada em disco e não tem contas nem senhas: qualquer pessoa com o endereço entra.
@@ -62,7 +62,14 @@ Para usar o jogo em uma hospedagem estática com o servidor em outro lugar, gere
 
 ## Personalizar
 
-Em **Personalizar**, na tela inicial ou na pausa, escolha porte, pele, cabelo, barba, chapéu, óculos, roupas, calçado e mochila, além do modelo, da pintura e do teto do carro. **Sortear** escolhe tudo ao acaso. As opções ficam em `shared/look.ts`.
+O menu, na tela inicial ou na pausa, tem duas entradas. Arraste a imagem para girar.
+
+- **Personagem:** corpo feminino ou masculino, porte, altura, pele, olhos, expressão, maquiagem, barba, 18 cabelos, roupas, calçados, chapéus, óculos, brincos, colares e bolsas.
+- **Garagem:** nove modelos, pintura, faixas e adesivos, rodas, vidros, bancos, aerofólio, o que vai no teto, luz embaixo do carro e buzina.
+
+Cada opção aparece numa miniatura feita com os modelos do jogo. **Estilos** traz conjuntos prontos para começar, e **Sortear** escolhe tudo ao acaso. Quem entra pela primeira vez recebe um estilo ao acaso.
+
+As opções e os estilos ficam em `shared/look.ts`. Opções novas entram sempre no fim de cada lista, porque as aparências salvas guardam só a posição. Depois de mudar as listas, aumente `PROTOCOL` em `shared/protocol.ts`.
 
 ## Controles
 
@@ -79,10 +86,13 @@ Em **Personalizar**, na tela inicial ou na pausa, escolha porte, pele, cabelo, b
 | / ou Enter | Conversar | Conversar |
 | M | Mapa do Centro | Mapa do Centro |
 | N | Ligar ou desligar o som | Ligar ou desligar o som |
+| K | Mostrar ou esconder as teclas na tela | Mostrar ou esconder as teclas na tela |
 | Tab | Ver quem está na cidade | Ver quem está na cidade |
 | Esc | Pausar | Pausar |
 
-O volume, a velocidade do mouse e a conversa se ajustam em **Som e ajustes**, na tela inicial ou na pausa. O minimapa gira com a câmera e mostra o seu carro e as pessoas por perto.
+O volume, a velocidade do mouse, as teclas na tela e a conversa se ajustam em **Ajustes**, no menu.
+
+Durante o jogo, a barra de baixo mostra o que cada tecla faz naquele momento, e a tecla que não serve para nada fica apagada. O minimapa gira com a câmera e mostra o seu carro e as pessoas por perto. A pé, uma marca mostra onde o carro ficou e a que distância. O nome da praça aparece quando você chega a ela.
 
 Os sons (motor, buzina, pneus, batidas, passos, portas, pássaros e vento) são criados pelo navegador na hora, sem arquivos de áudio.
 
@@ -204,5 +214,7 @@ Alturas médias por região: GHS-BUILT-H R2023A, do [Global Human Settlement Lay
 Relevo: SRTM GL1, da NASA, de domínio público, obtido pelo [OpenTopoData](https://www.opentopodata.org).
 
 Referências dos lugares feitos à mão: fotos do [Wikimedia Commons](https://commons.wikimedia.org) e do blog [Nenê de Sorocaba](https://nenedesorocaba.blogspot.com/2019/04/andando-por-sorocaba-mosteiro-sao-bento.html), textos do [Visite Sorocaba](https://visite.sorocaba.sp.gov.br/visite/praca-frei-barauna/) e do [iPatrimônio](https://www.ipatrimonio.org/sorocaba-antigo-forum/), e imagens aéreas da Esri e do Google Maps, com o Street View, para conferir as posições e as fachadas.
+
+Letras: [Bungee](https://github.com/djrrb/Bungee) e [Barlow Semi Condensed](https://github.com/jpt/barlow), sob a [SIL Open Font License 1.1](https://openfontlicense.org).
 
 Feito com [Three.js](https://threejs.org), [Rapier](https://rapier.rs) e [Vite](https://vite.dev).
