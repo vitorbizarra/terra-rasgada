@@ -5,6 +5,7 @@ import type { Look } from '../../shared/look.ts';
 import { STATE } from '../../shared/protocol.ts';
 import type { PlayerInfo, Ride, ServerMessage } from '../../shared/protocol.ts';
 import { passengerSeats } from '../../shared/seats.ts';
+import { readGesture } from '../../shared/things.ts';
 import type { AudibleCar } from '../audio/sound.ts';
 import { CAR, PLAYER } from '../config/tuning.ts';
 import { CarModel, createCarState } from '../render/carModel.ts';
@@ -19,6 +20,8 @@ const VISIBLE = 260;
 const NAME_VISIBLE = 70;
 /** Height of the name above the feet on foot, and above the centre of the car. */
 const NAME_HEIGHT = { walk: 2.2, car: 1.35 };
+
+const SITTING_DROP = { stand: 0, sit: 0.36, floor: 0.8 } as const;
 
 export interface OtherPlayer { id: number; nick: string; distance: number; x: number; z: number; heading: number; inCar: boolean }
 /** A car of somebody else with room for one more. */
@@ -72,6 +75,9 @@ export class RemotePlayers {
         if (other) other.ride = message.to;
         break;
       }
+      case 'strum':
+        this.others.get(message.id)?.strum();
+        break;
       case 'chat':
         this.others.get(message.id)?.speech.say(message.text);
         break;
@@ -113,6 +119,17 @@ export class RemotePlayers {
   carOf(id: number): OwnCar | null {
     const other = this.others.get(id);
     return other && !other.moves.empty ? other : null;
+  }
+
+  /** Where somebody is, or null when nobody knows. */
+  whereIs(id: number): { x: number; z: number } | null {
+    const other = this.others.get(id);
+    return other && !other.moves.empty ? { x: other.x, z: other.z } : null;
+  }
+
+  /** Whether somebody sits at this point. */
+  isSeated(x: number, z: number): boolean {
+    return [...this.others.values()].some((o) => o.isSitting && Math.hypot(o.x - x, o.z - z) < 0.3);
   }
 
   private taken(car: number): Set<number> {
@@ -221,6 +238,14 @@ class Remote implements OwnCar {
     return { x: vehicle.position.x, z: vehicle.position.z, speed: vehicle.speed, throttle: vehicle.braking ? 0 : 0.5, horn: driving && moves.state[STATE.horn] === 1, voice: choiceOf(this.look, 'carHorn'), running: driving };
   }
 
+  get isSitting(): boolean {
+    return !this.inCar && this.moves.state[STATE.posture]! > 0;
+  }
+
+  strum(): void {
+    this.player.strum();
+  }
+
   change(info: PlayerInfo): void {
     this.ride = info.ride;
     if (JSON.stringify(info.look) !== JSON.stringify(this.look)) {
@@ -286,8 +311,9 @@ class Remote implements OwnCar {
       walker.heading = s[STATE.heading]!;
       walker.speed = moves.walkSpeed;
       walker.grounded = s[STATE.air] !== 1;
-      if (this.player.root.visible) this.player.walk(walker, dt);
-      top = walker.y + NAME_HEIGHT.walk;
+      const gesture = readGesture(s[STATE.posture]!, s[STATE.act]!, s[STATE.item]!);
+      if (this.player.root.visible) this.player.walk(walker, dt, gesture);
+      top = walker.y + NAME_HEIGHT.walk - SITTING_DROP[gesture.posture];
     }
     this.name.position.set(this.x, top, this.z);
     this.speech.update(dt, this.x, top + 0.2, this.z, this.name.visible, host ? this.ride!.seat : driving ? 0 : null);

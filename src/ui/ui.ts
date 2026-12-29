@@ -7,6 +7,7 @@ import type { DayTime, Period } from '../core/dayCycle.ts';
 import type { Settings } from '../core/settings.ts';
 import type { Profile } from '../net/connection.ts';
 import type { OtherPlayer } from '../net/remotePlayers.ts';
+import type { Sheet } from '../core/activities.ts';
 import { Chat } from './chat.ts';
 import { colorOfPerson } from './cityMap.ts';
 import { Customizer } from './customizer.ts';
@@ -19,6 +20,7 @@ export interface UiEvents {
   onSettings(settings: Settings): void;
   onSay(text: string): void;
   onClick(): void;
+  onLandscape(): void;
 }
 
 export type ControlList = [group: string, controls: [keys: string, action: string][]][];
@@ -49,6 +51,8 @@ export class Ui {
   readonly largeMap: HTMLCanvasElement;
   /** What the camera shows behind the menu, or null for the game as it is. */
   portrait: Portrait | null = null;
+  /** On a touch screen, the keys of the interface are buttons. */
+  private readonly touch: boolean;
   private readonly root: HTMLElement;
   private readonly panel: HTMLElement;
   private readonly status: HTMLElement;
@@ -64,6 +68,10 @@ export class Ui {
   private readonly notice: HTMLElement;
   private readonly prompt: HTMLElement;
   private readonly carMark: HTMLElement;
+  private readonly goalMark: HTMLElement;
+  private readonly sheet: HTMLElement;
+  private readonly purse: HTMLElement;
+  private readonly viewfinder: HTMLElement;
   private readonly people: HTMLElement;
   private readonly soundKey: HTMLElement;
   private readonly clock: HTMLElement;
@@ -83,24 +91,30 @@ export class Ui {
   /** Before the first game, the menu shows the character. */
   private atTitle = true;
 
-  constructor(root: HTMLElement, controls: ControlList, profile: Profile, settings: Settings, events: UiEvents) {
+  constructor(root: HTMLElement, controls: ControlList, profile: Profile, settings: Settings, events: UiEvents, touch = false) {
     this.root = root;
+    this.touch = touch;
+    root.classList.toggle('touch', touch);
     this.profile = profile;
     this.settings = settings;
     this.events = events;
-    const shortcut = (name: string, i: Icon, label: string, key: string): string => `<div class="shortcut ${name}">${icon(i)}<span>${label}</span><kbd>${key}</kbd></div>`;
+    const shortcut = (name: string, i: Icon, label: string, key: string): string => `<div class="shortcut ${name}" data-key="${key}">${icon(i)}<span>${label}</span><kbd>${key}</kbd></div>`;
     const page = (id: MenuPage, title: string, content: string): string => `
       <div class="page" data-menu="${id}" hidden><button type="button" class="back" data-open="home">${icon('left')}Voltar</button><h2>${title}</h2>${content}</div>`;
     root.innerHTML = `
       <div class="hud">
+        <div class="viewfinder" hidden><i></i><i></i><i></i><i></i></div>
         <div class="mark" hidden>${icon('car')}<span></span></div>
-        <div class="prompt" hidden><kbd>E</kbd><p><b></b><span></span></p></div>
+        <div class="mark goal" hidden>${icon('parcel')}<span></span></div>
+        <div class="prompt" data-key="E" hidden><kbd>E</kbd><p><b></b><span></span></p></div>
         <div class="corner">
           <canvas class="minimap" aria-label="Mapa em volta de você"></canvas>
           <div class="street" hidden></div>
         </div>
         <div class="top">
           <div class="shortcut clock"><i></i><span></span><time></time></div>
+          <div class="shortcut money">${icon('coin')}<span>Carteira</span><b></b></div>
+          ${touch ? shortcut('talk', 'chat', 'Conversar', '/') : ''}
           ${shortcut('people', 'people', '', 'Tab')}
           ${shortcut('large', 'map', 'Mapa', 'M')}
           ${shortcut('sound', 'sound', 'Som', 'N')}
@@ -119,12 +133,13 @@ export class Ui {
           <div class="notice" role="status" hidden></div>
           <div class="hints" hidden></div>
         </div>
-        <div class="players" hidden><h2>Na cidade</h2><ol></ol></div>
-        <div class="atlas" hidden><canvas aria-label="Mapa do Centro"></canvas><p><kbd>M</kbd> fecha o mapa</p></div>
+        <div class="sheet" role="status" hidden></div>
+        <div class="players" data-key="Tab" hidden><h2>Na cidade</h2><ol></ol></div>
+        <div class="atlas" data-key="M" hidden><canvas aria-label="Mapa do Centro"></canvas><p>${touch ? 'Toque para fechar' : '<kbd>M</kbd> fecha o mapa'}</p></div>
       </div>
       <div class="turntable" hidden><p>Arraste para girar</p></div>
       <section class="panel menu" aria-labelledby="title">
-        <h1 id="title">Terra<br>Rasgada</h1>
+        <h1 id="title">Terra <br>Rasgada</h1>
         <div class="page" data-menu="home">
           <p class="status" role="status">Carregando o Centro de Sorocaba…</p>
           <form class="start">
@@ -144,14 +159,15 @@ export class Ui {
         ${page('settings', 'Ajustes', `
           <form class="settings">
             <label>Volume <input type="range" name="volume" min="0" max="1" step="0.05" /></label>
-            <label>Velocidade do mouse <input type="range" name="sensitivity" min="0.3" max="2.5" step="0.1" /></label>
+            <label>${touch ? 'Velocidade da câmera' : 'Velocidade do mouse'} <input type="range" name="sensitivity" min="0.3" max="2.5" step="0.1" /></label>
             <label>Horário <select name="day"><option value="cycle">O dia passa</option><option value="morning">Sempre manhã</option><option value="afternoon">Sempre tarde</option><option value="night">Sempre noite</option></select></label>
-            <label class="check"><input type="checkbox" name="keys" /> Mostrar as teclas durante o jogo</label>
+            <label class="check"${touch ? ' hidden' : ''}><input type="checkbox" name="keys" /> Mostrar as teclas durante o jogo</label>
             <label class="check"><input type="checkbox" name="chat" /> Mostrar a conversa</label>
           </form>`)}
         ${page('about', 'Sobre o mapa', `
           <p class="sources">Ruas: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>. Prédios: <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps</a>, com Google Open Buildings e Microsoft. Alturas: <a href="https://human-settlement.emergency.copernicus.eu" target="_blank" rel="noopener">GHSL</a>, Comissão Europeia. Relevo: SRTM, NASA. Letras: Bungee e Barlow, licença OFL.</p>`)}
       </section>
+      ${touch ? `<div class="rotate">${icon('rotate')}<p>Vire o celular de lado para jogar</p><button type="button">Abrir em tela cheia</button></div>` : ''}
       <a class="credits" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© colaboradores do OpenStreetMap</a>`;
     const find = <T extends Element>(selector: string): T => root.querySelector<T>(selector)!;
     this.panel = find('.menu');
@@ -168,6 +184,10 @@ export class Ui {
     this.notice = find('.notice');
     this.prompt = find('.prompt');
     this.carMark = find('.mark');
+    this.goalMark = find('.goal');
+    this.sheet = find('.sheet');
+    this.purse = find('.money b');
+    this.viewfinder = find('.viewfinder');
     this.people = find('.people');
     this.people.hidden = true;
     this.soundKey = find('.shortcut.sound');
@@ -214,6 +234,8 @@ export class Ui {
     this.panel.after(this.customizer.root);
     root.addEventListener('click', (e) => {
       const button = e.target instanceof Element ? e.target.closest('button') : null;
+      if (e.target instanceof Element && e.target.closest('.talk')) this.chat.open();
+      if (button?.parentElement?.className === 'rotate') events.onLandscape();
       if (button || (e.target instanceof HTMLInputElement && e.target.type === 'radio')) events.onClick();
       if (button?.dataset['open']) this.openMenu(button.dataset['open'] as MenuPage);
       if (button?.dataset['customize']) this.customize(button.dataset['customize'] as LookGroup);
@@ -242,7 +264,7 @@ export class Ui {
     this.soundKey.classList.toggle('away', volume === 0);
     this.soundKey.querySelector('svg')!.outerHTML = icon(volume > 0 ? 'sound' : 'mute');
     this.soundKey.querySelector('span')!.textContent = volume > 0 ? 'Som' : 'Sem som';
-    this.bar.hidden = !keys;
+    this.bar.hidden = !keys && !this.touch;
   }
 
   /** Silence, and back to the volume of before. */
@@ -414,10 +436,13 @@ export class Ui {
     this.notice.hidden = !text;
   }
 
-  setActions(actions: Action[]): void {
+  setActions(all: Action[]): void {
+    // The thumbs already walk, run and steer.
+    const actions = this.touch ? all.filter((a) => a.key !== 'W A S D' && a.key !== 'Shift') : all;
     // The names come from the code.
     if (this.isNew('actions', actions.map((a) => a.key + a.name).join('|'))) {
-      this.bar.innerHTML = actions.map((a) => `<div class="action">${icon(a.icon)}<span>${a.name}</span><kbd>${a.key}</kbd></div>`).join('');
+      this.bar.innerHTML = actions.map((a) => `<div class="action" data-key="${a.key}">${icon(a.icon)}<span>${a.name}</span><kbd>${a.key}</kbd></div>`).join('');
+      this.bar.classList.toggle('chords', actions[0]?.key === '1');
     }
     actions.forEach(({ held, off = false }, i) => {
       const { classList } = this.bar.children[i]!;
@@ -437,6 +462,47 @@ export class Ui {
     }
     // Behind the camera, it stays where it can be read.
     place(this.prompt, at ? { x: clamp(at.x, 0.7), y: clamp(at.y, 0.55) } : { x: 0, y: -0.45 });
+  }
+
+  /** The phone, or the board of a shop. */
+  setSheet(sheet: Sheet | null): void {
+    this.sheet.hidden = !sheet;
+    if (!sheet) {
+      this.last.delete('sheet');
+      return;
+    }
+    const { kind, title, detail = '', options, close } = sheet;
+    const time = kind === 'phone' ? clockText(this.hour) : '';
+    if (!this.isNew('sheet', JSON.stringify([kind, title, detail, time, options, close]))) return;
+    // The names come from the code.
+    this.sheet.className = `sheet ${kind}`;
+    this.sheet.innerHTML = `${kind === 'phone' ? `<header><time>${time}</time><i></i><b>${this.purse.textContent}</b></header>` : ''}
+      <h2>${title}</h2>${detail ? `<p>${detail}</p>` : ''}
+      <ol>${options.map(({ label, note = '', off }, i) => `<li class="${off ? 'off' : ''}" data-key="${i + 1}"><kbd>${i + 1}</kbd><span>${label}</span><small>${note}</small></li>`).join('')}</ol>
+      <footer data-key="${close}">${this.touch ? 'Fechar' : `<kbd>${close}</kbd> fecha`}</footer>`;
+  }
+
+  setMoney(money: number): void {
+    if (this.isNew('money', String(money))) this.purse.textContent = `R$ ${money}`;
+  }
+
+  /** The frame of the camera, which hides the rest of the interface. */
+  setPhoto(on: boolean): void {
+    this.viewfinder.hidden = !on;
+    this.root.classList.toggle('photo', on);
+  }
+
+  flash(): void {
+    this.viewfinder.animate([{ background: '#fff' }, { background: 'transparent' }], 350);
+  }
+
+  /** Where the delivery is, always inside the screen. Null hides it. */
+  setGoal(text: string | null, at: Spot | null): void {
+    this.goalMark.hidden = text === null;
+    if (text === null) return;
+    if (this.isNew('goal', text)) this.goalMark.querySelector('span')!.textContent = text;
+    // Behind the camera, it waits at the bottom of the picture.
+    place(this.goalMark, at ? { x: clamp(at.x, 0.72), y: clamp(at.y, 0.5) } : { x: 0, y: -0.5 });
   }
 
   /** Where the own car is, with its distance in metres. Null hides it. */
@@ -461,4 +527,4 @@ function place(element: HTMLElement, { x, y }: Spot): void {
 }
 
 /** Keys written in the code, one cap for each. */
-const keys = (text: string): string => text.split(' ').map((k) => (k === 'ou' ? 'ou' : `<kbd>${k}</kbd>`)).join(' ');
+const keys = (text: string): string => text.split(' ').map((k) => (k === 'ou' || k === 'a' ? k : `<kbd>${k}</kbd>`)).join(' ');

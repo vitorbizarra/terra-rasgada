@@ -1,9 +1,14 @@
-import { Bone, Group, MathUtils, MeshLambertMaterial, Skeleton, SkinnedMesh, Sphere, Vector3 } from 'three';
+import { Bone, Group, MathUtils, Mesh, MeshLambertMaterial, Quaternion, Skeleton, SkinnedMesh, Sphere, Vector3 } from 'three';
+import type { BufferGeometry } from 'three';
 import { choiceOf } from '../../shared/look.ts';
 import type { Look } from '../../shared/look.ts';
 import type { Seat } from '../../shared/seats.ts';
+import { STILL } from '../../shared/things.ts';
+import type { Gesture } from '../../shared/things.ts';
 import { HEIGHT, JOINTS, buildCharacter } from './characterGeometry.ts';
 import type { Joint } from './characterGeometry.ts';
+import { GUITAR, heldGeometry } from './heldItems.ts';
+import type { Held } from './heldItems.ts';
 import { litAtNight } from './nightLight.ts';
 
 /** What the model needs to know about somebody on foot. The position is that of the feet. */
@@ -26,6 +31,13 @@ export const SEAT = { x: -0.34, y: -0.13, z: 0.3 };
 
 const mix = MathUtils.lerp;
 
+const DOWN = new Vector3(0, -1, 0);
+const UPPER = 0.27, LOWER = 0.27;
+/** Where the hand holds things, in the forearm. */
+const GRIP = [0.005, -0.275, -0.02] as const;
+const turnA = new Quaternion(), turnB = new Quaternion(), v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3();
+type Hand = readonly [x: number, y: number, z: number];
+
 /** Character with joints. Faces -Z, with the feet at the origin of `root`. */
 export class PlayerModel {
   readonly root = new Group();
@@ -38,6 +50,21 @@ export class PlayerModel {
   private running = 0;
   private flying = 0;
   private size: number;
+  private look: Look;
+  /** The body without the guitar on its back, made when somebody plays it. */
+  private bare: BufferGeometry | null = null;
+  private worn: BufferGeometry;
+  private readonly held = new Mesh(undefined, material);
+  private holding: Held | null = null;
+  private readonly guitar: Mesh;
+  /** From 0 to 1, how much the arms follow the gesture instead of the walk. */
+  private left = 0;
+  private right = 0;
+  private resting = 0;
+  /** This phone is the camera, so it cannot be in its own picture. */
+  filming = false;
+  /** Seconds since the last chord, which moves the hand. */
+  private strummed = 1;
 
   constructor(look: Look) {
     const bones = JOINTS.map(({ at, parent }) => {
@@ -50,8 +77,10 @@ export class PlayerModel {
       if (parent >= 0) bones[parent]!.add(bones[i]!);
     });
     this.bones = Object.fromEntries(JOINTS.map((j, i) => [j.name, bones[i]!])) as Record<Joint, Bone>;
+    this.look = look;
     this.size = HEIGHT[choiceOf(look, 'height')];
-    this.mesh = new SkinnedMesh(buildCharacter(look), material);
+    this.worn = buildCharacter(look);
+    this.mesh = new SkinnedMesh(this.worn, material);
     this.mesh.add(bones[0]!);
     this.mesh.updateMatrixWorld(true);
     this.mesh.bind(new Skeleton(bones));
@@ -59,20 +88,166 @@ export class PlayerModel {
     // Large enough for every pose, so it never has to be computed again.
     this.mesh.boundingSphere = new Sphere(new Vector3(0, 0.9, 0), 1.5);
     this.root.add(this.mesh);
+    this.held.visible = false;
+    this.held.castShadow = true;
+    this.bones.forearmR.add(this.held);
+    this.guitar = new Mesh(heldGeometry('guitar'), material);
+    this.guitar.position.set(GUITAR.x, GUITAR.y, GUITAR.z);
+    this.guitar.rotation.set(-0.12, 0, GUITAR.tilt, 'ZXY');
+    this.guitar.visible = false;
+    this.guitar.castShadow = true;
+    this.bones.spine.add(this.guitar);
   }
 
   setLook(look: Look): void {
-    this.mesh.geometry.dispose();
-    this.mesh.geometry = buildCharacter(look);
+    this.worn.dispose();
+    this.bare?.dispose();
+    this.bare = null;
+    this.look = look;
+    this.mesh.geometry = this.worn = buildCharacter(look);
     this.size = HEIGHT[choiceOf(look, 'height')];
   }
 
   dispose(): void {
-    this.mesh.geometry.dispose();
+    this.worn.dispose();
+    this.bare?.dispose();
     this.mesh.skeleton.dispose();
   }
 
-  walk(state: WalkState, dt: number): void {
+  /** Moves the hand over the strings. */
+  strum(): void {
+    this.strummed = 0;
+  }
+
+  /** What is in the hands. */
+  private hold(item: Held | null, guitar: boolean): void {
+    if (this.guitar.visible !== guitar) {
+      this.guitar.visible = guitar;
+      if (guitar && choiceOf(this.look, 'backpack') === 'guitar') this.bare ??= buildCharacter({ ...this.look, backpack: 0 });
+      this.mesh.geometry = guitar && this.bare ? this.bare : this.worn;
+    }
+    if (this.holding === item) return;
+    this.holding = item;
+    this.held.visible = item !== null;
+    if (item) this.held.geometry = heldGeometry(item);
+    (item === 'parcel' ? this.bones.spine : this.bones.forearmR).add(this.held);
+  }
+
+  /** Takes a hand to a place in front of the body. `amount` mixes it with the pose of before. */
+  private reach(side: -1 | 1, hand: Hand, amount: number, out = 0.5): void {
+    const [arm, forearm] = side < 0 ? [this.bones.armL, this.bones.forearmL] : [this.bones.armR, this.bones.forearmR];
+    const to = v1.set(hand[0], hand[1], hand[2]).sub(arm.position);
+    const far = Math.min(to.length(), UPPER + LOWER - 0.005);
+    to.normalize();
+    // The elbow goes down, and a little to the side.
+    const bend = v2.set(side * out, -1, 0.25);
+    bend.addScaledVector(to, -bend.dot(to)).normalize();
+    const angle = Math.acos(MathUtils.clamp((UPPER ** 2 + far ** 2 - LOWER ** 2) / (2 * UPPER * far), -1, 1));
+    const elbow = v3.copy(to).multiplyScalar(Math.cos(angle) * UPPER).addScaledVector(bend, Math.sin(angle) * UPPER);
+    const rest = to.multiplyScalar(far).sub(elbow).normalize();
+    turnA.setFromUnitVectors(DOWN, elbow.normalize());
+    turnB.setFromUnitVectors(DOWN, rest).premultiply(turnA.clone().invert());
+    arm.quaternion.slerp(turnA, amount);
+    forearm.quaternion.slerp(turnB, amount);
+  }
+
+  /** Keeps what is in the hand upright. A positive `tilt` turns its top to the face. */
+  private level(tilt: number, turn = 0): void {
+    const { armR, forearmR } = this.bones;
+    this.held.position.set(...GRIP);
+    this.held.quaternion.copy(armR.quaternion).multiply(forearmR.quaternion).invert();
+    this.held.quaternion.multiply(turnA.setFromAxisAngle(v1.set(0, 1, 0), turn)).multiply(turnB.setFromAxisAngle(v1.set(1, 0, 0), tilt));
+  }
+
+  /** Puts the gesture over the walk. */
+  private act({ posture, act, item }: Gesture, dt: number): void {
+    const b = this.bones, t = this.time;
+    this.strummed += dt;
+    const phone = act === 'phone' || act === 'selfie';
+    const parcel = item === 'parcel' && act === 'none';
+    this.hold(act === 'guitar' || act === 'clap' ? null : phone ? 'phone' : item === 'none' ? null : item === 'parcel' && !parcel ? null : item, act === 'guitar');
+
+    const sitting = posture !== 'stand';
+    // A chair is far enough for the change to be seen as a jump, so the body does not take long.
+    this.resting = MathUtils.damp(this.resting, sitting ? 1 : 0, 12, dt);
+    if (sitting) {
+      const k = this.resting, floor = posture === 'floor';
+      b.hips.position.y = mix(b.hips.position.y, floor ? 0.13 : 0.56, k);
+      b.spine.rotation.x = mix(b.spine.rotation.x, floor ? -0.12 : 0.04, k);
+      for (const [side, leg, shin] of [[-1, b.legL, b.shinL], [1, b.legR, b.shinR]] as const) {
+        leg.rotation.set(mix(leg.rotation.x, floor ? 1.78 : 1.52, k), 0, side * (floor ? 0.14 : 0.06) * k);
+        shin.rotation.set(mix(shin.rotation.x, floor ? -0.62 : -1.5, k), 0, 0);
+      }
+    }
+
+    const both = act === 'guitar' || act === 'clap' || act === 'dance' || parcel;
+    const rests = sitting && !both;
+    this.left = MathUtils.damp(this.left, both || rests ? 1 : 0, 12, dt);
+    this.right = MathUtils.damp(this.right, both || rests || act !== 'none' || this.holding !== null ? 1 : 0, 12, dt);
+    let l: Hand = posture === 'floor' ? [-0.26, 0.1, -0.24] : [-0.13, 0.14, -0.33];
+    let r: Hand = posture === 'floor' ? [0.26, 0.1, -0.24] : [0.13, 0.14, -0.33];
+    let tilt = 0, turn = 0, out = 0.5;
+    if (act === 'guitar') {
+      // The left hand goes along the neck, and the right one across the strings.
+      const along = 0.36 + 0.03 * Math.sin(t * 0.9);
+      const s = Math.min(1, this.strummed / 0.22), stroke = Math.sin(s * Math.PI) * 0.075;
+      l = [GUITAR.x - Math.sin(GUITAR.tilt) * along, GUITAR.y + Math.cos(GUITAR.tilt) * along - 0.02, GUITAR.z - 0.015];
+      r = [GUITAR.x + 0.02, GUITAR.y + 0.055 - stroke * 1.5, GUITAR.z - 0.075];
+      out = 0.9;
+      b.head.rotation.x = -0.22;
+      b.head.rotation.y = 0.18 + 0.08 * Math.sin(t * 0.8);
+      b.spine.rotation.z = 0.02 * Math.sin(t * 1.7);
+    } else if (act === 'clap') {
+      const open = 0.03 + 0.13 * Math.abs(Math.sin(t * 9));
+      l = [-open, 0.36, -0.33];
+      r = [open, 0.38, -0.33];
+    } else if (act === 'dance') {
+      const beat = t * 7.2, swing = Math.sin(beat);
+      l = [-0.24 - 0.05 * swing, 0.3 + 0.16 * swing, -0.24];
+      r = [0.24 - 0.05 * swing, 0.3 - 0.16 * swing, -0.24];
+      if (!sitting) {
+        b.hips.position.y -= 0.05 * Math.abs(Math.cos(beat));
+        b.hips.position.x = 0.05 * swing;
+        b.hips.rotation.y = 0.25 * swing;
+        for (const [side, leg, shin] of [[-1, b.legL, b.shinL], [1, b.legR, b.shinR]] as const) {
+          const lift = Math.max(0, side * swing);
+          leg.rotation.x += 0.22 + 0.35 * lift;
+          shin.rotation.x -= 0.42 + 0.6 * lift;
+        }
+      }
+      b.spine.rotation.z = -0.1 * swing;
+      b.head.rotation.x = -0.1 * Math.abs(Math.cos(beat));
+    } else if (parcel) {
+      l = [-0.2, 0.12, -0.3];
+      r = [0.2, 0.12, -0.3];
+      this.held.position.set(0, 0.06, -0.33);
+      this.held.quaternion.identity();
+    } else if (act === 'wave') {
+      r = [0.4 + 0.11 * Math.sin(t * 10), 0.82, -0.12];
+      out = 1.6;
+    } else if (act === 'selfie') {
+      r = [0.2, 0.6, -0.5];
+      turn = Math.PI;
+      tilt = 0.1;
+    } else if (phone) {
+      r = [0.08, 0.3, -0.33];
+      tilt = 0.55;
+      b.head.rotation.x = -0.34;
+      b.head.rotation.y = 0;
+    } else if (act === 'use') {
+      r = [0.03, 0.545, item === 'flower' ? -0.24 : -0.2];
+      tilt = item === 'snack' || item === 'icecream' ? 0.25 : item === 'flower' ? 0.1 : 0.95;
+      out = 1.1;
+      b.head.rotation.x = 0.1;
+    } else if (this.holding) r = [0.2, 0.16, -0.3];
+    // The spine is where the hands are measured from.
+    this.reach(-1, l, this.left, out);
+    this.reach(1, r, this.right, out);
+    if (this.holding && !parcel) this.level(tilt, turn);
+    this.held.visible = this.holding !== null && !(this.filming && act === 'selfie');
+  }
+
+  walk(state: WalkState, dt: number, gesture: Gesture = STILL): void {
     const b = this.bones;
     this.root.position.set(state.x, state.y, state.z);
     this.root.rotation.set(0, state.heading, 0);
@@ -97,12 +272,11 @@ export class PlayerModel {
       const swing = Math.sin(phase);
       // The knee bends while the leg goes forward.
       const lift = Math.max(0, Math.cos(phase + 0.35));
-      leg.rotation.x = swing * reach + running * 0.14 * onGround + flying * (side < 0 ? 0.75 : -0.15);
-      shin.rotation.x = -(0.05 + lift * mix(0.75, 1.65, running) * onGround + running * 0.2 * onGround + flying * (side < 0 ? 1.1 : 0.65));
+      leg.rotation.set(swing * reach + running * 0.14 * onGround + flying * (side < 0 ? 0.75 : -0.15), 0, 0);
+      shin.rotation.set(-(0.05 + lift * mix(0.75, 1.65, running) * onGround + running * 0.2 * onGround + flying * (side < 0 ? 1.1 : 0.65)), 0, 0);
       lowest = Math.max(lowest, Math.abs(swing * reach));
-      arm.rotation.x = -swing * mix(0.42, 0.75, running) * onGround + flying * 0.35;
-      arm.rotation.z = side * (0.07 + running * 0.07 * moving + flying * 0.75);
-      forearm.rotation.x = 0.14 + mix(0.12, 1.35, running) * onGround + flying * 0.45;
+      arm.rotation.set(-swing * mix(0.42, 0.75, running) * onGround + flying * 0.35, 0, side * (0.07 + running * 0.07 * moving + flying * 0.75));
+      forearm.rotation.set(0.14 + mix(0.12, 1.35, running) * onGround + flying * 0.45, 0, 0);
     }
     const swing = Math.sin(this.phase);
     const breath = Math.sin(this.time * 1.7);
@@ -110,11 +284,13 @@ export class PlayerModel {
     b.hips.rotation.set(0, swing * 0.1 * onGround, 0);
     b.spine.rotation.set(-(0.03 * moving + 0.17 * running * onGround) + breath * 0.012, -swing * mix(0.14, 0.24, running) * onGround, 0);
     b.head.rotation.set(0.12 * running * onGround - breath * 0.008, swing * 0.06 * onGround + Math.sin(this.time * 0.43) * 0.22 * (1 - moving), 0);
+    this.act(gesture, dt);
   }
 
   /** At the wheel. `root` has to be inside the group of the car. */
   sit(steer: number): void {
     const b = this.bones;
+    this.hold(null, false);
     this.root.position.set(SEAT.x, SEAT.y - HIPS[1], SEAT.z);
     this.root.rotation.set(0, 0, 0);
     // Every seat fits the same size.
@@ -127,17 +303,18 @@ export class PlayerModel {
       [-1, b.legL, b.shinL, b.armL, b.forearmL],
       [1, b.legR, b.shinR, b.armR, b.forearmR],
     ] as const) {
-      leg.rotation.x = 1.64;
-      shin.rotation.x = -0.27;
+      leg.rotation.set(1.64, 0, 0);
+      shin.rotation.set(-0.27, 0, 0);
       arm.rotation.set(0.95 + side * steer * 0.35, 0, -side * 0.1);
-      forearm.rotation.x = 0.5;
+      forearm.rotation.set(0.5, 0, 0);
     }
-    this.moving = this.running = this.flying = 0;
+    this.moving = this.running = this.flying = this.left = this.right = this.resting = 0;
   }
 
   /** In one of the other seats. `root` has to be inside the group of the car. */
   ride(seat: Seat, dt: number): void {
     const b = this.bones;
+    this.hold(null, false);
     this.time += dt;
     this.root.position.set(seat.x, seat.y - HIPS[1], seat.z);
     this.root.rotation.set(0, seat.heading, 0);
@@ -154,12 +331,12 @@ export class PlayerModel {
       [-1, b.legL, b.shinL, b.armL, b.forearmL],
       [1, b.legR, b.shinR, b.armR, b.forearmR],
     ] as const) {
-      leg.rotation.x = thigh;
-      shin.rotation.x = knee;
+      leg.rotation.set(thigh, 0, 0);
+      shin.rotation.set(knee, 0, 0);
       arm.rotation.set(0.35, 0, side * 0.05);
-      forearm.rotation.x = 0.75;
+      forearm.rotation.set(0.75, 0, 0);
     }
-    this.moving = this.running = this.flying = 0;
+    this.moving = this.running = this.flying = this.left = this.right = this.resting = 0;
   }
 }
 

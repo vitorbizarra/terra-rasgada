@@ -11,6 +11,7 @@ const PLACES: [name: string, x: number, z: number, reach: number][] = [
   ['Praça Frei Baraúna', -338, 283, 34], ['Fórum Velho', -302, 341, 34], ['Largo de São Bento', -190, 200, 32], ['Praça Carlos de Campos', -275, 158, 24],
   ['Catedral', -58, -8, 28], ['Praça Cel. Fernando Prestes', -14, 22, 36], ['Edifício Antares', -75, 262, 26],
 ];
+export const PLACE_NAMES: readonly string[] = PLACES.map(([name]) => name);
 /** The place where a point is, or an empty name. */
 export function placeAt(x: number, z: number): string {
   let name = '', closest = 1;
@@ -28,6 +29,8 @@ export interface MapScene {
   yaw: number;
   /** Null while the player is in it. */
   car: MapPoint | null;
+  /** Where a delivery goes. */
+  goal: { x: number; z: number } | null;
   others: readonly { id: number; nick: string; x: number; z: number; heading: number }[];
 }
 
@@ -133,6 +136,7 @@ export class CityMap {
       const at = place(other, false);
       if (at) drawPerson(g, at[0], at[1], other.heading, yaw, unit * 0.85, colorOfPerson(other.id));
     }
+    if (scene.goal) drawGoal(g, ...place(scene.goal, true)!, unit);
     drawPerson(g, 0, 0, player.heading, yaw, unit * 1.15, COLORS.earth);
     // North.
     const nx = -sin * -1 * (half - 11 * unit), ny = -cos * (half - 11 * unit);
@@ -165,6 +169,12 @@ export class CityMap {
     g.textBaseline = 'middle';
     g.lineJoin = 'round';
     const write = (text: string, color: string): void => {
+      // Names close to the edge move inside.
+      const { a, b, c, d, e, f } = g.getTransform();
+      if (b === 0 && c === 0) {
+        const half = (g.measureText(text).width / 2 + 6) * a;
+        g.setTransform(a, b, c, d, Math.min(g.canvas.width - half, Math.max(half, e)), f);
+      }
       g.lineWidth = 3.5;
       g.strokeStyle = COLORS.road;
       g.strokeText(text, 0, 0);
@@ -197,6 +207,7 @@ export class CityMap {
       write(other.nick, colorOfPerson(other.id));
       g.restore();
     }
+    if (scene.goal) drawGoal(g, ...at(scene.goal.x, scene.goal.z), 1.2);
     drawPerson(g, ...at(scene.player.x, scene.player.z), scene.player.heading, 0, 1.35, COLORS.earth);
   }
 }
@@ -237,6 +248,24 @@ function drawPerson(g: CanvasRenderingContext2D, x: number, y: number, heading: 
   g.strokeStyle = COLORS.paper;
   g.stroke();
   g.fillStyle = color;
+  g.fill();
+  g.restore();
+}
+
+function drawGoal(g: CanvasRenderingContext2D, x: number, y: number, unit: number): void {
+  g.save();
+  g.translate(x, y);
+  g.scale(unit, unit);
+  g.beginPath();
+  g.arc(0, 0, 9, 0, 7);
+  g.fillStyle = '#f0902c';
+  g.fill();
+  g.lineWidth = 3.5;
+  g.strokeStyle = COLORS.paper;
+  g.stroke();
+  g.beginPath();
+  g.arc(0, 0, 3, 0, 7);
+  g.fillStyle = COLORS.paper;
   g.fill();
   g.restore();
 }

@@ -1,5 +1,7 @@
 import { MAX_CHAT, cleanChat } from '../../shared/look.ts';
 
+const INVITE = 'Para conversar, aperte / ou Enter';
+
 /** Seconds without news until the window fades. */
 const FADE = 12;
 const MOST = 80;
@@ -21,7 +23,7 @@ export class Chat {
     this.root.hidden = true;
     this.root.innerHTML = `
       <ol aria-live="polite"></ol>
-      <input name="chat" maxlength="${MAX_CHAT}" autocomplete="off" aria-label="Mensagem para todos" placeholder="Para conversar, aperte / ou Enter" />`;
+      <input name="chat" maxlength="${MAX_CHAT}" autocomplete="off" enterkeyhint="send" aria-label="Mensagem para todos" placeholder="${INVITE}" />`;
     this.list = this.root.querySelector('ol')!;
     this.input = this.root.querySelector('input')!;
     addEventListener('keydown', (e) => {
@@ -43,7 +45,7 @@ export class Chat {
       this.input.placeholder = 'Enter envia';
       this.wake();
     });
-    this.input.addEventListener('blur', () => (this.input.placeholder = 'Para conversar, aperte / ou Enter'));
+    this.input.addEventListener('blur', () => (this.input.placeholder = INVITE));
     // With the mouse captured the wheel reaches the picture, never the list.
     addEventListener('wheel', (e) => {
       if (document.activeElement === this.input) this.list.scrollTop += e.deltaY;
@@ -59,6 +61,10 @@ export class Chat {
     this.available = state.available ?? this.available;
     this.enabled = state.enabled ?? this.enabled;
     this.root.hidden = !this.shown;
+  }
+
+  open(): void {
+    if (this.shown) this.input.focus();
   }
 
   close(): void {

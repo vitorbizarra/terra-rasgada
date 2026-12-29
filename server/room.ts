@@ -3,6 +3,7 @@ import { MAX_NICK, cleanChat, cleanLook, cleanNick } from '../shared/look.ts';
 import { GRACE, MAX_PLAYERS, PROTOCOL, RIDE_REACH, STATE, isKey, isState } from '../shared/protocol.ts';
 import type { ClientMessage, NetState, PlayerInfo, Ride, ServerMessage } from '../shared/protocol.ts';
 import { passengerSeats } from '../shared/seats.ts';
+import { isStrum } from '../shared/things.ts';
 
 /** Other end of a connection. */
 export interface Peer {
@@ -38,6 +39,7 @@ interface Member extends PlayerInfo {
   slot: number;
   changed: boolean;
   chat: Allowance;
+  music: Allowance;
   /** Null while the connection is broken, until `until`. */
   peer: Peer | null;
   until: number;
@@ -73,7 +75,7 @@ export class Room {
     while (used.has(slot)) slot++;
     const id = this.nextId++;
     const member: Member = {
-      id, key, slot, nick: this.freeNick(nick, id), look: cleanLook(look), state: null, ride: null, changed: false, chat: new Allowance(5, 0.7, now), peer, until: 0,
+      id, key, slot, nick: this.freeNick(nick, id), look: cleanLook(look), state: null, ride: null, changed: false, chat: new Allowance(5, 0.7, now), music: new Allowance(12, 8, now), peer, until: 0,
     };
     this.members.set(id, member);
     this.welcome(member, now);
@@ -131,6 +133,11 @@ export class Room {
     const member = this.members.get(id)!;
     if (member.chat.take(now)) this.broadcast({ t: 'chat', id, text });
     else if (member.peer) send(member.peer, { t: 'slow' });
+  }
+
+  /** Those that come too fast are lost. Whoever plays has already heard them. */
+  strum(id: number, c: number, now: number): void {
+    if (this.members.get(id)!.music.take(now)) this.broadcast({ t: 'strum', id, c }, id);
   }
 
   remove(id: number): void {
@@ -239,6 +246,10 @@ export class Session {
         this.room.ride(this.id, to);
         return true;
       }
+      case 'strum':
+        if (!isStrum(message.c)) return false;
+        this.room.strum(this.id, message.c, now);
+        return true;
       case 'chat': {
         const said = cleanChat(message.text);
         if (said) this.room.say(this.id, said, now);

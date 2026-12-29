@@ -1,5 +1,6 @@
 import { FreeCamera } from './controls/freeCamera.ts';
 import { Input } from './controls/input.ts';
+import { TouchControls, goLandscape, isTouch } from './controls/touch.ts';
 import { Sound } from './audio/sound.ts';
 import { loadProfile, saveProfile } from './core/profile.ts';
 import { loadSettings, saveSettings } from './core/settings.ts';
@@ -13,12 +14,14 @@ import { startLoop } from './core/loop.ts';
 import { PhysicsWorld } from './physics/physicsWorld.ts';
 import { ColliderView } from './render/colliderView.ts';
 import { Stage } from './render/stage.ts';
-import { CityMap, colorOfPerson } from './ui/cityMap.ts';
+import { savePhoto } from './ui/photo.ts';
+import { CityMap, colorOfPerson, placeAt } from './ui/cityMap.ts';
 import { DebugPanel } from './ui/debugPanel.ts';
 import { Ui } from './ui/ui.ts';
 import type { ControlList } from './ui/ui.ts';
 import { loadManifest, loadTile } from './world/mapLoader.ts';
 import { RoadIndex } from './world/roadIndex.ts';
+import { findSpots } from './world/spots.ts';
 import { SurroundingsIndex } from './world/surroundingsIndex.ts';
 
 const CONTROLS: ControlList = [
@@ -26,7 +29,18 @@ const CONTROLS: ControlList = [
     ['W A S D', 'Andar'],
     ['Shift', 'Correr'],
     ['Espaço', 'Pular'],
-    ['E', 'Entrar no seu carro ou pegar carona'],
+    ['E', 'Entrar no carro, pegar carona, sentar, comprar'],
+    ['T', 'Celular: câmera, entregas, chamar o carro'],
+    ['G', 'Tocar violão, se ele estiver nas costas'],
+    ['B', 'Gestos: acenar, dançar, sentar no chão'],
+    ['Q', 'Beber ou comer'],
+    ['X', 'Largar o que está na mão'],
+  ]],
+  ['No violão', [
+    ['1 a 7', 'Tocar um acorde'],
+    ['Shift 1 a 7', 'Dedilhar o acorde'],
+    ['Q', 'Tocar sozinho e trocar de música'],
+    ['G', 'Guardar'],
   ]],
   ['No carro', [
     ['W A S D', 'Acelerar, frear e virar'],
@@ -44,6 +58,21 @@ const CONTROLS: ControlList = [
     ['N', 'Ligar ou desligar o som'],
     ['K', 'Mostrar ou esconder as teclas'],
     ['Esc', 'Pausar'],
+  ]],
+];
+
+const TOUCH_CONTROLS: ControlList = [
+  ['A pé', [
+    ['Lado esquerdo', 'Arraste para andar, e até a borda para correr'],
+    ['Lado direito', 'Arraste para olhar em volta'],
+    ['Botões', 'Aparecem conforme o que dá para fazer ali'],
+  ]],
+  ['No carro', [
+    ['Lado esquerdo', 'Arraste para virar'],
+    ['Pedais', 'Acelerar, frear e dar ré'],
+  ]],
+  ['No iPhone', [
+    ['Tela cheia', 'No Safari, toque em Compartilhar e em Adicionar à Tela de Início'],
   ]],
 ];
 
@@ -65,7 +94,8 @@ const hasWebGL = (): boolean => document.createElement('canvas').getContext('web
 async function main(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
   const uiRoot = document.querySelector<HTMLElement>('#ui')!;
-  const input = new Input(canvas);
+  const touch = isTouch();
+  const input = new Input(canvas, touch);
   let profile = loadProfile();
   const settings = loadSettings();
   const sound = new Sound(settings.volume);
@@ -77,7 +107,7 @@ async function main(): Promise<void> {
   let clockError = 0;
   let onLook = (): void => {};
   let onSay = (_text: string): void => {};
-  const ui = new Ui(uiRoot, CONTROLS, profile, settings, {
+  const ui = new Ui(uiRoot, touch ? TOUCH_CONTROLS : CONTROLS, profile, settings, {
     onSettings(next) {
       saveSettings(next);
       sound.setVolume(next.volume);
@@ -86,8 +116,10 @@ async function main(): Promise<void> {
     },
     onSay: (text) => onSay(text),
     onClick: () => sound.play('click'),
+    onLandscape: () => void goLandscape(),
     async onStart() {
       sound.start();
+      if (touch) void goLandscape();
       started = true;
       connection?.setProfile(profile);
       if (!(await input.lock())) ui.showLockRefused();
@@ -104,12 +136,13 @@ async function main(): Promise<void> {
       if (looks) onLook();
       if (started) connection?.setProfile(profile);
     },
-  });
+  }, touch);
+  if (touch) new TouchControls(input, canvas, uiRoot);
   const query = new URLSearchParams(location.search);
 
   try {
     const manifest = await loadManifest();
-    const stage = new Stage(canvas);
+    const stage = new Stage(canvas, touch);
     const [physics, tiles] = await Promise.all([
       PhysicsWorld.create(manifest.area, manifest.terrain),
       Promise.all(manifest.tiles.map((t) => loadTile(t.file))),
@@ -124,7 +157,7 @@ async function main(): Promise<void> {
     stage.addMap(manifest, tiles);
 
     const others = new RemotePlayers(stage.scene);
-    const game = new Game({ stage, input, ui, roads, physics, others, sound, surroundings: new SurroundingsIndex(tiles), askRide: (to) => connection?.ride(to) }, manifest.spawn);
+    const game = new Game({ stage, input, ui, roads, physics, others, sound, surroundings: new SurroundingsIndex(tiles), spots: findSpots(tiles), sendStrum: (code) => connection?.strum(code), askRide: (to) => connection?.ride(to) }, manifest.spawn);
     const map = new CityMap(ui.smallMap, ui.largeMap, tiles, manifest.bounds, manifest.area);
     game.setLook(profile.look);
     onLook = () => game.setLook(profile.look);
@@ -149,6 +182,10 @@ async function main(): Promise<void> {
           sound.play('arrive');
         }
         others.receive(message, performance.now());
+        if (message.t === 'strum') {
+          const at = others.whereIs(message.id);
+          if (at) sound.strum(message.c, at, game.ears);
+        }
         if (message.t === 'chat') {
           const mine = message.id === self.id;
           if (mine) game.say(message.text);
@@ -187,7 +224,7 @@ async function main(): Promise<void> {
     const free = query.has('livre') ? new FreeCamera(manifest.spawn.player, physics.terrain) : null;
     if (debug) Object.assign(window, { terra: { stage, game, input, colliders, free, others } });
 
-    document.addEventListener('pointerlockchange', () => ui.setPlaying(input.locked));
+    input.onLock = (playing) => ui.setPlaying(playing);
     ui.setHour(hourNow());
     ui.ready();
 
@@ -213,7 +250,7 @@ async function main(): Promise<void> {
         listed = list;
         oddFrame = !oddFrame;
         if (input.locked && oddFrame) {
-          const scene = { player: game.place, yaw: game.camera.yaw, car: game.parkedCar, others: others.list() };
+          const scene = { player: game.place, yaw: game.camera.yaw, car: game.parkedCar, goal: game.activities.goal, others: others.list() };
           if (ui.atlasOpen) map.drawLarge(scene);
           else map.drawSmall(scene, game.sim.mode === 'walk' ? MAP_RANGE.walk : MAP_RANGE.car);
         }
@@ -222,6 +259,12 @@ async function main(): Promise<void> {
         input.endFrame();
         colliders?.update();
         stage.render(frameTime);
+        // In the same frame, or the picture would already be gone.
+        if (game.activities.takePhoto()) {
+          ui.flash();
+          savePhoto(canvas, placeAt(game.place.x, game.place.z) || 'Centro de Sorocaba', hour);
+          game.notify('Foto salva nos downloads');
+        }
         debug?.update(frameTime, stage.renderer, stage.camera.position.x, stage.camera.position.z);
       },
     });

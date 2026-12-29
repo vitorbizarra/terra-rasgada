@@ -1,0 +1,62 @@
+import { CHORDS, readStrum } from '../../shared/things.ts';
+
+const RATE = 22_050;
+const LENGTH = 2.4;
+/** Seconds between the strings. */
+const GAP = { strum: 0.016, pick: 0.15 } as const;
+
+/** One plucked string: a burst of noise that goes around and loses its brightness. */
+export function pluck(note: number): Float32Array<ArrayBuffer> {
+  const frequency = 440 * 2 ** ((note - 69) / 12);
+  // The filter below delays the sound by half a sample.
+  const period = RATE / frequency - 0.5, whole = Math.floor(period), part = period - whole;
+  const out = new Float32Array(Math.round(RATE * LENGTH));
+  // Always the same noise, so a note always sounds the same.
+  let seed = note * 7919, soft = 0;
+  for (let i = 0; i <= whole + 1; i++) {
+    seed = (seed * 16807) % 2147483647;
+    soft += ((seed / 1073741823 - 1) - soft) * 0.55;
+    out[i] = soft;
+  }
+  const keep = 0.001 ** (1 / (frequency * (1.5 + 90 / frequency)));
+  let before = 0;
+  for (let i = whole + 2; i < out.length; i++) {
+    const now = out[i - whole]! * (1 - part) + out[i - whole - 1]! * part;
+    out[i] = keep * 0.5 * (now + before);
+    before = now;
+  }
+  const fade = RATE * 0.2;
+  for (let i = 0; i < fade; i++) out[out.length - 1 - i]! *= i / fade;
+  return out;
+}
+
+/** An acoustic guitar. Its strings are made the first time that each note sounds. */
+export class Strings {
+  private readonly notes = new Map<number, AudioBuffer>();
+  private readonly body: BiquadFilterNode;
+  private readonly ctx: AudioContext;
+
+  constructor(ctx: AudioContext, to: AudioNode) {
+    this.ctx = ctx;
+    this.body = new BiquadFilterNode(ctx, { type: 'peaking', frequency: 190, Q: 0.9, gain: 5 });
+    this.body.connect(new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 4600 })).connect(to);
+  }
+
+  play(code: number, volume: number, pan: number): void {
+    const { ctx } = this;
+    const { chord, touch } = readStrum(code);
+    const out = new StereoPannerNode(ctx, { pan });
+    out.connect(this.body);
+    CHORDS[chord]!.notes.forEach((note, i) => {
+      let buffer = this.notes.get(note);
+      if (!buffer) {
+        buffer = ctx.createBuffer(1, RATE * LENGTH, RATE);
+        buffer.copyToChannel(pluck(note), 0);
+        this.notes.set(note, buffer);
+      }
+      const source = new AudioBufferSourceNode(ctx, { buffer });
+      source.connect(new GainNode(ctx, { gain: volume * (0.85 + Math.random() * 0.3) })).connect(out);
+      source.start(ctx.currentTime + i * GAP[touch]);
+    });
+  }
+}

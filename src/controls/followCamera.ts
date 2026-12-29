@@ -56,7 +56,7 @@ export class FollowCamera {
     // The height of the car shakes with the suspension; the position does not need smoothing.
     this.target.x = body.x;
     this.target.z = body.z;
-    this.target.y = MathUtils.damp(this.target.y, body.y + settings.height, settings === T.car ? T.car.positionResponse : 20, dt);
+    this.target.y = MathUtils.damp(this.target.y, body.y + settings.height - (sim.mode === 'walk' && sim.perch ? T.sitting : 0), settings === T.car ? T.car.positionResponse : 20, dt);
 
     const cos = Math.cos(this.pitch);
     this.back.set(Math.sin(this.yaw) * cos, -Math.sin(this.pitch), Math.cos(this.yaw) * cos);

@@ -7,19 +7,20 @@ import type { Look } from './look.ts';
  */
 
 /** Change it with any change to the messages or to the lists of looks. */
-export const PROTOCOL = 3;
+export const PROTOCOL = 4;
 export const MULTIPLAYER_PATH = '/multiplayer';
 /** Updates per second, in both directions. */
 export const SEND_RATE = 15;
 export const MAX_PLAYERS = 32;
 
 /**
- * [driving, x, y, z, heading, in the air, car x, y, z, qx, qy, qz, qw, steer, braking, horn].
+ * [driving, x, y, z, heading, in the air, car x, y, z, qx, qy, qz, qw, steer, braking, horn,
+ * posture, act, item]. The last three are positions in the lists of shared/things.ts.
  * The first position is that of the feet. Heights are those that are drawn.
  */
 export type NetState = number[];
-export const STATE = { driving: 0, x: 1, y: 2, z: 3, heading: 4, air: 5, carX: 6, carY: 7, carZ: 8, qx: 9, qy: 10, qz: 11, qw: 12, steer: 13, braking: 14, horn: 15 } as const;
-export const STATE_LENGTH = 16;
+export const STATE = { driving: 0, x: 1, y: 2, z: 3, heading: 4, air: 5, carX: 6, carY: 7, carZ: 8, qx: 9, qy: 10, qz: 11, qw: 12, steer: 13, braking: 14, horn: 15, posture: 16, act: 17, item: 18 } as const;
+export const STATE_LENGTH = 19;
 /** How far from the centre of a car somebody can be to get in, with room for the delay of the network. */
 export const RIDE_REACH = 9;
 /** Somebody whose connection broke keeps the place for this long, in milliseconds. */
@@ -56,6 +57,8 @@ export type ClientMessage =
   | { t: 'state'; s: NetState }
   /** Asks for a seat in somebody's car, or gets out. The answer goes to everybody. */
   | { t: 'ride'; to: Ride | null }
+  /** A chord on the guitar: see strumCode. */
+  | { t: 'strum'; c: number }
   | { t: 'chat'; text: string };
 
 export type ServerMessage =
@@ -72,6 +75,7 @@ export type ServerMessage =
   /** States that changed since the last one. */
   | { t: 'states'; time: number; s: [id: number, state: NetState][] }
   | { t: 'ride'; id: number; to: Ride | null }
+  | { t: 'strum'; id: number; c: number }
   | { t: 'chat'; id: number; text: string }
   /** The last message was not sent, because there were too many. */
   | { t: 'slow' }

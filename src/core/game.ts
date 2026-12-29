@@ -2,12 +2,14 @@ import { MathUtils, Vector3 } from 'three';
 import type { Manifest, Road } from '../../shared/mapFormat.ts';
 import { FollowCamera } from '../controls/followCamera.ts';
 import type { Input } from '../controls/input.ts';
+import { isFull } from '../controls/touch.ts';
 import { DEFAULT_LOOK, choiceOf } from '../../shared/look.ts';
 import type { Look } from '../../shared/look.ts';
 import { Player } from '../physics/player.ts';
 import { STATE_LENGTH } from '../../shared/protocol.ts';
 import type { NetState, Ride } from '../../shared/protocol.ts';
 import { passengerSeats } from '../../shared/seats.ts';
+import { STILL, writeGesture } from '../../shared/things.ts';
 import type { Scene as SoundScene, Sound } from '../audio/sound.ts';
 import type { RemotePlayers } from '../net/remotePlayers.ts';
 import { Speech } from '../render/speech.ts';
@@ -20,9 +22,12 @@ import type { WalkState } from '../render/playerModel.ts';
 import type { Stage } from '../render/stage.ts';
 import { KERB_HEIGHT } from '../render/groundGeometry.ts';
 import type { PhysicsWorld } from '../physics/physicsWorld.ts';
-import { placeAt } from '../ui/cityMap.ts';
+import { PLACE_NAMES, placeAt } from '../ui/cityMap.ts';
 import type { Action, Ui } from '../ui/ui.ts';
-import { CAR } from '../config/tuning.ts';
+import { CAMERA, CAR } from '../config/tuning.ts';
+import type { Spots } from '../world/spots.ts';
+import { Activities } from './activities.ts';
+import { loadPocket } from './pocket.ts';
 import type { Offer, OwnCar } from '../net/remotePlayers.ts';
 import { createRoadHit } from '../world/roadIndex.ts';
 import type { RoadIndex } from '../world/roadIndex.ts';
@@ -47,6 +52,9 @@ export interface GameParts {
   others: RemotePlayers;
   sound: Sound;
   surroundings: SurroundingsIndex;
+  spots: Spots;
+  /** Tells the others about a chord. */
+  sendStrum(code: number): void;
   /** Asks the server for a seat, or tells it that this player got out. */
   askRide(to: Ride | null): void;
 }
@@ -58,6 +66,7 @@ const isVehicleRoad = (r: Road): boolean => r.use === 'vehicle';
 export class Game {
   readonly sim: Simulation;
   readonly camera: FollowCamera;
+  readonly activities: Activities;
   private readonly playerModel = new PlayerModel(DEFAULT_LOOK);
   private readonly carModel = new CarModel(DEFAULT_LOOK);
   /** As they are drawn. Reused in every frame. */
@@ -101,6 +110,19 @@ export class Game {
     this.speech = new Speech(stage.scene);
     this.portrait = new PortraitCamera(this.sim);
     stage.scene.add(this.playerModel.root, this.carModel.root);
+    this.activities = new Activities({
+      sim: this.sim, spots: parts.spots, pocket: loadPocket(), places: PLACE_NAMES,
+      hasGuitar: () => choiceOf(this.look, 'backpack') === 'guitar',
+      isTaken: ({ x, z }) => parts.others.isSeated(x, z),
+      isCarBusy: () => parts.others.passengers(parts.others.self) > 0,
+      notify: (text) => this.notify(text),
+      play: (effect) => parts.sound.play(effect),
+      strum: (code) => {
+        this.playerModel.strum();
+        parts.sound.strum(code, null, this.ears);
+        parts.sendStrum(code);
+      },
+    });
   }
 
   setLook(look: Look): void {
@@ -110,20 +132,27 @@ export class Game {
   }
 
   step(dt: number): void {
-    const { input, intent, sim } = this;
-    const x = input.axis('KeyA', 'KeyD') || input.axis('ArrowLeft', 'ArrowRight');
+    const { input, intent, sim, activities } = this;
+    activities.step(input);
+    const x = input.axis('KeyA', 'KeyD') || input.axis('ArrowLeft', 'ArrowRight') || input.stick.x;
     const y = input.axis('KeyS', 'KeyW') || input.axis('ArrowDown', 'ArrowUp');
     intent.right = intent.steer = x;
-    intent.forward = intent.throttle = y;
+    intent.forward = y || input.stick.y;
+    intent.throttle = y;
     intent.cameraYaw = this.camera.yaw;
-    intent.run = input.isDown('ShiftLeft') || input.isDown('ShiftRight');
+    intent.run = input.isDown('ShiftLeft') || input.isDown('ShiftRight') || isFull(input.stick);
     intent.handbrake = input.isDown('Space');
     intent.jump = input.consume('Space');
+    if (activities.photo) {
+      intent.jump = false;
+      // Whoever takes a selfie looks at the camera, and would walk backwards.
+      if (activities.photo === 'selfie') intent.right = intent.forward = 0;
+    }
     if (input.consume('KeyE')) this.toggleCar();
     if (input.consume('KeyF')) this.changeSeat();
     if (input.consume('KeyR') && !sim.recover()) this.notify(sim.mode === 'ride' ? 'Só quem dirige pode voltar à rua' : 'Nenhuma rua livre por perto');
     this.horn = sim.mode === 'drive' && input.isDown('KeyH');
-    if (intent.jump && sim.mode === 'walk' && sim.player.grounded) this.parts.sound.play('jump');
+    if (intent.jump && sim.mode === 'walk' && !sim.perch && sim.player.grounded) this.parts.sound.play('jump');
     sim.step(dt, intent);
     if (sim.mode === 'drive') this.impact = Math.max(this.impact, sim.car.impact);
     input.endStep();
@@ -133,6 +162,7 @@ export class Game {
     const { sim, parts } = this;
     if (sim.mode === 'walk') {
       const offer = this.offer();
+      if (this.activities.interact(this.carDistance(offer))) return;
       if (offer) {
         parts.askRide(offer.ride);
         this.asking = ASK_TIME;
@@ -147,13 +177,28 @@ export class Game {
       this.ride = null;
     }
     if (result === 'too-fast') this.notify(riding ? 'Espere o carro parar para descer' : 'Pare o carro para sair');
-    if (result === 'blocked') this.notify('Sem espaço para sair. Use R para voltar à rua');
+    if (result === 'blocked') this.notify('Sem espaço para sair. Volte à rua primeiro');
+  }
+
+  /** From the player to the side of the car that E would open. */
+  private carDistance(offer: Offer | null): number {
+    const { sim } = this;
+    if (offer) return offer.distance - CAR.halfWidth;
+    if (!sim.canEnter) return Infinity;
+    const p = sim.player.body.translation(), c = sim.car.body.translation();
+    return Math.hypot(p.x - c.x, p.z - c.z) - CAR.halfWidth;
+  }
+
+  /** Where the player hears from. */
+  get ears(): { x: number; z: number; yaw: number } {
+    const { x, z } = this.place;
+    return { x, z, yaw: this.camera.yaw };
   }
 
   /** The seat of somebody else that E would take, unless the own car is closer. */
   private offer(): Offer | null {
     const { sim } = this;
-    if (sim.mode !== 'walk') return null;
+    if (sim.mode !== 'walk' || sim.perch) return null;
     const p = sim.player.body.translation(), c = sim.car.body.translation();
     const offer = this.parts.others.offerNear(p.x, p.y, p.z);
     return offer && sim.canEnter && Math.hypot(p.x - c.x, p.z - c.z) <= offer.distance ? null : offer;
@@ -233,7 +278,7 @@ export class Game {
   /** What the others need to know, as it is drawn. Reused. */
   readState(): NetState {
     const { sim, walker: w, vehicle: { position: p, rotation: r, steer, braking }, state } = this;
-    [sim.mode === 'drive' ? 1 : 0, w.x, w.y, w.z, w.heading, w.grounded ? 0 : 1, p.x, p.y, p.z, r.x, r.y, r.z, r.w, steer, braking ? 1 : 0, this.horn ? 1 : 0].forEach((v, i) => (state[i] = v));
+    [sim.mode === 'drive' ? 1 : 0, w.x, w.y, w.z, w.heading, w.grounded ? 0 : 1, p.x, p.y, p.z, r.x, r.y, r.z, r.w, steer, braking ? 1 : 0, this.horn ? 1 : 0, ...writeGesture(sim.mode === 'walk' ? this.activities.gesture : STILL)].forEach((v, i) => (state[i] = v));
     return state;
   }
 
@@ -247,11 +292,14 @@ export class Game {
     sim.car.pose.interpolate(paused ? 1 : alpha);
     if (sim.mode === 'walk') sim.player.pose.interpolate(paused ? 1 : alpha);
 
-    this.playerDrop = this.kerbDrop(sim.player.pose.position, this.playerDrop, time);
+    if (!paused) this.activities.update(time, placeAt(this.place.x, this.place.z));
+    // Chairs already are where they are drawn.
+    this.playerDrop = sim.perch && !sim.perch.floor ? 0 : this.kerbDrop(sim.player.pose.position, this.playerDrop, time);
     this.carDrop = this.kerbDrop(sim.car.pose.position, this.carDrop, time);
     this.updateModels(preview ? dt : time, preview !== null);
     this.camera.update(time, this.input, this.stage.camera);
     this.portrait.update(dt, preview, this.stage.camera, covered);
+    this.aimPhone(preview !== null);
 
     const p = sim.mode === 'walk' ? sim.player.pose.position : sim.ride.position;
     this.speech.update(time, p.x, p.y + (sim.mode === 'walk' ? 1.4 : 1.5), p.z, preview === null, this.ride ? this.ride.seat : sim.mode === 'drive' ? 0 : null);
@@ -260,6 +308,26 @@ export class Game {
     if (!paused) this.updateHud(p.x, p.z, time);
     parts.sound.update(dt, this.listen(p.x, p.z, dt, paused));
     this.impact = 0;
+  }
+
+  /** The picture of the phone: what the player sees, or the player. */
+  private aimPhone(still: boolean): void {
+    const { sim, stage: { camera }, activities: { photo } } = this;
+    const active = photo !== null && !still && sim.mode === 'walk';
+    this.playerModel.root.visible = !(active && photo === 'front');
+    this.playerModel.filming = active;
+    if (!active) return;
+    if (photo === 'selfie' && sim.perch) {
+      // Whoever sits does not turn, so the camera stays in front.
+      const front = sim.perch.heading + Math.PI, off = Math.atan2(Math.sin(this.camera.yaw - front), Math.cos(this.camera.yaw - front));
+      this.camera.yaw = front + Math.min(0.9, Math.max(-0.9, off));
+    }
+    const p = sim.player.pose.position;
+    camera.position.set(p.x, p.y + (sim.perch ? (sim.perch.floor ? -0.12 : 0.32) : 0.72), p.z);
+    if (photo === 'front') return;
+    if (!sim.perch) sim.player.heading = this.camera.yaw + Math.PI;
+    camera.getWorldDirection(this.spot);
+    camera.position.addScaledVector(this.spot, -CAMERA.selfie);
   }
 
   private updateModels(dt: number, still: boolean): void {
@@ -298,7 +366,7 @@ export class Game {
       const seats = passengerSeats(host.look);
       playerModel.ride(seats[Math.min(this.ride!.seat, seats.length) - 1]!, dt);
     } else if (sim.mode === 'drive') playerModel.sit(car.steer);
-    else playerModel.walk(walker, dt);
+    else playerModel.walk(walker, dt, still && !sim.perch ? STILL : this.activities.gesture);
   }
 
   /** The road is drawn lower than the ground of the physics, so the models follow it. */
@@ -316,6 +384,10 @@ export class Game {
     this.noticeTime -= dt;
     ui.setNotice(this.noticeTime > 0 ? this.notice : '');
     ui.setActions(this.actions());
+    const { activities } = this;
+    ui.setSheet(activities.sheet);
+    ui.setMoney(activities.money);
+    ui.setPhoto(activities.photo !== null);
     this.updateMarks();
   }
 
@@ -324,12 +396,17 @@ export class Game {
     const { sim, input } = this;
     const held = (...codes: string[]): boolean => codes.some((c) => input.isDown(c));
     const move = held('KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight');
+    const { activities } = this;
     if (sim.mode === 'walk') {
+      if (activities.special) return activities.special;
+      const offer = this.offer(), car = this.carDistance(offer), { target } = activities;
+      const near = target && target.distance <= car ? target : null;
       return [
         { key: 'W A S D', icon: 'move', name: 'Andar', held: move },
         { key: 'Shift', icon: 'run', name: 'Correr', held: held('ShiftLeft', 'ShiftRight') },
         { key: 'Espaço', icon: 'jump', name: 'Pular', held: held('Space') },
-        { key: 'E', icon: 'door', name: 'Entrar', held: held('KeyE'), off: !sim.canEnter && !this.offer() },
+        { key: 'E', icon: sim.perch ? 'jump' : near ? 'hand' : 'door', name: sim.perch ? 'Levantar' : (near?.name ?? 'Entrar'), held: held('KeyE'), off: !near && !sim.perch && !sim.canEnter && !offer },
+        ...activities.extra,
         { key: 'R', icon: 'back', name: 'Voltar à rua', held: held('KeyR') },
       ];
     }
@@ -337,7 +414,9 @@ export class Game {
     const leave: Action = { key: 'E', icon: 'door', name: 'Sair', held: held('KeyE'), off: moving };
     if (sim.mode === 'ride') return [{ key: 'F', icon: 'seat', name: 'Trocar de lugar', held: held('KeyF') }, leave];
     return [
-      { key: 'W A S D', icon: 'move', name: 'Dirigir', held: move },
+      ...(input.touch
+        ? [{ key: 'W', icon: 'jump' as const, name: 'Acelerar', held: held('KeyW') }, { key: 'S', icon: 'down' as const, name: 'Freio e ré', held: held('KeyS') }]
+        : [{ key: 'W A S D', icon: 'move' as const, name: 'Dirigir', held: move }]),
       { key: 'Espaço', icon: 'brake', name: 'Freio de mão', held: held('Space') },
       { key: 'H', icon: 'horn', name: 'Buzina', held: held('KeyH') },
       leave,
@@ -350,10 +429,14 @@ export class Game {
     const { sim, ui, parts, vehicle: { position: own } } = this;
     const offer = this.offer();
     const host = offer && parts.others.carOf(offer.ride.car);
-    if (offer && host) ui.setPrompt(`Carona com ${offer.nick}`, offer.seatName, this.onScreen(host.vehicle.position, 1.35));
+    const { target, goal, sheet } = this.activities;
+    if (sheet) ui.setPrompt('', '', null);
+    else if (target && target.distance <= this.carDistance(offer)) ui.setPrompt(target.title, target.detail, this.onScreen(target, 1.25));
+    else if (offer && host) ui.setPrompt(`Carona com ${offer.nick}`, offer.seatName, this.onScreen(host.vehicle.position, 1.35));
     else if (sim.mode === 'walk' && sim.canEnter) ui.setPrompt('Entrar no carro', '', this.onScreen(own, 1.35));
     else ui.setPrompt('', '', null);
     const p = sim.mode === 'walk' ? sim.player.pose.position : sim.ride.position;
+    ui.setGoal(goal && `${goal.text} · ${Math.round(Math.hypot(goal.x - p.x, goal.z - p.z))} m`, goal && this.onScreen(goal, 2.3));
     const far = Math.hypot(p.x - own.x, p.z - own.z);
     ui.setCarMark(sim.mode === 'walk' && far > LOST_CAR ? far : null, sim.mode === 'walk' ? this.onScreen(own, 1.7) : null);
   }

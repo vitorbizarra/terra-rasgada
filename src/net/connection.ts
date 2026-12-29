@@ -88,6 +88,10 @@ export class Connection {
     this.send({ t: 'ride', to });
   }
 
+  strum(c: number): void {
+    this.send({ t: 'strum', c });
+  }
+
   /** False when there is nobody to hear it. */
   say(text: string): boolean {
     this.send({ t: 'chat', text });

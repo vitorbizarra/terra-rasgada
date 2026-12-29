@@ -9,6 +9,7 @@ import { GROUPS } from '../physics/physicsWorld.ts';
 import type { PhysicsWorld } from '../physics/physicsWorld.ts';
 import { Player } from '../physics/player.ts';
 import type { WalkIntent } from '../physics/player.ts';
+import type { Perch } from '../world/spots.ts';
 import { createRoadHit } from '../world/roadIndex.ts';
 import type { RoadIndex } from '../world/roadIndex.ts';
 
@@ -33,6 +34,10 @@ const CAR_PLACE = 5.2;
 const CLEAR_VIEW = 5.5;
 /** The shape of the car is tested level, so on a slope its ends would touch the ground. */
 const SLOPE_CLEARANCE = 0.3;
+/** Tops of chairs are at this height, so somebody at a higher one has the feet in the air. */
+export const SEAT_HEIGHT = 0.46;
+/** Closer than this, the car that was called would cover the player. */
+const CALL_CLEARANCE = 4;
 const NO_ROTATION = { x: 0, y: 0, z: 0, w: 1 };
 
 /** Game rules and physics, with no dependency on the screen. Always advances in fixed steps. */
@@ -40,6 +45,12 @@ export class Simulation {
   mode: Mode = 'walk';
   /** The car that carries the player, in the mode 'ride'. */
   host: Host | null = null;
+  /** Where the player sits, in the mode 'walk'. */
+  perch: Perch | null = null;
+  /** Where the player stood before sitting. */
+  private readonly before = { x: 0, y: 0, z: 0, heading: 0 };
+  /** The keys that were down while sitting do not count as wanting to stand. */
+  private settled = false;
   private readonly euler = new Euler();
   readonly player: Player;
   readonly car: Car;
@@ -90,7 +101,8 @@ export class Simulation {
 
   step(dt: number, intent: Intent): void {
     if (this.mode === 'walk') {
-      this.player.step(dt, intent);
+      if (this.perch) this.rest(intent);
+      else this.player.step(dt, intent);
       this.car.step(dt, PARKED);
     } else if (this.mode === 'ride') {
       this.car.step(dt, PARKED);
@@ -103,8 +115,48 @@ export class Simulation {
     if (this.hasFallen()) this.recover();
   }
 
+  private rest(intent: Intent): void {
+    const moves = intent.right !== 0 || intent.forward !== 0 || intent.jump;
+    if (moves && this.settled) this.stand();
+    else if (!moves) this.settled = true;
+  }
+
+  /** On a chair, or on the ground. */
+  sit(perch: Perch): boolean {
+    if (this.mode !== 'walk' || this.perch) return false;
+    const { player, before } = this;
+    const p = player.body.translation();
+    Object.assign(before, { x: p.x, y: p.y + Player.feet, z: p.z, heading: player.heading });
+    this.perch = perch;
+    this.settled = false;
+    player.setEnabled(false);
+    player.place(perch.x, perch.floor ? perch.y : perch.y - SEAT_HEIGHT, perch.z, perch.heading);
+    return true;
+  }
+
+  /** Back to where the player stood, which is free. */
+  stand(): void {
+    if (!this.perch) return;
+    const { x, y, z } = this.before;
+    this.player.setEnabled(true);
+    this.player.place(x, y, z, this.perch.heading);
+    this.perch = null;
+  }
+
+  /** Brings the car to the closest street with room for it, but not over the player. */
+  callCar(): boolean {
+    if (this.mode === 'drive') return false;
+    const p = this.player.body.translation();
+    const found = this.roads.nearestClear(p.x, p.z, this.hit, (r) => r.use === 'vehicle', (h) =>
+      Math.hypot(h.x - p.x, h.z - p.z) > CALL_CLEARANCE && this.physics.isInside(h.x, h.z, EDGE_MARGIN) && this.carFits(h.x, h.z, h.heading));
+    if (!found) return false;
+    const { x, z, heading } = this.hit;
+    this.car.place(x, this.groundAt(x, z), z, heading);
+    return true;
+  }
+
   private hasFallen(): boolean {
-    if (this.mode === 'ride') return false;
+    if (this.mode === 'ride' || (this.mode === 'walk' && this.perch)) return false;
     const p = this.active.translation(this.a);
     return p.y < this.groundAt(p.x, p.z) - 3;
   }
@@ -118,7 +170,7 @@ export class Simulation {
   }
 
   get canEnter(): boolean {
-    if (this.mode !== 'walk') return false;
+    if (this.mode !== 'walk' || this.perch) return false;
     const p = this.player.body.translation(this.a);
     const c = this.car.body.translation(this.b);
     return Math.hypot(p.x - c.x, p.y - c.y, p.z - c.z) < PLAYER.enterRange;
@@ -134,6 +186,7 @@ export class Simulation {
   /** Takes a seat in the car of another player. */
   board(host: Host): void {
     if (this.mode === 'drive') return;
+    this.stand();
     this.player.setEnabled(false);
     this.host = host;
     this.mode = 'ride';
@@ -177,6 +230,7 @@ export class Simulation {
   /** Puts the player or the car back on the closest street with enough room. */
   recover(): boolean {
     if (this.mode === 'ride') return false;
+    this.stand();
     const p = this.active.translation();
     const driving = this.mode === 'drive';
     const found = this.roads.nearestClear(

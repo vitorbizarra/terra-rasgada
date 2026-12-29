@@ -1,3 +1,5 @@
+import { Strings } from './strings.ts';
+
 /*
  * Every sound of the game, made by the browser as it plays. There are no files to
  * download, and nothing to license.
@@ -37,9 +39,10 @@ export interface Scene {
   others: AudibleCar[];
 }
 
-export type Effect = 'door' | 'click' | 'message' | 'arrive' | 'jump' | 'refused';
+export type Effect = 'door' | 'click' | 'message' | 'arrive' | 'jump' | 'refused' | 'sip' | 'bite' | 'sniff' | 'coin' | 'shutter' | 'drop';
 
 const HEARD = 70;
+const GUITAR_HEARD = 45;
 const VOICES = 3;
 /** Speeds at which the gears change, in m/s. */
 const GEARS = [0, 5, 10, 16, 22, 40];
@@ -58,6 +61,7 @@ export class Sound {
   private master!: GainNode;
   private noise!: AudioBuffer;
   private volume: number;
+  private strings!: Strings;
   private own!: Engine;
   private around: Engine[] = [];
   private skid!: GainNode;
@@ -88,6 +92,7 @@ export class Sound {
     const data = this.noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
 
+    this.strings = new Strings(ctx, this.master);
     this.own = new Engine(ctx, this.master, this.noise);
     this.around = Array.from({ length: VOICES }, () => new Engine(ctx, this.master, this.noise));
     this.skid = this.loop('bandpass', 1500, 3);
@@ -150,7 +155,28 @@ export class Sound {
       this.tone('sine', 523, 523, 0.09, 0.14);
       this.tone('sine', 784, 784, 0.09, 0.22, 0.11);
     } else if (effect === 'jump') this.burst('bandpass', 700, 0.8, 0.16, 0.12);
+    else if (effect === 'sip') {
+      this.burst('bandpass', 1900, 5, 0.12, 0.32);
+      this.tone('sine', 210, 120, 0.12, 0.14, 0.45);
+    } else if (effect === 'bite') {
+      this.burst('highpass', 2600, 1, 0.22, 0.07);
+      this.burst('bandpass', 1300, 2, 0.3, 0.12);
+    } else if (effect === 'sniff') this.burst('bandpass', 3100, 1.5, 0.07, 0.4);
+    else if (effect === 'coin') {
+      this.tone('triangle', 1319, 1319, 0.12, 0.08);
+      this.tone('triangle', 1976, 1976, 0.12, 0.3, 0.07);
+    } else if (effect === 'shutter') {
+      this.burst('highpass', 2200, 1, 0.3, 0.03);
+      this.tone('square', 1400, 700, 0.05, 0.04, 0.07);
+    } else if (effect === 'drop') this.burst('lowpass', 600, 1.2, 0.5, 0.12);
     else this.tone('square', 170, 140, 0.07, 0.16);
+  }
+
+  /** A chord of somebody, `at` some place, or of the player when there is none. */
+  strum(code: number, at: { x: number; z: number } | null, scene: { x: number; z: number; yaw: number }): void {
+    if (!this.ctx) return;
+    const d = at ? Math.hypot(at.x - scene.x, at.z - scene.z) : 0;
+    if (d < GUITAR_HEARD) this.strings.play(code, 0.34 / (1 + (d / 8) ** 1.7), at ? this.panTo(at, d, scene) : 0);
   }
 
   /** Shows how a horn sounds, out of the car. */
@@ -205,7 +231,7 @@ export class Sound {
     }
   }
 
-  private panTo(p: { x: number; z: number }, distance: number, { x, z, yaw }: Scene): number {
+  private panTo(p: { x: number; z: number }, distance: number, { x, z, yaw }: { x: number; z: number; yaw: number }): number {
     if (distance < 1) return 0;
     return Math.max(-0.85, Math.min(0.85, ((p.x - x) * Math.cos(yaw) - (p.z - z) * Math.sin(yaw)) / distance));
   }

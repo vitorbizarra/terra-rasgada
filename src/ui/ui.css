@@ -717,8 +717,8 @@ fieldset input:focus-visible + span {
   justify-items: center;
   align-content: end;
   gap: 4px;
-  min-width: 78px;
-  padding: 8px 8px 10px;
+  min-width: 72px;
+  padding: 8px 7px 10px;
   border-radius: 8px;
   background: var(--glass);
   font-size: 15px;
@@ -757,6 +757,131 @@ fieldset input:focus-visible + span {
   border-radius: 10px;
   background: var(--glass);
   white-space: nowrap;
+}
+
+.mark.goal {
+  background: #c25a12;
+}
+
+.money b {
+  justify-self: start;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The phone, and the boards of the shops. */
+
+.sheet {
+  position: absolute;
+  right: var(--edge);
+  bottom: var(--edge);
+  width: 310px;
+  padding: 18px 18px 14px;
+  border-radius: 12px;
+  background: rgb(41 20 12 / 0.93);
+}
+
+.sheet.phone {
+  display: flex;
+  flex-direction: column;
+  width: 290px;
+  min-height: 470px;
+  padding: 14px 18px 16px;
+  border: 7px solid #17181c;
+  border-radius: 34px;
+  background: linear-gradient(170deg, #a8482a, #4a1d10 70%);
+  box-shadow: 0 0 0 2px #4b4d55;
+  animation: raise 0.22s ease-out;
+}
+
+@keyframes raise {
+  from { transform: translateY(60px); opacity: 0; }
+}
+
+.sheet header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+  font-weight: 700;
+}
+
+.sheet header i {
+  width: 62px;
+  height: 16px;
+  border-radius: 8px;
+  background: #17181c;
+}
+
+.sheet h2 {
+  font-size: 21px;
+}
+
+.sheet p {
+  margin: 8px 0 0;
+  white-space: pre-line;
+}
+
+.sheet ol {
+  display: grid;
+  gap: 7px;
+  margin: 16px 0 14px;
+  padding: 0;
+  list-style: none;
+}
+
+.sheet li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 12px 10px 10px;
+  border-radius: 9px;
+  background: rgb(251 241 224 / 0.13);
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.sheet li.off {
+  opacity: 0.45;
+}
+
+.sheet small {
+  color: #ffd79a;
+  font-size: 15px;
+  text-align: right;
+}
+
+.sheet footer {
+  margin-top: auto;
+  font-size: 15px;
+}
+
+.viewfinder {
+  position: absolute;
+  inset: 0;
+}
+
+.viewfinder i {
+  position: absolute;
+  width: 54px;
+  height: 54px;
+  border: 4px solid var(--paper);
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.6));
+}
+
+.viewfinder i:nth-child(1) { top: 9vh; left: 9vw; border-width: 4px 0 0 4px; }
+.viewfinder i:nth-child(2) { top: 9vh; right: 9vw; border-width: 4px 4px 0 0; }
+.viewfinder i:nth-child(3) { bottom: 17vh; left: 9vw; border-width: 0 0 4px 4px; }
+.viewfinder i:nth-child(4) { right: 9vw; bottom: 17vh; border-width: 0 4px 4px 0; }
+
+#ui.photo :is(.corner, .top, .prompt, .mark, .place, .chat, .speed) {
+  visibility: hidden;
+}
+
+/* The phone and the boards need the corner. */
+.hud:has(.sheet:not([hidden])) .hints {
+  visibility: hidden;
 }
 
 .prompt {
@@ -911,7 +1036,7 @@ fieldset input:focus-visible + span {
   margin: 12px 0 0;
 }
 
-.hud:has(.atlas:not([hidden])) :is(.corner, .centre, .speed, .chat, .top, .prompt, .mark, .place) {
+.hud:has(.atlas:not([hidden])) :is(.corner, .centre, .speed, .chat, .top, .prompt, .mark, .place, .sheet) {
   visibility: hidden;
 }
 
@@ -950,7 +1075,466 @@ fieldset input:focus-visible + span {
     transition: none;
   }
 
-  .place {
+  .place,
+  .sheet.phone {
     animation: none;
   }
+}
+
+/* Phones and tablets: thumbs on both sides, and the keys are buttons. */
+
+.touch {
+  --left: max(12px, env(safe-area-inset-left));
+  --right: max(12px, env(safe-area-inset-right));
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.touch kbd,
+.touch .corner .street:empty {
+  display: none;
+}
+
+.touch input {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.touch .hud {
+  --edge: 10px;
+  touch-action: none;
+}
+
+.touch :is(.action, .shortcut, .prompt, .sheet, .atlas, .players, .chat input) {
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.touch .corner {
+  top: var(--edge);
+  bottom: auto;
+  left: var(--left);
+}
+
+.touch .minimap {
+  width: clamp(92px, 27vh, 150px);
+  border-width: 4px;
+}
+
+.touch .street {
+  max-width: 170px;
+  margin-top: -10px;
+  padding: 3px 9px 4px;
+  font-size: 13px;
+}
+
+.touch .top {
+  right: var(--right);
+  gap: 6px;
+}
+
+.touch .shortcut {
+  grid-template-columns: auto;
+  min-width: 46px;
+  min-height: 44px;
+  padding: 6px 9px;
+  font-size: 13px;
+}
+
+.touch .shortcut > span {
+  display: none;
+}
+
+.touch :is(.clock, .money) {
+  grid-template-columns: auto auto;
+}
+
+.touch .shortcut.sound {
+  display: none;
+}
+
+.touch .shortcut .icon {
+  justify-self: center;
+}
+
+.touch .chat {
+  top: var(--edge);
+  left: calc(var(--left) + clamp(92px, 27vh, 150px) + 12px);
+  width: min(270px, 31vw);
+  padding: 6px 8px;
+  font-size: 14px;
+  pointer-events: none;
+}
+
+.touch .chat ol {
+  max-height: 20vh;
+}
+
+.touch .chat input {
+  /* Smaller letters make the iPhone zoom in. */
+  font-size: 16px;
+}
+
+.touch .chat:not(:focus-within) input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.touch .centre {
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: block;
+  width: auto;
+  height: 0;
+  translate: none;
+}
+
+.touch .notice {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  max-width: 36vw;
+  padding: 7px 13px;
+  font-size: 15px;
+  text-align: center;
+  translate: -50% 0;
+}
+
+.touch .hints {
+  position: absolute;
+  right: var(--right);
+  bottom: max(24px, env(safe-area-inset-bottom));
+  flex-flow: row-reverse wrap-reverse;
+  align-items: center;
+  gap: 9px;
+  width: 262px;
+}
+
+.touch .action {
+  display: grid;
+  order: 3;
+  place-content: center;
+  width: 54px;
+  min-width: 0;
+  height: 54px;
+  padding: 0;
+  gap: 1px;
+  border-radius: 50%;
+  font-size: 10.5px;
+  text-align: center;
+}
+
+.touch .action span {
+  display: block;
+  max-width: 54px;
+}
+
+.touch .action .icon {
+  width: 22px;
+  height: 22px;
+  margin: auto;
+}
+
+.touch .action:is([data-key='E'], [data-key='Espaço'], [data-key='W'], [data-key='S']) {
+  order: 1;
+  width: 78px;
+  height: 78px;
+  font-size: 13px;
+}
+
+.touch .action:is([data-key='E'], [data-key='Espaço'], [data-key='W'], [data-key='S']) .icon {
+  width: 30px;
+  height: 30px;
+}
+
+.touch .action[data-key='E'] {
+  background: rgb(181 80 45 / 0.92);
+}
+
+.touch .action[data-key='W'] {
+  order: 0;
+}
+
+/* In the car, the pedals need the good places. */
+.touch .hints:has([data-key='W']) .action:is([data-key='E'], [data-key='Espaço']) {
+  order: 2;
+  width: 58px;
+  height: 58px;
+  font-size: 11px;
+}
+
+.touch .action.off {
+  visibility: hidden;
+}
+
+.touch .hints.chords {
+  right: 50%;
+  flex-flow: row nowrap;
+  justify-content: center;
+  width: max-content;
+  translate: 50% 0;
+}
+
+.touch .hints.chords .action {
+  order: 0;
+  width: 62px;
+  height: 62px;
+  font-size: 13px;
+}
+
+.touch .centre:has(.chords) .notice {
+  bottom: 90px;
+}
+
+.touch .speed {
+  right: 50%;
+  bottom: 4px;
+  transform: scale(0.62);
+  transform-origin: bottom;
+  translate: 50% 0;
+}
+
+.touch .prompt {
+  padding: 8px 14px 9px;
+}
+
+.touch .sheet {
+  right: var(--right);
+  bottom: var(--edge);
+  max-height: calc(100vh - 2 * var(--edge));
+  padding: 14px;
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+
+.touch .sheet.phone {
+  min-height: min(330px, calc(100vh - 2 * var(--edge)));
+  padding: 10px 14px 12px;
+  border-width: 5px;
+  border-radius: 24px;
+}
+
+.touch .sheet header {
+  margin-bottom: 8px;
+}
+
+.touch .sheet ol {
+  gap: 6px;
+  margin: 10px 0;
+}
+
+.touch .sheet li {
+  grid-template-columns: 1fr auto;
+  min-height: 42px;
+  padding: 7px 12px;
+}
+
+.touch .sheet footer {
+  padding: 8px;
+  border-radius: 9px;
+  background: rgb(0 0 0 / 0.28);
+  font-weight: 700;
+  text-align: center;
+}
+
+.stick {
+  position: absolute;
+  top: calc(100% - 92px);
+  left: calc(var(--left) + 86px);
+  width: 124px;
+  height: 124px;
+  border: 3px solid rgb(251 241 224 / 0.45);
+  border-radius: 50%;
+  background: rgb(41 20 12 / 0.28);
+  translate: -50% -50%;
+}
+
+.stick i {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: rgb(251 241 224 / 0.72);
+  translate: calc(var(--x, 0px) - 50%) calc(var(--y, 0px) - 50%);
+}
+
+.stick.run {
+  border-color: var(--sun);
+}
+
+.stick.run i {
+  background: var(--sun);
+}
+
+#ui.photo .stick,
+.hud:has(.atlas:not([hidden])) .stick {
+  visibility: hidden;
+}
+
+.rotate {
+  position: fixed;
+  z-index: 5;
+  inset: 0;
+  display: none;
+  align-content: center;
+  justify-items: center;
+  gap: 20px;
+  padding: 24px;
+  background: var(--earth-dark);
+  font: 400 24px/1.2 var(--display);
+  text-align: center;
+}
+
+.rotate p {
+  margin: 0;
+}
+
+.rotate .icon {
+  width: 96px;
+  height: 96px;
+}
+
+.rotate button {
+  background: var(--sun);
+  box-shadow: 0 4px 0 #a4601a;
+  color: var(--ink);
+}
+
+@media (orientation: portrait) {
+  .rotate {
+    display: grid;
+  }
+}
+
+.touch :is(.menu, .customizer) {
+  touch-action: pan-y;
+}
+
+.touch .menu {
+  padding-left: max(24px, env(safe-area-inset-left));
+}
+
+/* A phone lying down. */
+@media (max-height: 500px) {
+  .touch h1 {
+    margin-bottom: 8px;
+    font-size: 30px;
+  }
+
+  .touch h1 br {
+    display: none;
+  }
+
+  .touch .menu {
+    width: min(480px, 62vw);
+    padding-top: 14px;
+    padding-right: 72px;
+    padding-bottom: 18px;
+  }
+
+  .touch .status {
+    margin-bottom: 10px;
+  }
+
+  .touch .play {
+    padding: 9px 16px;
+    font-size: 20px;
+  }
+
+  .touch .start label {
+    margin: 12px 0;
+  }
+
+  .touch nav {
+    gap: 9px;
+  }
+
+  .touch nav button {
+    padding: 8px 12px;
+  }
+
+  .touch nav [data-customize] {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .touch nav [data-customize] .icon {
+    width: 26px;
+    height: 26px;
+  }
+
+  .touch .customizer {
+    width: min(430px, 56vw);
+    padding-left: env(safe-area-inset-left);
+  }
+
+  .touch .groups button {
+    padding: 9px 8px;
+    font-size: 14px;
+  }
+
+  .touch .tabs button {
+    flex-direction: row;
+    padding: 6px 2px;
+    font-size: 13px;
+  }
+
+  .touch .tabs .icon {
+    width: 18px;
+    height: 18px;
+  }
+
+  .touch .pages {
+    padding: 10px 14px 4px;
+  }
+
+  .touch .customizer > .actions {
+    padding: 8px 14px 12px;
+  }
+
+  .touch .customizer > .actions button {
+    padding: 7px 12px;
+  }
+
+  .touch .place {
+    top: 21vh;
+    font-size: 24px;
+  }
+
+  .touch .atlas p {
+    margin-top: 5px;
+  }
+}
+
+/* The browser must not take the gestures to scroll or zoom the page. */
+body:has(.touch) {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body:has(.touch) > canvas {
+  touch-action: none;
+}
+
+#ui.touch.playing .credits {
+  right: var(--right);
+  padding: 2px 4px;
+  font-size: 11px;
+}
+
+/* The thumb still works there: only its picture goes away. */
+.touch .hud:has(.chords) .stick:not(.on),
+.touch .hud:has(.sheet:not([hidden])) .place {
+  visibility: hidden;
+}
+
+.touch .hud:has(.sheet:not([hidden])) .notice {
+  left: 38%;
 }
