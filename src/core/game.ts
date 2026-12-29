@@ -1,9 +1,9 @@
-import { MathUtils } from 'three';
+import { MathUtils, Vector3 } from 'three';
 import type { Manifest, Road } from '../../shared/mapFormat.ts';
 import { FollowCamera } from '../controls/followCamera.ts';
 import type { Input } from '../controls/input.ts';
 import { DEFAULT_LOOK, choiceOf } from '../../shared/look.ts';
-import type { Look, LookGroup } from '../../shared/look.ts';
+import type { Look } from '../../shared/look.ts';
 import { Player } from '../physics/player.ts';
 import { STATE_LENGTH } from '../../shared/protocol.ts';
 import type { NetState, Ride } from '../../shared/protocol.ts';
@@ -12,6 +12,7 @@ import type { Scene as SoundScene, Sound } from '../audio/sound.ts';
 import type { RemotePlayers } from '../net/remotePlayers.ts';
 import { Speech } from '../render/speech.ts';
 import type { SurroundingsIndex } from '../world/surroundingsIndex.ts';
+import type { Portrait } from '../controls/portraitCamera.ts';
 import { PortraitCamera } from '../controls/portraitCamera.ts';
 import { CarModel, createCarState } from '../render/carModel.ts';
 import { PlayerModel } from '../render/playerModel.ts';
@@ -19,7 +20,8 @@ import type { WalkState } from '../render/playerModel.ts';
 import type { Stage } from '../render/stage.ts';
 import { KERB_HEIGHT } from '../render/groundGeometry.ts';
 import type { PhysicsWorld } from '../physics/physicsWorld.ts';
-import type { Hint, Ui } from '../ui/ui.ts';
+import { placeAt } from '../ui/cityMap.ts';
+import type { Action, Ui } from '../ui/ui.ts';
 import { CAR } from '../config/tuning.ts';
 import type { Offer, OwnCar } from '../net/remotePlayers.ts';
 import { createRoadHit } from '../world/roadIndex.ts';
@@ -32,8 +34,8 @@ const STREET_NAME_RANGE = 12;
 const NOTICE_TIME = 2.5;
 /** The answer of the server about a seat takes less than this, in seconds. */
 const ASK_TIME = 2;
-/** The first controls are shown until they are used, or for this long. */
-const LESSON_TIME = 14;
+/** From this far on, a mark shows where the own car is, in metres. */
+const LOST_CAR = 9;
 
 /** What the game needs from the rest of the program. */
 export interface GameParts {
@@ -72,12 +74,12 @@ export class Game {
   private asking = 0;
   private horn = false;
   private impact = 0;
-  private lesson = LESSON_TIME;
   private soft = false;
   private leaves = 0;
   private senseTime = 0;
   private readonly speech: Speech;
   private readonly parts: GameParts;
+  private readonly spot = new Vector3();
   private notice = '';
   private noticeTime = 0;
   private readonly intent: Intent = {
@@ -121,7 +123,6 @@ export class Game {
     if (input.consume('KeyF')) this.changeSeat();
     if (input.consume('KeyR') && !sim.recover()) this.notify(sim.mode === 'ride' ? 'Só quem dirige pode voltar à rua' : 'Nenhuma rua livre por perto');
     this.horn = sim.mode === 'drive' && input.isDown('KeyH');
-    if (x || y) this.lesson = Math.min(this.lesson, 2);
     if (intent.jump && sim.mode === 'walk' && sim.player.grounded) this.parts.sound.play('jump');
     sim.step(dt, intent);
     if (sim.mode === 'drive') this.impact = Math.max(this.impact, sim.car.impact);
@@ -237,7 +238,7 @@ export class Game {
   }
 
   /** While paused, only the picture is refreshed. `preview` is what is being customized. */
-  render(dt: number, alpha: number, paused: boolean, preview: LookGroup | null, covered: number): void {
+  render(dt: number, alpha: number, paused: boolean, preview: Portrait | null, covered: number): void {
     const { sim, parts } = this;
     const time = paused ? 0 : dt;
     this.asking -= time;
@@ -256,7 +257,7 @@ export class Game {
     this.speech.update(time, p.x, p.y + (sim.mode === 'walk' ? 1.4 : 1.5), p.z, preview === null, this.ride ? this.ride.seat : sim.mode === 'drive' ? 0 : null);
     // Most of the shadows on screen are ahead of the camera.
     this.stage.setFocus(p.x - Math.sin(this.camera.yaw) * 70, p.y, p.z - Math.cos(this.camera.yaw) * 70);
-    this.updateHud(p.x, p.z, time);
+    if (!paused) this.updateHud(p.x, p.z, time);
     parts.sound.update(dt, this.listen(p.x, p.z, dt, paused));
     this.impact = 0;
   }
@@ -306,28 +307,64 @@ export class Game {
   }
 
   private updateHud(x: number, z: number, dt: number): void {
-    const { sim, ui, hit } = this;
+    const { sim, ui, hit, intent } = this;
+    ui.setPlace(placeAt(x, z));
     const near = this.roads.nearest(x, z, hit, isNamed) && hit.distance < hit.road!.width / 2 + STREET_NAME_RANGE;
     ui.setStreet(near ? hit.road!.name! : '');
-    ui.setSpeed(sim.mode === 'walk' ? null : Math.abs(sim.ride.speed) * 3.6, sim.mode === 'drive' ? sim.car.speed < -0.6 : false);
+    ui.setSpeed(sim.mode === 'walk' ? null : sim.ride.speed, sim.mode === 'drive' && intent.handbrake);
     this.noticeTime -= dt;
-    this.lesson -= dt;
     ui.setNotice(this.noticeTime > 0 ? this.notice : '');
-    ui.setHints(this.hints());
+    ui.setActions(this.actions());
+    this.updateMarks();
   }
 
-  /** The keys that do something at this moment. */
-  private hints(): Hint[] {
-    const { sim } = this;
+  /** What each key does now. */
+  private actions(): Action[] {
+    const { sim, input } = this;
+    const held = (...codes: string[]): boolean => codes.some((c) => input.isDown(c));
+    const move = held('KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight');
     if (sim.mode === 'walk') {
-      const offer = this.offer();
-      if (offer) return [['E', `Pegar carona com ${offer.nick} (${offer.seatName})`]];
-      if (sim.canEnter) return [['E', 'Entrar no seu carro']];
-      return this.lesson > 0 ? [['W A S D', 'Andar'], ['Shift', 'Correr'], ['M', 'Mapa']] : [];
+      return [
+        { key: 'W A S D', icon: 'move', name: 'Andar', held: move },
+        { key: 'Shift', icon: 'run', name: 'Correr', held: held('ShiftLeft', 'ShiftRight') },
+        { key: 'Espaço', icon: 'jump', name: 'Pular', held: held('Space') },
+        { key: 'E', icon: 'door', name: 'Entrar', held: held('KeyE'), off: !sim.canEnter && !this.offer() },
+        { key: 'R', icon: 'back', name: 'Voltar à rua', held: held('KeyR') },
+      ];
     }
-    const stopped = Math.abs(sim.ride.speed) <= CAR.maxExitSpeed;
-    if (sim.mode === 'ride') return stopped ? [['E', 'Descer'], ['F', 'Trocar de lugar']] : [];
-    return stopped ? [['E', 'Sair do carro'], ['H', 'Buzina']] : [];
+    const moving = Math.abs(sim.ride.speed) > CAR.maxExitSpeed;
+    const leave: Action = { key: 'E', icon: 'door', name: 'Sair', held: held('KeyE'), off: moving };
+    if (sim.mode === 'ride') return [{ key: 'F', icon: 'seat', name: 'Trocar de lugar', held: held('KeyF') }, leave];
+    return [
+      { key: 'W A S D', icon: 'move', name: 'Dirigir', held: move },
+      { key: 'Espaço', icon: 'brake', name: 'Freio de mão', held: held('Space') },
+      { key: 'H', icon: 'horn', name: 'Buzina', held: held('KeyH') },
+      leave,
+      { key: 'R', icon: 'back', name: 'Voltar à rua', held: held('KeyR') },
+    ];
+  }
+
+  /** What floats over the city: the key that opens a car, and where the own car is. */
+  private updateMarks(): void {
+    const { sim, ui, parts, vehicle: { position: own } } = this;
+    const offer = this.offer();
+    const host = offer && parts.others.carOf(offer.ride.car);
+    if (offer && host) ui.setPrompt(`Carona com ${offer.nick}`, offer.seatName, this.onScreen(host.vehicle.position, 1.35));
+    else if (sim.mode === 'walk' && sim.canEnter) ui.setPrompt('Entrar no carro', '', this.onScreen(own, 1.35));
+    else ui.setPrompt('', '', null);
+    const p = sim.mode === 'walk' ? sim.player.pose.position : sim.ride.position;
+    const far = Math.hypot(p.x - own.x, p.z - own.z);
+    ui.setCarMark(sim.mode === 'walk' && far > LOST_CAR ? far : null, sim.mode === 'walk' ? this.onScreen(own, 1.7) : null);
+  }
+
+  /** Where a point is in the picture, from -1 to 1, right and up. Null behind the camera. */
+  private onScreen(p: { x: number; y: number; z: number }, above: number): { x: number; y: number } | null {
+    const { camera } = this.stage;
+    camera.updateMatrixWorld();
+    const at = this.spot.set(p.x, p.y + above, p.z).applyMatrix4(camera.matrixWorldInverse);
+    if (at.z > -0.1) return null;
+    at.applyMatrix4(camera.projectionMatrix);
+    return { x: at.x, y: at.y };
   }
 
   private listen(x: number, z: number, dt: number, paused: boolean): SoundScene {

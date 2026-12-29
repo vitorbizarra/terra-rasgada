@@ -1,11 +1,15 @@
 import { MAX_NICK, cleanNick } from '../../shared/look.ts';
 import type { Look, LookGroup } from '../../shared/look.ts';
+import { gearAt } from '../audio/sound.ts';
+import type { Portrait } from '../controls/portraitCamera.ts';
 import type { Settings } from '../core/settings.ts';
 import type { Profile } from '../net/connection.ts';
 import type { OtherPlayer } from '../net/remotePlayers.ts';
 import { Chat } from './chat.ts';
 import { colorOfPerson } from './cityMap.ts';
 import { Customizer } from './customizer.ts';
+import { icon } from './icons.ts';
+import type { Icon } from './icons.ts';
 
 export interface UiEvents {
   onStart(): void;
@@ -16,64 +20,89 @@ export interface UiEvents {
 }
 
 export type ControlList = [group: string, controls: [keys: string, action: string][]][];
-export type Hint = [key: string, action: string];
+/** One key of the bar. `off` when it does nothing at this moment. */
+export interface Action { key: string; icon: Icon; name: string; held: boolean; off?: boolean }
+/** Point of the picture, from -1 to 1, right and up. */
+type Spot = { x: number; y: number };
 
 /** Speed at the end of the dial, in km/h. */
 const FULL_DIAL = 100;
 const DIAL = 'M 20 88 A 46 46 0 1 1 100 88';
+/** Seconds that the name of a place stays on screen. */
+const PLACE_TIME = 4;
+const RADIANS_PER_PIXEL = 0.008;
 
-/** All of the HTML interface: start and pause panel, chat, map, speed and hints. */
+type MenuPage = 'home' | 'controls' | 'settings' | 'about';
+
+/** All of the HTML interface: menu, wardrobe, chat, map, speed and keys. */
 export class Ui {
   readonly chat: Chat;
   readonly smallMap: HTMLCanvasElement;
   readonly largeMap: HTMLCanvasElement;
-  /** What is being customized, to be shown by the camera. */
-  preview: LookGroup | null = null;
+  /** What the camera shows behind the menu, or null for the game as it is. */
+  portrait: Portrait | null = null;
   private readonly root: HTMLElement;
   private readonly panel: HTMLElement;
   private readonly status: HTMLElement;
   private readonly button: HTMLButtonElement;
-  private readonly street: HTMLElement;
   private readonly speed: HTMLElement;
   private readonly speedValue: HTMLElement;
   private readonly needle: SVGPathElement;
-  private readonly unit: HTMLElement;
-  private readonly hints: HTMLElement;
+  private readonly gear: HTMLElement;
+  private readonly brake: HTMLElement;
+  private readonly street: HTMLElement;
+  private readonly place: HTMLElement;
+  private readonly bar: HTMLElement;
   private readonly notice: HTMLElement;
+  private readonly prompt: HTMLElement;
+  private readonly carMark: HTMLElement;
   private readonly people: HTMLElement;
-  private readonly muted: HTMLElement;
+  private readonly soundKey: HTMLElement;
   private readonly nick: HTMLInputElement;
   private readonly online: HTMLElement;
   private readonly players: HTMLElement;
   private readonly customizer: Customizer;
   private readonly atlas: HTMLElement;
+  private readonly turntable: HTMLElement;
   private readonly events: UiEvents;
   /** What is on screen, so that the page only changes when it has to. */
   private readonly last = new Map<string, string>();
   private profile: Profile;
   private settings: Settings;
+  private placeTime = 0;
+  /** Before the first game, the menu shows the character. */
+  private atTitle = true;
 
   constructor(root: HTMLElement, controls: ControlList, profile: Profile, settings: Settings, events: UiEvents) {
     this.root = root;
     this.profile = profile;
     this.settings = settings;
     this.events = events;
+    const shortcut = (name: string, i: Icon, label: string, key: string): string => `<div class="shortcut ${name}">${icon(i)}<span>${label}</span><kbd>${key}</kbd></div>`;
+    const page = (id: MenuPage, title: string, content: string): string => `
+      <div class="page" data-menu="${id}" hidden><button type="button" class="back" data-open="home">${icon('left')}Voltar</button><h2>${title}</h2>${content}</div>`;
     root.innerHTML = `
       <div class="hud">
+        <div class="mark" hidden>${icon('car')}<span></span></div>
+        <div class="prompt" hidden><kbd>E</kbd><p><b></b><span></span></p></div>
         <div class="corner">
           <canvas class="minimap" aria-label="Mapa em volta de você"></canvas>
           <div class="street" hidden></div>
         </div>
         <div class="top">
-          <span class="badge people" hidden></span>
-          <span class="badge muted" hidden>Sem som <kbd>N</kbd></span>
+          ${shortcut('people', 'people', '', 'Tab')}
+          ${shortcut('large', 'map', 'Mapa', 'M')}
+          ${shortcut('sound', 'sound', 'Som', 'N')}
+          ${shortcut('pause', 'menu', 'Menu', 'Esc')}
         </div>
+        <div class="place" role="status" hidden></div>
         <div class="speed" hidden>
           <svg viewBox="0 0 120 100" aria-hidden="true">
             <path class="track" d="${DIAL}" pathLength="100" />
             <path class="fill" d="${DIAL}" pathLength="100" stroke-dasharray="0 200" />
           </svg>
           <strong>0</strong><span>km/h</span>
+          <b class="gear" title="Marcha">1</b><b class="brake" title="Freio de mão">P</b>
         </div>
         <div class="centre">
           <div class="notice" role="status" hidden></div>
@@ -82,48 +111,54 @@ export class Ui {
         <div class="players" hidden><h2>Na cidade</h2><ol></ol></div>
         <div class="atlas" hidden><canvas aria-label="Mapa do Centro"></canvas><p><kbd>M</kbd> fecha o mapa</p></div>
       </div>
-      <section class="panel" aria-labelledby="title">
-        <h1 id="title">Terra Rasgada</h1>
-        <p class="status" role="status">Carregando o Centro de Sorocaba…</p>
-        <form class="start">
-          <label>Seu nome <input name="nick" maxlength="${MAX_NICK}" autocomplete="off" spellcheck="false" /></label>
-          <div class="actions">
-            <button disabled>Explorar</button>
-            <button type="button" class="second" data-customize disabled>Personalizar</button>
-          </div>
-        </form>
-        <p class="online" role="status" hidden></p>
-        <details open>
-          <summary>Controles</summary>
-          ${controls.map(([group, list]) => `<h3>${group}</h3><dl>${list.map(([k, a]) => `<div><dt>${keys(k)}</dt><dd>${a}</dd></div>`).join('')}</dl>`).join('')}
-        </details>
-        <details>
-          <summary>Som e ajustes</summary>
+      <div class="turntable" hidden><p>Arraste para girar</p></div>
+      <section class="panel menu" aria-labelledby="title">
+        <h1 id="title">Terra<br>Rasgada</h1>
+        <div class="page" data-menu="home">
+          <p class="status" role="status">Carregando o Centro de Sorocaba…</p>
+          <form class="start">
+            <button class="play" disabled>${icon('play')}<span>Jogar</span></button>
+            <label>Seu nome <input name="nick" maxlength="${MAX_NICK}" autocomplete="off" spellcheck="false" /></label>
+          </form>
+          <nav aria-label="Menu">
+            <button type="button" data-customize="character" disabled>${icon('person')}Personagem</button>
+            <button type="button" data-customize="car" disabled>${icon('car')}Garagem</button>
+            <button type="button" data-open="controls">${icon('keyboard')}Controles</button>
+            <button type="button" data-open="settings">${icon('settings')}Ajustes</button>
+            <button type="button" data-open="about">${icon('info')}Sobre o mapa</button>
+          </nav>
+          <p class="online" role="status" hidden></p>
+        </div>
+        ${page('controls', 'Controles', controls.map(([group, list]) => `<h3>${group}</h3><dl>${list.map(([k, a]) => `<div><dt>${keys(k)}</dt><dd>${a}</dd></div>`).join('')}</dl>`).join(''))}
+        ${page('settings', 'Ajustes', `
           <form class="settings">
             <label>Volume <input type="range" name="volume" min="0" max="1" step="0.05" /></label>
             <label>Velocidade do mouse <input type="range" name="sensitivity" min="0.3" max="2.5" step="0.1" /></label>
+            <label class="check"><input type="checkbox" name="keys" /> Mostrar as teclas durante o jogo</label>
             <label class="check"><input type="checkbox" name="chat" /> Mostrar a conversa</label>
-          </form>
-        </details>
-        <details>
-          <summary>Fontes do mapa</summary>
-          <p class="sources">Ruas: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>. Prédios: <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps</a>, com Google Open Buildings e Microsoft. Alturas: <a href="https://human-settlement.emergency.copernicus.eu" target="_blank" rel="noopener">GHSL</a>, Comissão Europeia. Relevo: SRTM, NASA.</p>
-        </details>
+          </form>`)}
+        ${page('about', 'Sobre o mapa', `
+          <p class="sources">Ruas: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>. Prédios: <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps</a>, com Google Open Buildings e Microsoft. Alturas: <a href="https://human-settlement.emergency.copernicus.eu" target="_blank" rel="noopener">GHSL</a>, Comissão Europeia. Relevo: SRTM, NASA. Letras: Bungee e Barlow, licença OFL.</p>`)}
       </section>
       <a class="credits" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© colaboradores do OpenStreetMap</a>`;
     const find = <T extends Element>(selector: string): T => root.querySelector<T>(selector)!;
-    this.panel = find('.panel');
+    this.panel = find('.menu');
     this.status = find('.status');
     this.button = find('.start button');
-    this.street = find('.street');
     this.speed = find('.speed');
     this.speedValue = find('.speed strong');
     this.needle = find('.speed .fill');
-    this.unit = find('.speed span');
-    this.hints = find('.hints');
+    this.gear = find('.gear');
+    this.brake = find('.brake');
+    this.street = find('.street');
+    this.place = find('.place');
+    this.bar = find('.hints');
     this.notice = find('.notice');
+    this.prompt = find('.prompt');
+    this.carMark = find('.mark');
     this.people = find('.people');
-    this.muted = find('.muted');
+    this.people.hidden = true;
+    this.soundKey = find('.shortcut.sound');
     this.nick = find('.start input');
     this.nick.value = profile.nick;
     this.online = find('.online');
@@ -131,6 +166,7 @@ export class Ui {
     this.smallMap = find('.minimap');
     this.atlas = find('.atlas');
     this.largeMap = find('.atlas canvas');
+    this.turntable = find('.turntable');
     this.chat = new Chat(() => root.classList.contains('playing'), (text) => events.onSay(text));
     this.chat.set({ enabled: settings.chat });
     find('.hud').append(this.chat.root);
@@ -154,15 +190,25 @@ export class Ui {
     form.addEventListener('submit', (e) => e.preventDefault());
     form.addEventListener('input', () => {
       const value = (name: string): HTMLInputElement => form.elements.namedItem(name) as HTMLInputElement;
-      this.change({ volume: value('volume').valueAsNumber, sensitivity: value('sensitivity').valueAsNumber, chat: value('chat').checked });
+      this.change({ volume: value('volume').valueAsNumber, sensitivity: value('sensitivity').valueAsNumber, chat: value('chat').checked, keys: value('keys').checked });
     });
     this.showSettings();
-    root.addEventListener('click', (e) => {
-      if (e.target instanceof Element && e.target.closest('button, summary, fieldset input')) events.onClick();
+    this.customizer = new Customizer(profile.look, {
+      onChange: (look: Look) => change({ look }),
+      onView: (group, close) => this.show({ group, close, turn: this.portrait?.group === group ? this.portrait.turn : 0 }),
+      onDone: () => this.customize(null),
     });
-    this.customizer = new Customizer(profile.look, (look: Look) => change({ look }), (group) => (this.preview = group), () => this.customize(false));
     this.panel.after(this.customizer.root);
-    find('[data-customize]').addEventListener('click', () => this.customize(true));
+    root.addEventListener('click', (e) => {
+      const button = e.target instanceof Element ? e.target.closest('button') : null;
+      if (button || (e.target instanceof HTMLInputElement && e.target.type === 'radio')) events.onClick();
+      if (button?.dataset['open']) this.openMenu(button.dataset['open'] as MenuPage);
+      if (button?.dataset['customize']) this.customize(button.dataset['customize'] as LookGroup);
+    });
+    this.turntable.addEventListener('pointerdown', (e) => this.turntable.setPointerCapture(e.pointerId));
+    this.turntable.addEventListener('pointermove', (e) => {
+      if (this.portrait && this.turntable.hasPointerCapture(e.pointerId)) this.portrait.turn -= e.movementX * RADIANS_PER_PIXEL;
+    });
   }
 
   private change(settings: Settings): void {
@@ -173,12 +219,16 @@ export class Ui {
   }
 
   private showSettings(): void {
-    const { volume, sensitivity, chat } = this.settings;
+    const { volume, sensitivity, chat, keys } = this.settings;
     const form = this.root.querySelector<HTMLFormElement>('.settings')!;
     (form.elements.namedItem('volume') as HTMLInputElement).value = String(volume);
     (form.elements.namedItem('sensitivity') as HTMLInputElement).value = String(sensitivity);
     (form.elements.namedItem('chat') as HTMLInputElement).checked = chat;
-    this.muted.hidden = volume > 0;
+    (form.elements.namedItem('keys') as HTMLInputElement).checked = keys;
+    this.soundKey.classList.toggle('away', volume === 0);
+    this.soundKey.querySelector('svg')!.outerHTML = icon(volume > 0 ? 'sound' : 'mute');
+    this.soundKey.querySelector('span')!.textContent = volume > 0 ? 'Som' : 'Sem som';
+    this.bar.hidden = !keys;
   }
 
   /** Silence, and back to the volume of before. */
@@ -188,17 +238,36 @@ export class Ui {
     this.change({ ...this.settings, volume: volume > 0 ? 0 : Number(this.last.get('volume') ?? 0.7) });
   }
 
-  private customize(open: boolean): void {
-    this.panel.hidden = open;
-    this.customizer.root.hidden = !open;
-    if (open) this.customizer.show();
-    else this.preview = null;
-    this.root.querySelector<HTMLElement>(open ? '.customizer [aria-pressed=true]' : '[data-customize]')!.focus();
+  toggleKeys(): void {
+    this.change({ ...this.settings, keys: !this.settings.keys });
+  }
+
+  private openMenu(page: MenuPage): void {
+    for (const p of this.panel.querySelectorAll<HTMLElement>('[data-menu]')) p.hidden = p.dataset['menu'] !== page;
+    this.panel.scrollTop = 0;
+    this.panel.querySelector<HTMLElement>(page === 'home' ? '.play' : `[data-menu="${page}"] .back`)!.focus();
+  }
+
+  /** Opens the wardrobe or the garage, or goes back to the menu. */
+  private customize(group: LookGroup | null): void {
+    this.panel.hidden = group !== null;
+    this.customizer.root.hidden = group === null;
+    if (group) this.customizer.show(group);
+    else {
+      this.customizer.hide();
+      this.show(this.atTitle ? { group: 'character', close: false, turn: 0 } : null);
+    }
+    this.root.querySelector<HTMLElement>(group ? '.customizer [data-group][aria-pressed=true]' : '[data-customize]')!.focus();
+  }
+
+  private show(portrait: Portrait | null): void {
+    this.portrait = portrait;
+    this.turntable.hidden = portrait === null;
   }
 
   /** Width of the panel over the picture. */
   get covered(): number {
-    return this.customizer.root.offsetWidth;
+    return this.customizer.root.offsetWidth || this.panel.offsetWidth;
   }
 
   get atlasOpen(): boolean {
@@ -214,8 +283,8 @@ export class Ui {
     this.online.textContent = text;
     this.online.hidden = !text;
     this.people.classList.toggle('away', count === null);
-    this.people.replaceChildren(count === null ? 'Sem conexão' : `${count} na cidade `);
-    if (count !== null) this.people.insertAdjacentHTML('beforeend', '<kbd>Tab</kbd>');
+    this.people.querySelector('span')!.textContent = count === null ? 'Sem conexão' : `${count} na cidade`;
+    this.people.querySelector('kbd')!.hidden = count === null;
     this.people.hidden = !text;
   }
 
@@ -240,10 +309,11 @@ export class Ui {
   }
 
   ready(): void {
-    this.root.querySelector<HTMLButtonElement>('[data-customize]')!.disabled = false;
+    for (const button of this.root.querySelectorAll<HTMLButtonElement>('[data-customize]')) button.disabled = false;
     this.status.textContent = 'Centro de Sorocaba, fim de tarde.';
     this.button.disabled = false;
     this.button.focus();
+    this.show({ group: 'character', close: false, turn: 0 });
   }
 
   showLockRefused(): void {
@@ -256,17 +326,19 @@ export class Ui {
   }
 
   setPlaying(playing: boolean): void {
-    this.preview = null;
+    this.atTitle &&= !playing;
+    this.show(null);
     this.customizer.root.hidden = true;
+    this.customizer.hide();
     this.panel.hidden = playing;
     this.root.classList.toggle('playing', playing);
     this.atlas.hidden = true;
     if (playing) {
-      this.status.textContent = 'Pausado';
-      this.button.textContent = 'Continuar';
+      this.status.textContent = 'Jogo pausado';
+      this.button.querySelector('span')!.textContent = 'Continuar';
     } else {
       this.chat.close();
-      this.button.focus();
+      this.openMenu('home');
     }
   }
 
@@ -282,14 +354,28 @@ export class Ui {
     this.street.hidden = !name;
   }
 
-  /** Speed in km/h, or null on foot. */
-  setSpeed(speed: number | null, reverse: boolean): void {
-    const value = speed === null ? '' : String(Math.round(speed));
-    if (!this.isNew('speed', value + (reverse ? 'r' : ''))) return;
+  /** Announces a known place when the player arrives there. */
+  setPlace(name: string): void {
+    if (!this.isNew('place', name) || !name) return;
+    this.place.textContent = name;
+    this.place.hidden = false;
+    // Starts the animation again.
+    this.place.getAnimations().forEach((a) => a.play());
+    this.placeTime = PLACE_TIME;
+  }
+
+  /** Speed in m/s, negative in reverse, or null on foot. */
+  setSpeed(speed: number | null, handbrake: boolean): void {
+    const kmh = Math.round(Math.abs(speed ?? 0) * 3.6);
+    const reverse = (speed ?? 0) < -0.6;
+    const gear = reverse ? 'R' : String(gearAt(speed ?? 0).gear);
+    if (!this.isNew('speed', `${speed === null}|${kmh}|${gear}|${handbrake}`)) return;
     this.speed.hidden = speed === null;
-    this.speedValue.textContent = value;
-    this.unit.textContent = reverse ? 'km/h, ré' : 'km/h';
-    this.needle.setAttribute('stroke-dasharray', `${Math.min(100, ((speed ?? 0) / FULL_DIAL) * 100)} 200`);
+    this.speedValue.textContent = String(kmh);
+    this.gear.textContent = gear;
+    this.gear.classList.toggle('reverse', reverse);
+    this.brake.classList.toggle('on', handbrake);
+    this.needle.setAttribute('stroke-dasharray', `${Math.min(100, (kmh / FULL_DIAL) * 100)} 200`);
   }
 
   setNotice(text: string): void {
@@ -298,17 +384,50 @@ export class Ui {
     this.notice.hidden = !text;
   }
 
-  setHints(hints: Hint[]): void {
-    if (!this.isNew('hints', hints.flat().join('|'))) return;
-    this.hints.hidden = !hints.length;
-    this.hints.replaceChildren(...hints.map(([key, action]) => {
-      const hint = document.createElement('span');
-      hint.innerHTML = keys(key);
-      // As text: it may have the name of somebody.
-      hint.append(` ${action}`);
-      return hint;
-    }));
+  setActions(actions: Action[]): void {
+    // The names come from the code.
+    if (this.isNew('actions', actions.map((a) => a.key + a.name).join('|'))) {
+      this.bar.innerHTML = actions.map((a) => `<div class="action">${icon(a.icon)}<span>${a.name}</span><kbd>${a.key}</kbd></div>`).join('');
+    }
+    actions.forEach(({ held, off = false }, i) => {
+      const { classList } = this.bar.children[i]!;
+      classList.toggle('off', off);
+      classList.toggle('held', held && !off);
+    });
   }
+
+  /** The key E over a car. An empty title hides it. */
+  setPrompt(title: string, detail: string, at: Spot | null): void {
+    this.prompt.hidden = !title;
+    if (!title) return;
+    if (this.isNew('prompt', `${title}|${detail}`)) {
+      // As text: it may have the name of somebody.
+      this.prompt.querySelector('b')!.textContent = title;
+      this.prompt.querySelector('span')!.textContent = detail;
+    }
+    // Behind the camera, it stays where it can be read.
+    place(this.prompt, at ? { x: clamp(at.x, 0.7), y: clamp(at.y, 0.55) } : { x: 0, y: -0.45 });
+  }
+
+  /** Where the own car is, with its distance in metres. Null hides it. */
+  setCarMark(distance: number | null, at: Spot | null): void {
+    this.carMark.hidden = distance === null || at === null || Math.abs(at.x) > 0.96 || Math.abs(at.y) > 0.9;
+    if (this.carMark.hidden) return;
+    const text = `${Math.round(distance!)} m`;
+    if (this.isNew('mark', text)) this.carMark.querySelector('span')!.textContent = text;
+    place(this.carMark, at!);
+  }
+
+  update(dt: number): void {
+    this.chat.update(dt);
+    this.customizer.update();
+    if (this.placeTime > 0 && (this.placeTime -= dt) <= 0) this.place.hidden = true;
+  }
+}
+
+const clamp = (value: number, most: number): number => Math.min(most, Math.max(-most, value));
+function place(element: HTMLElement, { x, y }: Spot): void {
+  element.style.translate = `calc(${((x + 1) * 50).toFixed(2)}vw - 50%) calc(${((1 - y) * 50).toFixed(2)}vh - 100%)`;
 }
 
 /** Keys written in the code, one cap for each. */

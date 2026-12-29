@@ -41,6 +41,7 @@ const CONTROLS: ControlList = [
     ['Tab', 'Quem está na cidade'],
     ['R', 'Voltar à rua mais próxima'],
     ['N', 'Ligar ou desligar o som'],
+    ['K', 'Mostrar ou esconder as teclas'],
     ['Esc', 'Pausar'],
   ]],
 ];
@@ -51,6 +52,9 @@ const STATUS: Record<Exclude<NetStatus, 'online'>, string> = {
   full: 'A cidade está cheia. Você joga sozinho por enquanto.',
   version: 'O jogo foi atualizado. Recarregue a página para jogar com os outros.',
 };
+
+/** The names on the map and over the people are drawn, so the letters have to be there before. */
+const FONTS = ['16px "Barlow Semi Condensed"', 'bold 16px "Barlow Semi Condensed"', '16px Bungee'];
 
 /** Distance from the centre of the small map to its edge, in metres. */
 const MAP_RANGE = { walk: 60, car: 95 };
@@ -104,6 +108,8 @@ async function main(): Promise<void> {
     const [physics, tiles] = await Promise.all([
       PhysicsWorld.create(manifest.area, manifest.terrain),
       Promise.all(manifest.tiles.map((t) => loadTile(t.file))),
+      // Without them, the game goes on with other letters.
+      Promise.allSettled(FONTS.map((f) => document.fonts.load(f, 'ãç'))),
     ]);
     const roads = new RoadIndex();
     for (const tile of tiles) {
@@ -181,13 +187,14 @@ async function main(): Promise<void> {
         if (input.consume('KeyC')) colliders?.toggle();
         if (input.consume('KeyM')) ui.toggleAtlas();
         if (input.consume('KeyN')) ui.toggleSound();
+        if (input.consume('KeyK')) ui.toggleKeys();
         game.step(dt);
       },
       render: (frameTime, alpha) => {
         const now = performance.now();
         // Before the game, because the player may be in the car of somebody.
         others.update(now, frameTime, game.place.x, game.place.z, game.ownCar);
-        game.render(frameTime, alpha, !input.locked, ui.preview, ui.covered);
+        game.render(frameTime, alpha, !input.locked, ui.portrait, ui.covered);
         connection?.update(now, () => game.readState());
         const list = url !== null && input.isDown('Tab');
         if (list || listed) ui.setPlayers(self, list ? others.list() : null);
@@ -198,7 +205,7 @@ async function main(): Promise<void> {
           if (ui.atlasOpen) map.drawLarge(scene);
           else map.drawSmall(scene, game.sim.mode === 'walk' ? MAP_RANGE.walk : MAP_RANGE.car);
         }
-        ui.chat.update(frameTime);
+        ui.update(frameTime);
         free?.update(frameTime, input, stage.camera);
         input.endFrame();
         colliders?.update();

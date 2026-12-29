@@ -1,6 +1,6 @@
 import { CanvasTexture, SRGBColorSpace, Sprite, SpriteMaterial } from 'three';
 
-const FAMILY = '"Trebuchet MS", "Segoe UI", system-ui, sans-serif';
+const FAMILY = '"Barlow Semi Condensed", "Segoe UI", system-ui, sans-serif';
 const PAPER = '#fbf1e0';
 const INK = '#33190f';
 

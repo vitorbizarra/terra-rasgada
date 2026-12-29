@@ -1,0 +1,36 @@
+/** Small drawings of the interface, 24 by 24, made of lines in the colour of the text. */
+const SHAPES = {
+  person: '<circle cx="12" cy="6.5" r="3.5"/><path d="M5 21c0-5 3-8 7-8s7 3 7 8"/>',
+  people: '<circle cx="9" cy="7.5" r="3"/><path d="M3 20c0-4.5 2.5-7 6-7s6 2.5 6 7M16 5.200a3 3 0 0 1 0 5.200M17.5 13.400c2.2.9 3.5 3.3 3.5 6.6"/>',
+  car: '<path d="M3 16v-3.500l2.5-1L8 7h7.500l3 4.5 2.5 1V16z"/><circle cx="7.5" cy="16.5" r="2"/><circle cx="16.5" cy="16.5" r="2"/>',
+  map: '<path d="m3 6 6-2.5 6 2.5 6-2.500V18l-6 2.500L9 18l-6 2.500zM9 3.500V18M15 6v14.5"/>',
+  sound: '<path d="M4 9.500v5h3.500L12 19V5L7.5 9.500zM15.5 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/>',
+  mute: '<path d="M4 9.500v5h3.500L12 19V5L7.5 9.500zM16 9.500l5 5M21 9.500l-5 5"/>',
+  menu: '<path d="M4 6.500h16M4 12h16M4 17.500h16"/>',
+  move: '<path d="M12 3v18M3 12h18M9.5 5.5 12 3l2.5 2.500M9.5 18.5 12 21l2.5-2.500M5.5 9.5 3 12l2.5 2.500M18.5 9.5 21 12l-2.5 2.5"/>',
+  run: '<circle cx="15" cy="4.5" r="2"/><path d="M6 10.5 10 8l4 2-2.5 5 4 2.500V22M11.5 15 9 18.500H4.500M14 10l2 2.500h3.5"/>',
+  jump: '<path d="M12 15V4M7.5 8.5 12 4l4.5 4.500M5 20h14"/>',
+  door: '<path d="M6 21V8l5-5h7v18zM9 10h9M14.5 14H16"/>',
+  brake: '<circle cx="12" cy="12" r="6"/><path d="M12 8.500v4M12 15.200v.1M4.5 6a10 10 0 0 0 0 12M19.5 6a10 10 0 0 1 0 12"/>',
+  horn: '<path d="M4 10v4h3l8 4.500v-13L7 10zM18.5 9.500v5M21.5 7.500v9"/>',
+  seat: '<path d="M8 3.5 9.5 13H17l1.5 7.500M7 3.5 8.5 17H16M8.5 17v3.5"/>',
+  back: '<path d="M4 11a8 8 0 1 1 2 6.500M4 5v6h6"/>',
+  chat: '<path d="M4 5h16v11h-9l-4.5 4V16H4z"/>',
+  styles: '<path d="m12 3 2.7 5.7 6.3.8-4.6 4.3 1.2 6.2-5.6-3-5.6 3 1.2-6.200L3 9.500l6.3-.8z"/>',
+  face: '<circle cx="12" cy="12" r="8.5"/><path d="M8.5 14.500c1.8 2.5 5.2 2.5 7 0M9 9.500v.8M15 9.500v.8"/>',
+  hair: '<path d="M5 20c-1.5-9 1-16 7-16s8.5 7 7 16M8 12c3.5-.3 5.5-1.5 7-4 .3 2 .8 3.2 1.5 4v2.500a4.5 4.5 0 0 1-9 0"/>',
+  clothes: '<path d="m8.5 4-5.5 3 1.8 4.500L7 10.500V20h10v-9.500l2.2 1L21 7l-5.5-3c-1 2.5-6 2.5-7 0z"/>',
+  extras: '<path d="M3 16c5 2.5 13 2.5 18 0M6.5 16.800C6.5 10 8 6.5 9.5 6.500c1 0 1.5.8 2.5.8s1.5-.8 2.5-.8c1.5 0 3 3.5 3 10.3"/>',
+  paint: '<path d="M4 4h13v5H4zM17 6.500h3v5h-8V15M10 15h4v6h-4z"/>',
+  parts: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 3v6.500M12 14.500V21M3 12h6.500M14.5 12H21"/>',
+  dice: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 8.500v.1M15.5 8.500v.1M12 12v.1M8.5 15.500v.1M15.5 15.500v.1"/>',
+  check: '<path d="m4.5 12.5 5 5 10-11"/>',
+  play: '<path d="M7 4.500v15l12-7.500z"/>',
+  keyboard: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6.5 10v.1M10 10v.1M13.5 10v.1M17.5 10v.1M8 14h8"/>',
+  settings: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.500v.1"/>',
+  left: '<path d="M14.5 5 8 12l6.5 7"/>',
+} as const;
+export type Icon = keyof typeof SHAPES;
+
+export const icon = (name: Icon): string => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${SHAPES[name]}</svg>`;

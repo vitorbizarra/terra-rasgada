@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { gearAt } from '../src/audio/sound.ts';
 import { wrapText } from '../src/render/labels.ts';
-import { streetNames } from '../src/ui/cityMap.ts';
+import { placeAt, streetNames } from '../src/ui/cityMap.ts';
 import { SurroundingsIndex } from '../src/world/surroundingsIndex.ts';
 import { tiles } from './harness.ts';
 
@@ -31,5 +31,14 @@ describe('interface and sounds', () => {
     expect(around.leafiness(-338, 300)).toBeGreaterThan(0.5);
     expect(around.isSoft(-363.34, 253.62)).toBe(false);
     expect(around.leafiness(9999, 0)).toBe(0);
+  });
+});
+
+describe('places', () => {
+  it('knows where somebody arrived, and nothing on the way', () => {
+    expect(placeAt(-338, 283)).toBe('Praça Frei Baraúna');
+    expect(placeAt(-50, -4)).toBe('Catedral');
+    expect(placeAt(-14, 30)).toBe('Praça Cel. Fernando Prestes');
+    expect(placeAt(-130, 90)).toBe('');
   });
 });

@@ -6,11 +6,20 @@ const SCALE = 2;
 const COLORS = {
   outside: '#8d6a4c', land: '#e6cfa8', road: '#fff8ea', path: '#f3e4c8', green: '#a9b873', water: '#8fb4ba', building: '#c79a78', edge: '#a87553', ink: '#33190f', paper: '#fbf1e0', earth: '#a8482a',
 };
-/** Names on the large map, where the squares have no data of their own. */
-const PLACES: [name: string, x: number, z: number][] = [
-  ['Praça Frei Baraúna', -338, 283], ['Fórum Velho', -302, 341], ['Largo de São Bento', -190, 200], ['Praça Carlos de Campos', -275, 158],
-  ['Catedral', -58, -8], ['Praça Cel. Fernando Prestes', -14, 22], ['Edifício Antares', -75, 262],
+/** Known places: their names on the large map, and how close somebody has to be to have arrived. */
+const PLACES: [name: string, x: number, z: number, reach: number][] = [
+  ['Praça Frei Baraúna', -338, 283, 34], ['Fórum Velho', -302, 341, 34], ['Largo de São Bento', -190, 200, 32], ['Praça Carlos de Campos', -275, 158, 24],
+  ['Catedral', -58, -8, 28], ['Praça Cel. Fernando Prestes', -14, 22, 36], ['Edifício Antares', -75, 262, 26],
 ];
+/** The place where a point is, or an empty name. */
+export function placeAt(x: number, z: number): string {
+  let name = '', closest = 1;
+  for (const [place, px, pz, reach] of PLACES) {
+    const d = Math.hypot(x - px, z - pz) / reach;
+    if (d < closest) [name, closest] = [place, d];
+  }
+  return name;
+}
 
 export interface MapPoint { x: number; z: number; heading: number }
 export interface MapScene {
@@ -132,7 +141,7 @@ export class CityMap {
     g.arc(nx, ny, 9 * unit, 0, 7);
     g.fill();
     g.fillStyle = COLORS.paper;
-    g.font = `bold ${12 * unit}px "Trebuchet MS", sans-serif`;
+    g.font = `bold ${12 * unit}px "Barlow Semi Condensed", sans-serif`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillText('N', nx, ny + unit);
@@ -162,7 +171,7 @@ export class CityMap {
       g.fillStyle = color;
       g.fillText(text, 0, 0);
     };
-    g.font = '12px "Trebuchet MS", sans-serif';
+    g.font = '500 13px "Barlow Semi Condensed", sans-serif';
     for (const { name, x, z, angle, length } of this.names) {
       if (g.measureText(name).width > length * k) continue;
       g.save();
@@ -171,7 +180,7 @@ export class CityMap {
       write(name, COLORS.ink);
       g.restore();
     }
-    g.font = 'bold 14px "Trebuchet MS", sans-serif';
+    g.font = 'bold 16px "Barlow Semi Condensed", sans-serif';
     for (const [name, x, z] of PLACES) {
       g.save();
       g.translate(...at(x, z));
@@ -179,7 +188,7 @@ export class CityMap {
       g.restore();
     }
     if (scene.car) drawCar(g, ...at(scene.car.x, scene.car.z), 1);
-    g.font = 'bold 13px "Trebuchet MS", sans-serif';
+    g.font = 'bold 15px "Barlow Semi Condensed", sans-serif';
     for (const other of scene.others) {
       const [x, y] = at(other.x, other.z);
       drawPerson(g, x, y, other.heading, 0, 1, colorOfPerson(other.id));
