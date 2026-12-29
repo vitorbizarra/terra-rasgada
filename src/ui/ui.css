@@ -1,0 +1,142 @@
+:root {
+  --earth: #a8482a;
+  --earth-dark: #6b2a18;
+  --paper: #fbf1e0;
+  --ink: #33190f;
+  font-family: 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif;
+  color: var(--ink);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  background: #f3cda0;
+}
+
+canvas {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+}
+
+.panel {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: min(400px, 100vw);
+  padding: clamp(24px, 7vh, 72px) 40px 48px;
+  overflow-y: auto;
+  background: var(--paper);
+  border-right: 10px solid var(--earth);
+}
+
+h1 {
+  margin: 0;
+  font-size: 46px;
+  line-height: 0.95;
+  letter-spacing: -0.02em;
+  color: var(--earth);
+}
+
+.status {
+  margin: 14px 0 26px;
+  font-size: 16px;
+}
+
+.status.error {
+  color: #9b1c1c;
+  font-weight: bold;
+}
+
+button {
+  padding: 12px 26px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--earth);
+  color: var(--paper);
+  font-family: inherit;
+  font-size: 17px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+button:hover {
+  background: var(--earth-dark);
+}
+
+button:focus-visible,
+a:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+dl {
+  margin: 34px 0 0;
+  font-size: 15px;
+}
+
+dl div {
+  display: grid;
+  grid-template-columns: 112px 1fr;
+  gap: 12px;
+  padding: 7px 0;
+  border-top: 1px solid #e3cfb1;
+}
+
+dt {
+  font-weight: bold;
+}
+
+dd {
+  margin: 0;
+}
+
+.street {
+  position: fixed;
+  left: 24px;
+  bottom: 24px;
+  max-width: 60vw;
+  padding: 8px 14px 8px 12px;
+  border-left: 6px solid var(--earth);
+  background: rgb(251 241 224 / 0.92);
+  font-size: 18px;
+  font-weight: bold;
+}
+
+#ui:not(.playing) .street {
+  display: none;
+}
+
+.credits {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  padding: 4px 8px;
+  background: rgb(251 241 224 / 0.85);
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.debug {
+  position: fixed;
+  top: 8px;
+  right: 8px;
+  margin: 0;
+  padding: 8px 10px;
+  background: rgb(20 12 8 / 0.75);
+  color: #ffe9cf;
+  font: 12px/1.5 Consolas, monospace;
+  pointer-events: none;
+}

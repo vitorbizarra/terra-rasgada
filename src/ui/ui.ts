@@ -1,0 +1,64 @@
+import './ui.css';
+
+export type ControlList = [keys: string, action: string][];
+
+/** All of the HTML interface: start and pause panel, street name and credits. */
+export class Ui {
+  private readonly root: HTMLElement;
+  private readonly panel: HTMLElement;
+  private readonly status: HTMLElement;
+  private readonly button: HTMLButtonElement;
+  private readonly street: HTMLElement;
+  private streetName = '';
+
+  constructor(root: HTMLElement, controls: ControlList, onStart: () => void) {
+    this.root = root;
+    root.innerHTML = `
+      <div class="street" hidden></div>
+      <section class="panel" aria-labelledby="title">
+        <h1 id="title">Terra Rasgada</h1>
+        <p class="status" role="status">Carregando o Centro de Sorocaba…</p>
+        <button type="button" disabled>Explorar</button>
+        <dl>${controls.map(([k, a]) => `<div><dt>${k}</dt><dd>${a}</dd></div>`).join('')}</dl>
+      </section>
+      <a class="credits" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© colaboradores do OpenStreetMap</a>`;
+    this.panel = root.querySelector('.panel')!;
+    this.status = root.querySelector('.status')!;
+    this.button = root.querySelector('button')!;
+    this.street = root.querySelector('.street')!;
+    this.button.addEventListener('click', onStart);
+  }
+
+  ready(): void {
+    this.status.textContent = 'Centro de Sorocaba, fim de tarde.';
+    this.button.disabled = false;
+    this.button.focus();
+  }
+
+  showLockRefused(): void {
+    this.status.textContent = 'O navegador não liberou o mouse. Espere um segundo e clique de novo.';
+  }
+
+  fail(message: string): void {
+    this.status.textContent = message;
+    this.status.classList.add('error');
+  }
+
+  setPlaying(playing: boolean): void {
+    this.panel.hidden = playing;
+    this.root.classList.toggle('playing', playing);
+    if (playing) {
+      this.status.textContent = 'Pausado';
+      this.button.textContent = 'Continuar';
+    } else {
+      this.button.focus();
+    }
+  }
+
+  setStreet(name: string): void {
+    if (name === this.streetName) return;
+    this.streetName = name;
+    this.street.textContent = name;
+    this.street.hidden = !name;
+  }
+}
