@@ -7,6 +7,7 @@ import { FORUM, FORUM_BACK } from './forum.ts';
 import { LARGO } from './largo.ts';
 export { CROSSING_AXIS, REGISTRY_YARD } from './barauna.ts';
 export { pavement as FORUM_PAVEMENT } from './forum.ts';
+export { CAR_PARK_WALLS } from './carlos.ts';
 export { SCHOOL_YARD } from './barBlock.ts';
 import { cm, headingTo, landmark, mid, onWall, row, strip } from './placing.ts';
 import type { Places, Ring, XZ } from './placing.ts';
@@ -135,6 +136,7 @@ export const PLACES: Places = {
 
   greenSquares: ['w1068690142', 'w1068690143'],
 
+  sidewalks: CARLOS.sidewalks,
   plazas: [
     bentoSquare,
     ...LARGO.plazas,

@@ -122,7 +122,7 @@ interface BuildingShape {
 }
 
 const NO_PLACES: Places = {
-  buildings: {}, streets: {}, extraBuildings: [], greenSquares: [], plazas: [], greens: [], bare: [], woods: [], designed: [], props: [], landmarks: [], paving: [],
+  buildings: {}, streets: {}, extraBuildings: [], greenSquares: [], plazas: [], sidewalks: [], greens: [], bare: [], woods: [], designed: [], props: [], landmarks: [], paving: [],
 };
 
 /** All rings go the same way round, or overlapping ones would cancel each other. */
@@ -837,7 +837,7 @@ function buildLayers(
     return free;
   };
   const road = claim(smoothJunctions([...areaOf((r) => r.use === 'vehicle'), ...ends.road], roads, CORNER_RADIUS, walls));
-  const sidewalk = claim([...smoothJunctions([...kerbs, ...ends.sidewalk], roads, CORNER_RADIUS / 2, []), ...areaOf((r) => r.use === 'pedestrian' && r.kind !== 'pedestrian')]);
+  const sidewalk = claim([...smoothJunctions([...kerbs, ...ends.sidewalk], roads, CORNER_RADIUS / 2, []), ...areaOf((r) => r.use === 'pedestrian' && r.kind !== 'pedestrian'), ...joined(places.sidewalks)]);
   const promenade = claim([...areaOf((r) => r.kind === 'pedestrian'), ...joined(places.plazas)]);
   const riverArea = claim(river);
   const waterArea = claim(water);

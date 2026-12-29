@@ -33,11 +33,17 @@ const square: Ring = [[-288, 109], [-264, 104], [-226, 149], [-229, 155], [-250,
 const walk: Ring = rect(-4, 66, 1.5, FRONT + 0.6);
 const north: Ring = [[-286, 105.5], [-284, 104], [-272.6, 97.2], [-269.8, 98.6], [-261.8, 100.2], [-259, 103.2], [-262, 105], [-268, 104.6]];
 const lot: Ring = rect(S.end, 65.5, FRONT, 18);
-/** Car park at the corner of Rua Cesário Mota: from the old house, around the cut corner, to the white hall. */
-const PARK = { house: [-274.2, 149.9] as XZ, east: [-259.9, 162.4] as XZ, south: [-262, 168.3] as XZ, hall: [-280, 179] as XZ, inside: [-275, 163] as XZ };
-const carPark: Ring = [PARK.house, PARK.east, PARK.south, PARK.hall, [-290.6, 161]];
+/**
+ * Car park at the corner of Rua Cesário Mota. One wall goes on from the front of the old house, along the
+ * lane, and the other from the white hall, along the street.
+ */
+const PARK = { house: [-274.75, 149.26] as XZ, corner: [-262.7, 167.26] as XZ, hall: [-280, 179.36] as XZ, inside: [-275, 163] as XZ };
+export const CAR_PARK_WALLS = [[PARK.house, PARK.corner], [PARK.corner, PARK.hall]] as const;
+const carPark: Ring = [PARK.house, PARK.corner, PARK.hall, [-290.6, 161]];
+/** The sidewalk of the lane is wide there, up to the walls and the front of the house. */
+const carParkWalk: Ring = [[-279, 142.3], PARK.house, PARK.corner, PARK.hall, [-276, 178], [-259.4, 166.5], [-259.4, 164], [-269.4, 149.1], [-274.2, 142]];
 /** Reaches under the sidewalk, the walls and the neighbours, so that no earth shows. */
-const carParkFloor: Ring = [[-274.6, 149.2], [-259, 162.2], [-261.2, 169], [-280, 180], [-292.2, 160]];
+const carParkFloor: Ring = [PARK.house, PARK.corner, [-280, 180], [-292.2, 160]];
 
 const BAYS = { from: 11.5, to: 43, d0: -2.4, d1: -7.6, width: 2.55 };
 const spaces = Math.floor((BAYS.to - BAYS.from) / BAYS.width);
@@ -63,7 +69,8 @@ export const CARLOS = {
   ] satisfies Places['extraBuildings'],
 
   plazas: [square, walk, north, lot, carParkFloor] satisfies Ring[],
-  designed: [square, walk, north, lot, carParkFloor] satisfies Ring[],
+  sidewalks: [carParkWalk] satisfies Ring[],
+  designed: [square, walk, north, lot, carParkFloor, carParkWalk] satisfies Ring[],
 
   landmarks: [
     landmark('tileKiosk', C(KIOSK.s, KIOSK.d), TO_LANE),
@@ -72,7 +79,7 @@ export const CARLOS = {
     front('greenOffices', S.green, S.lab), front('labFront', S.lab, S.cars), front('carShop', S.cars, S.glass), front('glassShop', S.glass, S.gate), front('gateHall', S.gate, S.blue), front('blueFrame', S.blue, S.end),
     { ...landmark('antennas', C(35, 28.7), TO_LANE), lift: 48 },
     { ...onWall('roundGable', [-274.75, 149.26], [-278.58, 143], [-285, 151]), lift: 7.2 },
-    onWall('lotFence', PARK.house, PARK.east, PARK.inside), onWall('lotCorner', PARK.east, PARK.south, PARK.inside), onWall('lotEntrance', PARK.south, PARK.hall, PARK.inside),
+    onWall('lotFence', PARK.house, PARK.corner, PARK.inside), onWall('lotEntrance', PARK.corner, PARK.hall, PARK.inside),
     onWall('monsterWall', [-280, 179.4], [-287.9, 184.3], [-288, 175]), onWall('clinicSide', [-274.75, 149.26], [-291.82, 159.76], [-285, 151]),
     landmark('carShed', [-281.4, 156.6], headingTo([0, 0], [0.524, 0.852])), landmark('carShed', [-282.4, 169.6], headingTo([0, 0], [0.862, -0.506])),
     ...([[-245.5, 152], [-237.2, 146]] as XZ[]).map((p, i) => landmark('railedBed', p, ALONG + (i ? 0 : 0.9))),

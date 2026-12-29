@@ -11,7 +11,7 @@ import { Terrain } from '../shared/terrain.ts';
 import { overlapArea, toPath } from '../tools/map/geometry.ts';
 import type { Path } from '../tools/map/geometry.ts';
 import { PLACES } from '../tools/map/places.ts';
-import { CROSSING_AXIS, FORUM_PAVEMENT, REGISTRY_YARD, SCHOOL_YARD } from '../tools/map/places.ts';
+import { CAR_PARK_WALLS, CROSSING_AXIS, FORUM_PAVEMENT, REGISTRY_YARD, SCHOOL_YARD } from '../tools/map/places.ts';
 import { createHarness, insideBuilding, manifest, tiles } from './harness.ts';
 
 const landmarks = tiles.flatMap((t) => t.landmarks);
@@ -352,6 +352,23 @@ describe('gardens and yards', () => {
     const open = ends.filter((p, i) => !ends.some((q, k) => k >> 1 !== i >> 1 && Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 0.3));
     // Three runs: one on the side of the church, and two around the way in to the garage.
     expect(open).toHaveLength(6);
+  });
+
+  it('have the walls of the corner car park in line with the sidewalk', () => {
+    const sidewalk = tiles.flatMap((t) => t.surfaces.sidewalk);
+    const bare: string[] = [];
+    for (const [a, b] of CAR_PARK_WALLS) {
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]), [ux, uz] = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+      for (let s = 0.3; s < l - 0.3; s += 0.5) {
+        const [x, z] = [a[0] + ux * s + uz * 0.4, a[1] + uz * s - ux * 0.4];
+        if (!sidewalk.some((p) => insidePolygon(x, z, p))) bare.push(`${x.toFixed(1)}, ${z.toFixed(1)}`);
+      }
+    }
+    expect(bare).toEqual([]);
+    // The two streets meet at a right angle.
+    const [[a, b], [, c]] = CAR_PARK_WALLS;
+    const turn = ((a[0] - b[0]) * (c[0] - b[0]) + (a[1] - b[1]) * (c[1] - b[1])) / Math.hypot(a[0] - b[0], a[1] - b[1]) / Math.hypot(c[0] - b[0], c[1] - b[1]);
+    expect(Math.abs(turn)).toBeLessThan(0.1);
   });
 
   it('are closed by walls and buildings', () => {

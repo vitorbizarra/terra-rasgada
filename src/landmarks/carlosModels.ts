@@ -165,18 +165,16 @@ const lotBoard = (x: number): Part[] => [
 ];
 const boardText = (x: number): EngravedText => lettering('ESTACIONAMENTO', x, 3.95, 1.5, 0.28, 0x1f3f8f, '#ffffff', 0.16);
 
-/** Car park on the side of the square. The way in is beside the corner. */
-export const lotFence = (): LandmarkModel => ({ parts: [...meshWall(-1.7, 9.5), ...lotBoard(-1.7)], texts: [boardText(-1.7)] });
-/** Cut corner of the car park. */
-export const lotCorner = (): LandmarkModel => ({ parts: meshWall(-3.12, 3.12) });
+/** Car park on the side of the square, from the corner to the old house, with a way in between two walls. */
+export const lotFence = (): LandmarkModel => ({ parts: [...meshWall(-10.83, -0.7), ...meshWall(4.3, 10.83), ...lotBoard(4.3)], texts: [boardText(4.3)] });
 
 /** Car park on the side of Rua Cesário Mota, with its name on the wall and a ticket booth. */
 export const lotEntrance = (): LandmarkModel => ({
   parts: [
-    ...meshWall(-10.4, 3.4), ...lotBoard(3.4),
-    box(8.9, -0.9, SUNK, 2.5, 2.9, 1.8, RAIL_BLUE, { solid: 'wall' }), box(8.9, -0.9, 2.5, 2.62, 3.3, 2.2, 0xd8d6ce, { under: true }), plate(rect(8.2, 1.1, 2.1, 1.1), 0, 0.03, DARK), ...[0.5, 0.9, 1.3, 1.7, 2.1].map((y) => plate(rect(9.6, y, y + 0.14, 1.1), 0, 0.03, y === 1.3 ? 0xf0c52e : 0xe9e8e4)),
+    ...meshWall(-10.55, 1.6), ...lotBoard(1.6), ...meshWall(8.25, 10.55),
+    box(6.9, -0.9, SUNK, 2.5, 2.9, 1.8, RAIL_BLUE, { solid: 'wall' }), box(6.9, -0.9, 2.5, 2.62, 3.3, 2.2, 0xd8d6ce, { under: true }), plate(rect(6.2, 1.1, 2.1, 1.1), 0, 0.03, DARK), ...[0.5, 0.9, 1.3, 1.7, 2.1].map((y) => plate(rect(7.6, y, y + 0.14, 1.1), 0, 0.03, y === 1.3 ? 0xf0c52e : 0xe9e8e4)),
   ],
-  texts: [lettering('ESTACIONAMENTO', -3.4, 0.62, 9.6, 0.62, 0xe6e3da, '#24428c', 0.13), boardText(3.4)],
+  texts: [lettering('ESTACIONAMENTO', -4.5, 0.62, 9.6, 0.62, 0xe6e3da, '#24428c', 0.13), boardText(1.6)],
 });
 
 /** Tall wall beside the car park, painted from end to end: a purple monster and red letters. */

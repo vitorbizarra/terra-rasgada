@@ -70,6 +70,8 @@ export interface Places {
   /** Squares that are gardens. The others are mainly paved. */
   greenSquares: string[];
   plazas: Ring[];
+  /** Where a sidewalk is wider than the usual. */
+  sidewalks: Ring[];
   greens: Ring[];
   /** Gardens of bare earth, inside the greens. */
   bare: Ring[];
