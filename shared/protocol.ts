@@ -7,7 +7,7 @@ import type { Look } from './look.ts';
  */
 
 /** Change it with any change to the messages or to the lists of looks. */
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
 export const MULTIPLAYER_PATH = '/multiplayer';
 /** Updates per second, in both directions. */
 export const SEND_RATE = 15;

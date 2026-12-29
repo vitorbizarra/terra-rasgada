@@ -40,3 +40,22 @@ export function loft(g: GeometryBuilder, rings: Ring[], paint: Paint, sides?: re
   cap(rings[0]!, -1, 0);
   cap(rings.at(-1)!, 1, rings.length - 2);
 }
+
+/** Thin bar through some points, in any direction. */
+export function tube(g: GeometryBuilder, points: readonly Point[], r: number, color: Color): void {
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1]!, b = points[i]!;
+    const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]] as const, l = Math.hypot(...d) || 1;
+    const [x, y, z] = [d[0] / l, d[1] / l, d[2] / l];
+    // Two directions across it.
+    const flat = Math.hypot(x, z);
+    const u: Point = flat > 0.1 ? [-z / flat, 0, x / flat] : [1, 0, 0];
+    const v: Point = [y * u[2] - z * u[1], z * u[0] - x * u[2], x * u[1] - y * u[0]];
+    const side = (k: number): Point => (k % 2 ? v : u).map((c) => (k < 2 ? c : -c)) as Point;
+    for (let k = 0; k < 4; k++) {
+      const p = side(k), q = side((k + 1) % 4);
+      const at = (from: Point, o: Point): Point => [from[0] + o[0] * r, from[1] + o[1] * r, from[2] + o[2] * r];
+      faceTo(g, [at(a, p), at(b, p), at(b, q), at(a, q)], color, p[0] + q[0], p[1] + q[1], p[2] + q[2]);
+    }
+  }
+}

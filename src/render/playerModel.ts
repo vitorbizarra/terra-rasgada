@@ -1,7 +1,8 @@
 import { Bone, Group, MathUtils, MeshLambertMaterial, Skeleton, SkinnedMesh, Sphere, Vector3 } from 'three';
+import { choiceOf } from '../../shared/look.ts';
 import type { Look } from '../../shared/look.ts';
 import type { Seat } from '../../shared/seats.ts';
-import { JOINTS, buildCharacter } from './characterGeometry.ts';
+import { HEIGHT, JOINTS, buildCharacter } from './characterGeometry.ts';
 import type { Joint } from './characterGeometry.ts';
 
 /** What the model needs to know about somebody on foot. The position is that of the feet. */
@@ -35,6 +36,7 @@ export class PlayerModel {
   private moving = 0;
   private running = 0;
   private flying = 0;
+  private size: number;
 
   constructor(look: Look) {
     const bones = JOINTS.map(({ at, parent }) => {
@@ -47,6 +49,7 @@ export class PlayerModel {
       if (parent >= 0) bones[parent]!.add(bones[i]!);
     });
     this.bones = Object.fromEntries(JOINTS.map((j, i) => [j.name, bones[i]!])) as Record<Joint, Bone>;
+    this.size = HEIGHT[choiceOf(look, 'height')];
     this.mesh = new SkinnedMesh(buildCharacter(look), material);
     this.mesh.add(bones[0]!);
     this.mesh.updateMatrixWorld(true);
@@ -60,6 +63,7 @@ export class PlayerModel {
   setLook(look: Look): void {
     this.mesh.geometry.dispose();
     this.mesh.geometry = buildCharacter(look);
+    this.size = HEIGHT[choiceOf(look, 'height')];
   }
 
   dispose(): void {
@@ -71,6 +75,7 @@ export class PlayerModel {
     const b = this.bones;
     this.root.position.set(state.x, state.y, state.z);
     this.root.rotation.set(0, state.heading, 0);
+    this.mesh.scale.setScalar(this.size);
     this.time += dt;
     const { speed } = state;
     this.moving = MathUtils.damp(this.moving, Math.min(1, speed / 1.8), 11, dt);
@@ -111,6 +116,8 @@ export class PlayerModel {
     const b = this.bones;
     this.root.position.set(SEAT.x, SEAT.y - HIPS[1], SEAT.z);
     this.root.rotation.set(0, 0, 0);
+    // Every seat fits the same size.
+    this.mesh.scale.setScalar(1);
     b.hips.position.set(...HIPS);
     b.hips.rotation.set(0, 0, 0);
     b.spine.rotation.set(0.2, 0, 0);
@@ -133,6 +140,8 @@ export class PlayerModel {
     this.time += dt;
     this.root.position.set(seat.x, seat.y - HIPS[1], seat.z);
     this.root.rotation.set(0, seat.heading, 0);
+    // Every seat fits the same size.
+    this.mesh.scale.setScalar(1);
     b.hips.position.set(...HIPS);
     b.hips.rotation.set(0, 0, 0);
     b.spine.rotation.set(seat.floor ? 0.1 : 0.2, 0, 0);

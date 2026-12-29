@@ -1,4 +1,4 @@
-import { LOOK, LOOK_KEYS, optionsOf, shuffleLook } from '../../shared/look.ts';
+import { LOOK, LOOK_KEYS, groupOf, optionsOf, shuffleLook } from '../../shared/look.ts';
 import type { Look, LookGroup, LookKey } from '../../shared/look.ts';
 
 const GROUPS: [LookGroup, string][] = [['character', 'Personagem'], ['car', 'Carro']];
@@ -25,7 +25,7 @@ export class Customizer {
       <div class="tabs" role="group" aria-label="O que personalizar">
         ${GROUPS.map(([id, name]) => `<button type="button" data-group="${id}">${name}</button>`).join('')}
       </div>
-      ${GROUPS.map(([id]) => `<form data-fields="${id}">${LOOK_KEYS.filter((k) => LOOK[k].group === id).map(field).join('')}</form>`).join('')}
+      ${GROUPS.map(([id]) => `<form data-fields="${id}">${LOOK_KEYS.filter((k) => groupOf(k) === id).map(field).join('')}</form>`).join('')}
       <div class="actions">
         <button type="button" class="second" data-shuffle>Sortear</button>
         <button type="button" data-done>Pronto</button>

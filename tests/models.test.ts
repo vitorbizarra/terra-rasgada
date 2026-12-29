@@ -1,8 +1,8 @@
 import { Vector3 } from 'three';
 import type { SkinnedMesh } from 'three';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_LOOK, LOOK, shuffleLook } from '../shared/look.ts';
-import type { Look } from '../shared/look.ts';
+import { DEFAULT_LOOK, LOOK, STYLES, optionsOf, shuffleLook } from '../shared/look.ts';
+import type { Look, LookKey } from '../shared/look.ts';
 import { CAR } from '../src/config/tuning.ts';
 import { CarModel, createCarState } from '../src/render/carModel.ts';
 import { PlayerModel } from '../src/render/playerModel.ts';
@@ -31,9 +31,9 @@ describe('character', () => {
       model.walk(state(), 1 / 60);
       const { low, high } = extent(model);
       expect(low.y).toBeGreaterThan(-0.03);
-      expect(high.y).toBeGreaterThan(1.74);
-      expect(high.y).toBeLessThan(2.05);
-      expect(high.x - low.x).toBeLessThan(0.95);
+      expect(high.y).toBeGreaterThan(1.65);
+      expect(high.y).toBeLessThan(2.16);
+      expect(high.x - low.x).toBeLessThan(1);
     }
   });
 
@@ -49,6 +49,38 @@ describe('character', () => {
   });
 });
 
+describe('options', () => {
+  const picture = (look: Look, key: LookKey): string => {
+    const car = key.startsWith('car');
+    const root = car ? new CarModel(look).root : new PlayerModel(look).root;
+    // Shape and colours, of the wheels and the lights too.
+    return root.children.filter((c) => c.visible).map((c) => {
+      const g = (c as SkinnedMesh).geometry;
+      return ['position', 'color'].map((n) => {
+        let sum = 7;
+        for (const v of g?.getAttribute(n)?.array ?? []) sum = (sum * 31 + Math.round(v * 5000)) % 1e9;
+        return sum;
+      }).join();
+    }).join('|') + (car ? String(((root.children[1] as SkinnedMesh).material as { opacity: number }).opacity) : '');
+  };
+  // With everything that has a colour of its own.
+  const full: Look = { ...DEFAULT_LOOK, top: 4, neck: 1, backpack: 1, makeup: 3, carDecal: 1, carBody: 1 };
+  const drawn = (Object.keys(LOOK) as LookKey[]).filter((k) => k !== 'carHorn' && k !== 'height');
+
+  it.each(drawn)('draws every option of %s in its own way', (key) => {
+    const seen = optionsOf(key).map((_, i) => picture({ ...full, ...(key === 'hair' || key === 'hairColor' ? { hat: 1 } : {}), [key]: i }, key));
+    expect(new Set(seen).size).toBe(seen.length);
+  });
+
+  it('builds every style without holes in the numbers', () => {
+    for (const { look } of STYLES) {
+      for (const root of [new PlayerModel({ ...DEFAULT_LOOK, ...look }).root, new CarModel({ ...DEFAULT_LOOK, ...look }).root]) {
+        for (const c of root.children) for (const v of (c as SkinnedMesh).geometry?.getAttribute('position')?.array ?? []) expect(Number.isFinite(v)).toBe(true);
+      }
+    }
+  });
+});
+
 describe('car', () => {
   const bodies = LOOK.carBody.choices.map((_, carBody): Look => ({ ...DEFAULT_LOOK, carBody }));
 
@@ -59,7 +91,8 @@ describe('car', () => {
     expect(Math.max(-min.z, max.z)).toBeLessThan(CAR.halfLength + 0.06);
     // The mirrors stick out.
     expect(max.x).toBeLessThan(CAR.halfWidth + 0.15);
-    expect(max.y).toBeLessThan(0.9);
+    // What goes over the roof is not here: these cars have nothing on it.
+    expect(max.y).toBeLessThan(1);
   });
 
   it.each(bodies)('has room for the driver', (look) => {

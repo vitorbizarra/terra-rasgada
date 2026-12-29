@@ -5,7 +5,7 @@ import { WebSocket } from 'ws';
 import { attachMultiplayer } from '../server/multiplayer.ts';
 import { addTag } from '../server/page.ts';
 import { Room } from '../server/room.ts';
-import { DEFAULT_LOOK, LOOK, LOOK_KEYS, MAX_CHAT, MAX_NICK, cleanChat, cleanLook, cleanNick, optionsOf, shuffleLook } from '../shared/look.ts';
+import { DEFAULT_LOOK, LOOK, LOOK_KEYS, MAX_CHAT, MAX_NICK, STYLES, cleanChat, cleanLook, cleanNick, firstLook, groupOf, matters, optionsOf, shuffleLook } from '../shared/look.ts';
 import { GRACE, MAX_PLAYERS, MULTIPLAYER_PATH, PROTOCOL, STATE, STATE_LENGTH, isState } from '../shared/protocol.ts';
 import type { NetState, ServerMessage } from '../shared/protocol.ts';
 import { passengerSeats } from '../shared/seats.ts';
@@ -21,6 +21,27 @@ const at = (change: Partial<Record<keyof typeof STATE, number>> = {}): NetState 
 };
 
 describe('looks and nicks', () => {
+  it('keeps what somebody saved before there were more options', () => {
+    // The order of the first options is what the old looks mean.
+    expect(LOOK.hair.choices.slice(0, 9).map(([id]) => id)).toEqual(['short', 'none', 'buzz', 'curly', 'afro', 'long', 'ponytail', 'bun', 'mohawk']);
+    expect(LOOK.top.choices.slice(0, 6).map(([id]) => id)).toEqual(['tshirt', 'tank', 'striped', 'plaid', 'hoodie', 'jacket']);
+    expect(LOOK.carBody.choices.slice(0, 4).map(([id]) => id)).toEqual(['hatch', 'sedan', 'pickup', 'convertible']);
+    expect(cleanLook({ hair: 5, carBody: 3 })).toEqual({ ...DEFAULT_LOOK, hair: 5, carBody: 3 });
+  });
+
+  it('starts with a ready style, and with people of both figures', () => {
+    const figures = new Set(Array.from({ length: 40 }, (_, i) => firstLook(() => i / 40).figure));
+    expect(figures.size).toBe(2);
+    for (const { look, group } of STYLES) for (const key of Object.keys(look)) expect(groupOf(key as never)).toBe(group);
+  });
+
+  it('only asks what changes something', () => {
+    expect(matters({ ...DEFAULT_LOOK, hat: 1 }, 'hatColor')).toBe(false);
+    expect(matters(DEFAULT_LOOK, 'hatColor')).toBe(true);
+    const dress = { ...DEFAULT_LOOK, top: LOOK.top.choices.findIndex(([id]) => id === 'dress') };
+    expect(matters(dress, 'bottom')).toBe(false);
+  });
+
   it('replace what is not valid', () => {
     expect(cleanLook({ skin: 3, hair: -1, hat: 999, top: 1.5, bottom: '2', __proto__: { beard: 1 }, other: 1 })).toEqual({ ...DEFAULT_LOOK, skin: 3 });
     for (const bad of [null, 5, 'x', []]) expect(cleanLook(bad)).toEqual(DEFAULT_LOOK);

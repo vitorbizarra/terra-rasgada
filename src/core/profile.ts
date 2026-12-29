@@ -1,4 +1,4 @@
-import { DEFAULT_LOOK, cleanLook, cleanNick } from '../../shared/look.ts';
+import { cleanLook, cleanNick, firstLook } from '../../shared/look.ts';
 import type { Profile } from '../net/connection.ts';
 
 const KEY = 'terra-rasgada:profile';
@@ -12,7 +12,9 @@ export function loadProfile(): Profile {
     // Starts again with the default.
   }
   const nick = cleanNick(saved.nick) || `Visitante ${100 + Math.floor(Math.random() * 900)}`;
-  return { nick, look: saved.look ? cleanLook(saved.look) : { ...DEFAULT_LOOK } };
+  const profile = { nick, look: saved.look ? cleanLook(saved.look) : firstLook() };
+  if (!saved.look) saveProfile(profile);
+  return profile;
 }
 
 export function saveProfile(profile: Profile): void {
