@@ -5,6 +5,7 @@ import type { P3, Part } from '../landmarks/parts.ts';
 import { corners, placer } from '../landmarks/placement.ts';
 import type { Extra, GeometryBuilder, Point } from './geometryBuilder.ts';
 import { FACADE } from './materials.ts';
+import { engravedKey } from './signs.ts';
 import type { Label } from './signs.ts';
 
 const PLAIN: Extra = [0, -1, FACADE.plain, 0];
@@ -25,7 +26,7 @@ export function addLandmark(g: GeometryBuilder, l: Landmark, labels: Label[]): v
     const place = placer(l, t.turn);
     const [x, y, z] = place([t.x, t.y, t.z]);
     const ahead = place([t.x, t.y, t.z + 1]);
-    labels.push({ text: t.text, engraved: true, x, y, z, nx: ahead[0] - x, nz: ahead[2] - z, width: t.width, height: t.height });
+    labels.push({ text: t.text, engraved: engravedKey(t), x, y, z, nx: ahead[0] - x, nz: ahead[2] - z, width: t.width, height: t.height });
   }
 }
 

@@ -1,14 +1,15 @@
 import { BufferAttribute, BufferGeometry, Mesh, MeshLambertMaterial } from 'three';
 import type { Tile } from '../../shared/mapFormat.ts';
 import { landmarkModel } from '../landmarks/models.ts';
+import type { EngravedText } from '../landmarks/parts.ts';
 import type { AtlasStyle } from './textAtlas.ts';
 import { TextAtlas } from './textAtlas.ts';
 
 /** Flat text: centre, direction that it faces (unit vector) and size. */
 export interface Label {
   text: string;
-  /** Belongs to a landmark, which sets its colours. */
-  engraved?: true;
+  /** Key of the text of a landmark, which sets its own colours. */
+  engraved?: string;
   x: number;
   y: number;
   z: number;
@@ -29,6 +30,9 @@ const SHOP_STYLES: AtlasStyle[] = [
 const ENGRAVED_STYLE: AtlasStyle = { background: '#f1ece0', color: '#7d7668' };
 const STREET_STYLE: AtlasStyle = { background: '#17478f', color: '#ffffff' };
 
+/** The same words can have other colours in another place. */
+export const engravedKey = ({ text, background = ENGRAVED_STYLE.background, ink = ENGRAVED_STYLE.color }: EngravedText): string => `engraved/${text}/${background}/${ink}`;
+
 export const PLATE = { width: 1.5, height: 0.32, y: 2.75 };
 
 const short = (name: string): string =>
@@ -43,10 +47,10 @@ export class SignPainter {
   constructor(tiles: Tile[]) {
     const trades = new Set(tiles.flatMap((t) => t.buildings.map((b) => b.trade)).filter((t) => t !== undefined));
     const streets = new Set(tiles.flatMap((t) => t.signs.flatMap((s) => s.plates.map((p) => p.name))));
-    const engraved = new Map(tiles.flatMap((t) => t.landmarks.flatMap((l) => landmarkModel(l.kind).texts ?? [])).map((t) => [t.text, t]));
+    const engraved = new Map(tiles.flatMap((t) => t.landmarks.flatMap((l) => landmarkModel(l.kind).texts ?? [])).map((t) => [engravedKey(t), t]));
     this.atlas = new TextAtlas([
-      ...[...engraved.values()].map(({ text, background, ink }) => ({
-        key: `engraved/${text}`,
+      ...[...engraved].map(([key, { text, background, ink }]) => ({
+        key,
         text,
         style: { background: background ?? ENGRAVED_STYLE.background, color: ink ?? ENGRAVED_STYLE.color },
       })),
@@ -74,7 +78,7 @@ export class SignPainter {
       }
       index.push(first, first + 1, first + 2, first, first + 2, first + 3);
     };
-    for (const s of shops) add(`${s.engraved ? 'engraved' : 'shop'}/${s.text}`, s);
+    for (const s of shops) add(s.engraved ?? `shop/${s.text}`, s);
     for (const s of tile.signs) {
       s.plates.forEach((p, i) => {
         const y = s.position[1] + PLATE.y - i * (PLATE.height + 0.04);
