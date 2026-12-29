@@ -65,8 +65,8 @@ O relatório conta o que foi descartado e mostra a área construída de cada blo
 
 - **Do OpenStreetMap:** traçado, nome e sentido das ruas, contorno de 619 prédios, tipo de parte do comércio, semáforos, praças, áreas verdes e água.
 - **Relevo:** vem do SRTM, com um ponto a cada 25 m, suavizado para apagar o efeito dos prédios sobre a medição do satélite. A diferença entre o ponto mais baixo e o mais alto é de 54 m.
-- **Lugares feitos à mão:** Largo de São Bento, Praça Frei Baraúna com o obelisco, Fórum Velho, Catedral, Praça Cel. Fernando Prestes, Mercado Municipal, relógio da Praça Nicolau Scarpa, Biblioteca Infantil, Palacete Scarpa e Estação Ferroviária. As formas e cores seguem fotos, mas as medidas são aproximadas. A posição de jardins, caminhos, palmeiras, bancos, bustos e pergolado também é aproximada. Nenhuma foto é usada no jogo.
-- **Prédios gerados:** o OSM tem poucos prédios em 9 dos 16 blocos. Para a cidade não ficar vazia, o pipeline preenche os lotes livres com 1.857 casas, lojas, muros e edifícios plausíveis, mas inventados. Eles têm `generated: true` nos blocos.
+- **Lugares feitos à mão:** Largo de São Bento, Praça Frei Baraúna com o obelisco, Fórum Velho, Catedral, Praça Cel. Fernando Prestes, Mercado Municipal, relógio da Praça Nicolau Scarpa, Biblioteca Infantil, Palacete Scarpa, Estação Ferroviária e o bar da esquina da Praça Frei Baraúna, com a floricultura e a garagem de sinuca. As formas e cores seguem fotos, mas as medidas são aproximadas. A posição de jardins, caminhos, palmeiras, bancos, bustos e pergolado também é aproximada. O interior do bar e o da garagem são inventados, e os letreiros não usam o nome real dos comércios. Nenhuma foto é usada no jogo.
+- **Prédios gerados:** o OSM tem poucos prédios em 9 dos 16 blocos. Para a cidade não ficar vazia, o pipeline preenche os lotes livres com 1.853 casas, lojas, muros e edifícios plausíveis, mas inventados. Eles têm `generated: true` nos blocos.
 - **Altura dos prédios:** 162 dos 619 têm altura ou número de andares no OSM. Os outros usam um valor estimado, sempre o mesmo para cada prédio.
 - **Largura das ruas:** vem do número de faixas ou de um padrão por tipo de rua. Por isso, alguns prédios avançam um pouco sobre a pista.
 - **Aparência:** fachadas, telhados, letreiros, postes, árvores, bancos, faixas de pedestre e carros estacionados são criados pelo jogo. Os letreiros mostram só o ramo da loja, sem marcas nem nomes reais.
@@ -118,6 +118,6 @@ Os arquivos em `public/map/` são um banco de dados derivado do OpenStreetMap e 
 
 Relevo: SRTM GL1, da NASA, de domínio público, obtido pelo [OpenTopoData](https://www.opentopodata.org).
 
-Referências dos lugares feitos à mão: fotos do [Wikimedia Commons](https://commons.wikimedia.org) e do blog [Nenê de Sorocaba](https://nenedesorocaba.blogspot.com/2019/04/andando-por-sorocaba-mosteiro-sao-bento.html), textos do [Visite Sorocaba](https://visite.sorocaba.sp.gov.br/visite/praca-frei-barauna/) e do [iPatrimônio](https://www.ipatrimonio.org/sorocaba-antigo-forum/), e imagens aéreas da Esri para conferir as posições.
+Referências dos lugares feitos à mão: fotos do [Wikimedia Commons](https://commons.wikimedia.org) e do blog [Nenê de Sorocaba](https://nenedesorocaba.blogspot.com/2019/04/andando-por-sorocaba-mosteiro-sao-bento.html), textos do [Visite Sorocaba](https://visite.sorocaba.sp.gov.br/visite/praca-frei-barauna/) e do [iPatrimônio](https://www.ipatrimonio.org/sorocaba-antigo-forum/), e imagens aéreas da Esri e do Google Maps, com o Street View, para conferir as posições e as fachadas.
 
 Feito com [Three.js](https://threejs.org), [Rapier](https://rapier.rs) e [Vite](https://vite.dev).
