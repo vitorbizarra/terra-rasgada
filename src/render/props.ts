@@ -3,13 +3,12 @@ import { PROP_KINDS } from '../../shared/mapFormat.ts';
 import type { PropKind, Tile } from '../../shared/mapFormat.ts';
 import { VIEW } from '../config/tuning.ts';
 import { instanceMaterial } from './materials.ts';
-import { CAR_PAINTS, FOLIAGE, IPE_PINK, IPE_YELLOW, KERB } from './palette.ts';
-import { PARKED_BODIES, createParkedCar } from './carModel.ts';
+import { FOLIAGE, IPE_PINK, IPE_YELLOW, KERB } from './palette.ts';
 import { FAR_MODELS, PROP_MODELS } from './propModels.ts';
 import { KERB_HEIGHT } from './groundGeometry.ts';
 
 const COLORS: Partial<Record<PropKind, Color[]>> = {
-  tree: FOLIAGE, sibipiruna: FOLIAGE, ipeYellow: IPE_YELLOW, ipePink: IPE_PINK, parkedCar: CAR_PAINTS,
+  tree: FOLIAGE, sibipiruna: FOLIAGE, ipeYellow: IPE_YELLOW, ipePink: IPE_PINK,
 };
 
 /** Each frame looks at this share of the objects. */
@@ -29,8 +28,7 @@ export class Props {
   constructor(tiles: Tile[]) {
     const near = PROP_KINDS.map((kind) => PROP_MODELS[kind]());
     const far = PROP_KINDS.map((kind) => FAR_MODELS[kind]?.() ?? null);
-    const parked = PARKED_BODIES.map(createParkedCar);
-    const models = [...near, ...parked, ...far.filter((m) => m !== null)];
+    const models = [...near, ...far.filter((m) => m !== null)];
     const count = tiles.reduce((n, t) => n + PROP_KINDS.reduce((m, k) => m + t.props[k].length, 0), 0);
     const vertices = models.reduce((n, m) => n + m.getAttribute('position').count, 0);
     const indices = models.reduce((n, m) => n + m.index!.count, 0);
@@ -44,17 +42,16 @@ export class Props {
     mesh.receiveShadow = true;
     const dummy = new Object3D();
     PROP_KINDS.forEach((kind, k) => {
-      const variants = (kind === 'parkedCar' ? parked : [near[k]!]).map((m) => mesh.addGeometry(m));
+      const geometry = mesh.addGeometry(near[k]!);
       const simple = far[k] ? mesh.addGeometry(far[k]) : -1;
       const colors = COLORS[kind] ?? [KERB];
       for (const [x, y, z, heading, scale] of tiles.flatMap((t) => t.props[kind])) {
-        const geometry = variants[Math.floor(Math.abs(x * 3.7 + z * 5.3)) % variants.length]!;
         const id = mesh.addInstance(geometry);
         this.near[id] = geometry;
         this.far[id] = simple;
         this.x[id] = x;
         this.z[id] = z;
-        dummy.position.set(x, kind === 'parkedCar' || kind === 'manhole' ? y - KERB_HEIGHT : y, z);
+        dummy.position.set(x, kind === 'manhole' ? y - KERB_HEIGHT : y, z);
         dummy.rotation.y = heading;
         dummy.scale.setScalar(scale);
         dummy.updateMatrix();

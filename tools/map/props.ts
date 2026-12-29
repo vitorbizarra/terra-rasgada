@@ -43,7 +43,7 @@ export interface PropInput {
   /** Objects put in place by hand. */
   placed: PlacedProp[];
   signals: PlanePoint[];
-  /** No parked cars around these points. */
+  /** No parking spaces around these points. */
   keepFree: PlanePoint[];
   bounds: Bounds;
 }
@@ -51,7 +51,7 @@ export interface PropInput {
 export const POLE_HEIGHT = 8;
 const POLE_SPACING = 32;
 const WIRE_REACH = 48;
-const PARKED = { slot: 5.5, share: 0.22, minRoad: 6.6, halfWidth: 0.95, gap: 0.25, halfLength: 2.2 };
+const PARKING = { slot: 5.5, minRoad: 6.6, halfWidth: 0.95, gap: 0.25, halfLength: 2.2 };
 const STREET_TREES: readonly PropKind[] = ['tree', 'sibipiruna', 'ipeYellow', 'ipePink', 'tree'];
 const PARK_TREES: readonly PropKind[] = ['tree', 'tree', 'ipeYellow', 'ipePink', 'palm', 'tree'];
 const WOOD_TREES: readonly PropKind[] = ['tree', 'tree', 'tree', 'tree', 'tree', 'tree', 'palm', 'ipeYellow', 'ipePink'];
@@ -76,7 +76,7 @@ export function placeProps(input: PropInput): { props: Props; wires: [Vec3, Vec3
   const onSidewalk = (x: number, z: number, radius: number): boolean =>
     inMap(x, z) && built.isClear(x, z, radius) && carriageway.isClear(x, z, 0.3) && water.isClear(x, z, 0.4);
 
-  // Alleys and driveways, where parked cars would close the way.
+  // Alleys and driveways, where a parked car would close the way.
   const mouths = input.roads.filter((r) => r.use === 'vehicle' && !hasSidewalk(r.kind)).flatMap((r) => [r.line[0]!, r.line.at(-1)!]).map((p) => ({ x: p.x / 100, z: p.y / 100 }));
 
   for (const road of input.roads) {
@@ -127,27 +127,21 @@ export function placeProps(input: PropInput): { props: Props; wires: [Vec3, Vec3
       if (kit() < 0.35 && walk.length > 60 && spare(p.x, p.z)) add('phoneBooth', p.x, p.z, p.heading + (kerb * Math.PI) / 2);
     }
 
-    if (road.width < PARKED.minRoad) continue;
-    const marked = rules.bays !== false && (isCommercial(road) || hash01(`bays/${road.id}`) < 0.45);
+    if (road.width < PARKING.minRoad || rules.bays === false) continue;
+    if (!isCommercial(road) && hash01(`bays/${road.id}`) >= 0.45) continue;
     let count = 0;
-    for (let s = 4; s < walk.length - 4; s += PARKED.slot) {
-      const p = walk.at(s, kerb * (road.width / 2 - PARKED.halfWidth - PARKED.gap));
-      const parked = random() < PARKED.share;
-      const turned = random() < 0.12;
+    for (let s = 4; s < walk.length - 4; s += PARKING.slot) {
+      const p = walk.at(s, kerb * (road.width / 2 - PARKING.halfWidth - PARKING.gap));
       if (nearJunction(p.x, p.z, 5.5) || !inMap(p.x, p.z)) continue;
       if (mouths.some((m) => Math.hypot(m.x - p.x, m.z - p.z) < road.width / 2 + 4)) continue;
-      if (input.keepFree.some((k) => Math.hypot(k.x - p.x, k.z - p.z) < 22) || !built.isClear(p.x, p.z, PARKED.halfLength)) continue;
+      if (input.keepFree.some((k) => Math.hypot(k.x - p.x, k.z - p.z) < 22) || !built.isClear(p.x, p.z, PARKING.halfLength)) continue;
       // The outer side has to be free as well, or there would be no room left to pass.
       const middle = walk.at(s, -kerb * 0.6);
       if (!built.isClear(middle.x, middle.z, 1.6)) continue;
-      let use: BayUse = 'car';
-      if (marked) {
-        use = count % 9 === 4 ? 'disabled' : count % 9 === 7 ? 'motorbike' : 'car';
-        bays.push({ position: [round(p.x), round(terrain.heightAt(p.x, p.z)), round(p.z)], heading: round(p.heading, 1000), kerb, use });
-        const post = walk.at(Math.max(0, s - PARKED.slot / 2), kerb * (road.width / 2 + 0.35));
-        if (count++ % 5 === 0 && onSidewalk(post.x, post.z, 0.15)) add('signPost', post.x, post.z, p.heading);
-      }
-      if (parked && use === 'car') add('parkedCar', p.x, p.z, p.heading + (turned ? Math.PI : 0));
+      const use: BayUse = count % 9 === 4 ? 'disabled' : count % 9 === 7 ? 'motorbike' : 'car';
+      bays.push({ position: [round(p.x), round(terrain.heightAt(p.x, p.z)), round(p.z)], heading: round(p.heading, 1000), kerb, use });
+      const post = walk.at(Math.max(0, s - PARKING.slot / 2), kerb * (road.width / 2 + 0.35));
+      if (count++ % 5 === 0 && onSidewalk(post.x, post.z, 0.15)) add('signPost', post.x, post.z, p.heading);
     }
   }
 

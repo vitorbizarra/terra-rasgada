@@ -20,7 +20,7 @@ import {
 import { SUNK, arch, beam, box, cross, dome, ellipse, plate, rect, round, series, sheet, stairs, triangle, turned, windowPane } from './parts.ts';
 import type { LandmarkModel, P2, Part, WindowStyle } from './parts.ts';
 import {
-  busShelter, figTree, floodLamp, gardenBed, grassIsland, hedgeBushes, hydrant, meterPole, motorbike, newsstand, pathBed, treePit,
+  busShelter, figTree, floodLamp, gardenBed, grassIsland, hedgeBushes, hydrant, meterPole, newsstand, pathBed, treePit,
   parkingSign, rainTree, taxiStand, totem,
 } from './squareModels.ts';
 
@@ -548,7 +548,6 @@ const MODELS: Record<LandmarkKind, () => LandmarkModel> = {
   hydrant,
   floodLamp,
   parkingSign,
-  motorbike,
   pathBed,
   treePit,
   meterPole,

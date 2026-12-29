@@ -65,7 +65,6 @@ export const LARGO = {
     landmark('taxiShelter', [-173, 203.7], headingTo([0, 0], [0.863, -0.505])),
     landmark('fencedBed', [-182, 199.7], 0),
     landmark('dumpster', P(47, 7.3), TO_STREET),
-    landmark('motorbike', P(44.6, 4.6), ALONG + Math.PI / 2 + 0.3), landmark('motorbike', P(43.4, 4.6), ALONG + Math.PI / 2 + 0.2),
     ...([[63.5, 11.5], [66.5, 15], [69.5, 14], [71.5, 19], [74.5, 22], [62, 17]] as const).map(([t, o], i) => ({ ...landmark('skirtPalm', P(t, o), i * 1.7), lift: terraceLift(t, o) })),
     ...([[-207.5, 163.2], [-200.6, 169.6]] as XZ[]).map((p) => landmark('plantedRailing', p, headingTo([-203, 160], [-207, 171]))),
 

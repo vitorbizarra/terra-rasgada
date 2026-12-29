@@ -105,7 +105,7 @@ export const labFront = (): LandmarkModel => ({
   texts: [lettering('LABORATÓRIO', 0, 2.92, 4.8, 0.5, 0xf2f1ec, '#1c6a63', 0.52)],
 });
 
-/** White hall with two wide openings, set behind the parked cars. */
+/** White hall with two wide openings, set behind the parking spaces. */
 export const carShop = (): LandmarkModel => ({
   parts: [
     plate(rect(0, SUNK, 6, 13), 0, 0.04, WHITE), ...[-3.3, 3.3].flatMap((x) => [plate(rect(x, 0, 3.6, 5.4), 0.04, 0.07, DARK), ...series(3, x - 1.35, x + 1.35).map((p) => plate(rect(p, 0, 3.6, 0.07), 0.07, 0.1, 0x6a7074))]),

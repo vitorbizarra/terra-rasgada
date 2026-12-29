@@ -261,9 +261,8 @@ export const BARAUNA = {
   props: [
     ...palms, ...seats, ...grove,
     // Parking lots of the register office and of the store.
-    ...[[3, 9], [5.8, 9], [11.4, 9], [14.2, 9]].map(([s, d]) => prop('parkedCar', beside(s!, d!), 1, headingTo([0, 0], [-0.6873, 0.7263]))),
     ...[[2, 17], [9, 17.6], [16, 16]].map(([s, d], i) => prop('palm', beside(s!, d!), 1.1 + i * 0.1)),
-    prop('parkedCar', at(-8, -56.5), 1, TO_FORUM), prop('parkedCar', at(-4.6, -56.8), 1, TO_MOTA), prop('palm', at(-13.6, -52), 1.05),
+    prop('palm', at(-13.6, -52), 1.05),
   ],
 
   paving,

@@ -4,7 +4,7 @@ import type { PlacedProp } from './props.ts';
 
 /*
  * Praça Carlos de Campos: the triangle between Rua Miranda Azevedo and Rua Cesário Mota,
- * with cars parked along the lane on its east side. It follows street level images of
+ * with parking spaces along the lane on its east side. It follows street level images of
  * 2024 and 2025; the measures and the position of each tree are approximate.
  */
 
@@ -37,7 +37,7 @@ const lot: Ring = rect(S.end, 65.5, FRONT, 18);
 const carPark: Ring = [[-273.4, 150.4], [-259.6, 162.6], [-262.4, 168.6], [-280, 178.6], [-289.5, 162]];
 
 const BAYS = { from: 11.5, to: 43, d0: -2.4, d1: -7.6, width: 2.55 };
-const slots = Array.from({ length: Math.floor((BAYS.to - BAYS.from) / BAYS.width) }, (_, i) => BAYS.from + (i + 0.5) * BAYS.width);
+const spaces = Math.floor((BAYS.to - BAYS.from) / BAYS.width);
 
 const tiles = (ring: Ring): PlacedPaving => ({ ring, color: 'beige', mosaic: { kind: 'squareTiles', x: C(0, 0)[0], z: C(0, 0)[1], heading: ALONG, half: 1 } });
 
@@ -72,7 +72,6 @@ export const CARLOS = {
     onWall('lotFence', [-273, 150.6], [-259.9, 162.4], [-272, 163]),
     ...([[-245.5, 152], [-237.2, 146]] as XZ[]).map((p, i) => landmark('railedBed', p, ALONG + (i ? 0 : 0.9))),
     ...[20, 30, 38].map((s) => landmark('planter', C(s, -11), ALONG)),
-    ...[2.6, 3.7, 4.8].map((s) => landmark('motorbike', C(s, -5), TO_LANE + 0.2)),
   ] satisfies PlacedLandmark[],
 
   props: [
@@ -83,20 +82,13 @@ export const CARLOS = {
     ...([[3, -12], [22, -12.5], [36, -16], [45, -16.5]] as const).map(([s, d]): PlacedProp => { const [x, z] = C(s, d); return { kind: 'twinLamp', x, z, heading: ALONG }; }),
     ...([[16, -11], [26, -11], [34, -11], [42.5, -12.5]] as const).map(([s, d]): PlacedProp => { const [x, z] = C(s, d); return { kind: 'bench', x, z, heading: TO_LANE + Math.PI }; }),
     { kind: 'bin', x: C(13, -11.2)[0], z: C(13, -11.2)[1] },
-    // Cars, with a few free places.
-    ...slots.flatMap((s, i): PlacedProp[] => {
-      if (i === 4 || i === 9) return [];
-      const [x, z] = C(s, (BAYS.d0 + BAYS.d1) / 2 - 0.2);
-      return [{ kind: 'parkedCar', x, z, heading: i % 4 === 1 ? TO_LANE : TO_LANE + Math.PI }];
-    }),
-    ...([[-275, 157], [-271.5, 160], [-268, 163], [-281, 164.5], [-277.5, 167.5]] as XZ[]).map(([x, z]): PlacedProp => ({ kind: 'parkedCar', x, z, heading: headingTo([0, 0], [0.75, -0.66]) })),
   ] satisfies PlacedProp[],
 
   paving: [
-    // Brown tiles, asphalt under the cars and the lines between them, in convex pieces, as the renderer needs.
+    // Brown tiles, asphalt on the parking spaces and the lines between them, in convex pieces, as the renderer needs.
     tiles([[-280, 110.9], [-268, 107.5], C(2.3, -8)]), tiles([[-280, 110.9], C(2.3, -8), C(43.2, -8), [-249.5, 157]]), tiles([C(43.2, -8), C(43.2, -4), C(51, -4), [-249.5, 157]]), tiles(rect(-2, 60, 2.8, FRONT)), tiles(north.slice(0, 3)), tiles([north[0]!, north[2]!, north[3]!, north[7]!]), tiles([north[3]!, north[4]!, north[6]!, north[7]!]), tiles(north.slice(4, 7)),
     { ring: rect(BAYS.from - 9, BAYS.to, BAYS.d0, BAYS.d1), color: 'asphalt' },
-    ...Array.from({ length: slots.length + 1 }, (_, i): PlacedPaving => ({ ring: strip(C(BAYS.from + i * BAYS.width, BAYS.d0), C(BAYS.from + i * BAYS.width, BAYS.d1), 0.11), color: 'white' })),
+    ...Array.from({ length: spaces + 1 }, (_, i): PlacedPaving => ({ ring: strip(C(BAYS.from + i * BAYS.width, BAYS.d0), C(BAYS.from + i * BAYS.width, BAYS.d1), 0.11), color: 'white' })),
     { ring: carPark, color: 'asphalt' }, { ring: lot, color: 'grey' },
     // Tactile strip along the shops.
     { ring: strip(C(0, 4.1), C(60, 4.1), 0.36), color: 'yellow' },

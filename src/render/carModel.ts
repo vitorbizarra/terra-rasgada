@@ -8,8 +8,7 @@ import { GeometryBuilder } from './geometryBuilder.ts';
 import type { Point } from './geometryBuilder.ts';
 import { faceTo } from './loft.ts';
 
-const GLASS = new Color(0x26333d);
-const CLEAR_GLASS = new Color(0x6d8590);
+const GLASS = new Color(0x6d8590);
 const TRIM = new Color(0x2c2928);
 const CHROME = new Color(0xc9ccca);
 const LAMP = new Color(0xfff0c4);
@@ -24,7 +23,6 @@ const FLOOR = new Color(0x24201f);
 const CREAM = new Color(0xf2e6cf);
 const BLACK = new Color(0x2b2c30);
 
-const PARKED_HEIGHT = 0.68;
 const W = CAR.halfWidth;
 const L = CAR.halfLength;
 /** Heights of the bottom, the belt line and the roof. */
@@ -78,8 +76,8 @@ function beam(g: GeometryBuilder, a: Point, b: Point, wide: number, deep: number
 
 interface Parts { shell: GeometryBuilder; glass: GeometryBuilder }
 
-/** Y is relative to the centre of the body. `full` adds the inside and the small parts. */
-function addBody({ shell: g, glass }: Parts, body: CarBody, paint: Color, roof: Color, full: boolean): void {
+/** Y is relative to the centre of the body. */
+function addBody({ shell: g, glass }: Parts, body: CarBody, paint: Color, roof: Color): void {
   const s = SHAPES[body];
   const [s0, s1] = s.screen, [r1, r0] = s.rear;
   const dark = paint.clone().multiplyScalar(0.8);
@@ -91,14 +89,9 @@ function addBody({ shell: g, glass }: Parts, body: CarBody, paint: Color, roof: 
   const back = [section(r0, W, LOW, s.bed ? s.deck : BELT), section(L - 0.4, W, LOW, s.deck), section(L - 0.06, W - 0.03, LOW, s.deck - 0.03), section(L, end, LOW + 0.06, s.deck - 0.09)];
   const colors = (k: number): Color => (k === 0 ? TRIM : k === 1 ? dark : paint);
   const sides = (all: Section[], count: number): Section[] => all.map((x) => ({ z: x.z, points: x.points.slice(0, count) }));
-  if (!full) {
-    // Fewer sections: nobody looks closely at a parked car.
-    front.splice(2, 1);
-    back.splice(2, 1);
-  }
   hull(g, front, colors);
   // Along the cabin and the bed the body is open at the top.
-  hull(g, sides([front.at(-1)!, section(s.middle, W, LOW, BELT), back[0]!], full || s.bed ? 5 : 6), colors);
+  hull(g, sides([front.at(-1)!, section(s.middle, W, LOW, BELT), back[0]!], 5), colors);
   hull(g, s.bed ? sides(back, 5) : back, colors);
   for (const [c, dz] of [[front[0]!, -1], [back.at(-1)!, 1]] as const) {
     const right = c.points.map(([x, y]): Point => [x, y, c.z]);
@@ -108,16 +101,15 @@ function addBody({ shell: g, glass }: Parts, body: CarBody, paint: Color, roof: 
   // Cabin: glass between pillars, under a roof of its own colour.
   const low = W - 0.1, high = s.roof ? W - 0.25 : W - 0.2, top = s.roof ? ROOF : 0.7;
   const at = (side: number, z: number, up: boolean): Point => [side * (up ? high : low), up ? top : BELT, z];
-  const pane = full ? CLEAR_GLASS : GLASS;
-  faceTo(glass, [at(-1, s0, false), at(1, s0, false), at(1, s1, true), at(-1, s1, true)], pane, 0, 0.5, -1);
+  faceTo(glass, [at(-1, s0, false), at(1, s0, false), at(1, s1, true), at(-1, s1, true)], GLASS, 0, 0.5, -1);
   if (s.roof) {
-    faceTo(glass, [at(-1, r0, false), at(1, r0, false), at(1, r1, true), at(-1, r1, true)], pane, 0, 0.5, 1);
+    faceTo(glass, [at(-1, r0, false), at(1, r0, false), at(1, r1, true), at(-1, r1, true)], GLASS, 0, 0.5, 1);
     for (const k of [-1, 1]) {
       const m0 = at(k, s.middle, false), m1 = at(k, Math.min(s.middle, r1), true);
-      faceTo(glass, [at(k, s0, false), m0, m1, at(k, s1, true)], pane, k, 0.2, 0);
-      if (r1 - s.middle > 0.1) faceTo(glass, [m0, at(k, r0, false), at(k, r1, true), m1], pane, k, 0.2, 0);
+      faceTo(glass, [at(k, s0, false), m0, m1, at(k, s1, true)], GLASS, k, 0.2, 0);
+      if (r1 - s.middle > 0.1) faceTo(glass, [m0, at(k, r0, false), at(k, r1, true), m1], GLASS, k, 0.2, 0);
       beam(g, at(k, r0 - 0.03, false), at(k, r1, true), 0.028, body === 'hatch' ? 0.09 : 0.06, paint);
-      if (full) beam(g, m0, m1, 0.02, 0.035, TRIM);
+      beam(g, m0, m1, 0.02, 0.035, TRIM);
     }
     addFrustum(g, { y: ROOF - 0.02, x: high + 0.025, front: s1 - 0.03, back: r1 + 0.05 }, { y: ROOF + 0.06, x: high - 0.07, front: s1 + 0.12, back: r1 - 0.06 }, roof);
   } else {
@@ -126,7 +118,7 @@ function addBody({ shell: g, glass }: Parts, body: CarBody, paint: Color, roof: 
     // The folded top lies behind the seats.
     addFrustum(g, { y: BELT, x: low - 0.04, front: r0 - 0.16, back: r0 + 0.3 }, { y: BELT + 0.12, x: low - 0.12, front: r0 - 0.12, back: r0 + 0.2 }, roof);
   }
-  for (const k of [-1, 1]) beam(g, at(k, s0 + 0.01, false), at(k, s1, true), 0.024, 0.03, full ? paint : TRIM);
+  for (const k of [-1, 1]) beam(g, at(k, s0 + 0.01, false), at(k, s1, true), 0.024, 0.03, paint);
 
   if (s.bed) {
     const floor = -0.02, x = W - 0.12;
@@ -139,23 +131,22 @@ function addBody({ shell: g, glass }: Parts, body: CarBody, paint: Color, roof: 
   for (const k of [-1, 1]) {
     addBox(g, [k * 0.5, 0.055, -L + 0.03], [0.32, 0.115, 0.1], LAMP);
     addBox(g, [k * 0.63, 0.06, L - 0.01], [0.2, 0.17, 0.05], TAIL);
-    for (const z of [CAR.frontAxle, CAR.rearAxle]) addArch(g, k, z, dark, full);
+    for (const z of [CAR.frontAxle, CAR.rearAxle]) addArch(g, k, z, dark);
   }
   addBox(g, [0, -0.235, -L + 0.03], [1.42, 0.13, 0.12], TRIM);
   addBox(g, [0, -0.235, L - 0.03], [1.42, 0.13, 0.12], TRIM);
-  if (full) addDetails(g, s, paint);
+  addDetails(g, s, paint);
 }
 
 /** Dark opening behind the wheel, with a lip around it. */
-function addArch(g: GeometryBuilder, side: number, z: number, lip: Color, full: boolean): void {
-  const n = full ? 9 : 5;
+function addArch(g: GeometryBuilder, side: number, z: number, lip: Color): void {
+  const n = 9;
   const around = (r: number, x: number): Point[] => Array.from({ length: n + 1 }, (_, i): Point => {
     const a = (i / n) * Math.PI;
     return [side * x, -0.19 + Math.sin(a) * r, z + Math.cos(a) * r];
   });
   const inner = around(0.41, W + 0.004);
   faceTo(g, [[side * (W + 0.004), LOW + 0.03, z + 0.41], ...inner, [side * (W + 0.004), LOW + 0.03, z - 0.41]], FLOOR, side, 0, 0);
-  if (!full) return;
   const near = around(0.41, W + 0.018), far = around(0.46, W + 0.002);
   for (let i = 0; i < n; i++) faceTo(g, [near[i]!, near[i + 1]!, far[i + 1]!, far[i]!], lip, side, 0, 0);
 }
@@ -222,33 +213,6 @@ function addWheel(g: GeometryBuilder): void {
   }
 }
 
-const WHITE = new Color(1, 1, 1);
-
-/** Wheel of a car that never moves, seen only from outside. */
-function addStillWheel(g: GeometryBuilder, x: number, y: number, z: number): void {
-  const sides = 8;
-  const side = Math.sign(x);
-  const disc = (radius: number, offset: number): Point[] => Array.from({ length: sides }, (_, i): Point => {
-    const a = ((i + 0.5) / sides) * Math.PI * 2;
-    return [x + side * offset, y + Math.sin(a) * radius, z + Math.cos(a) * radius];
-  });
-  faceTo(g, disc(CAR.wheelRadius, 0.11), TYRE, side, 0, 0);
-  faceTo(g, disc(CAR.wheelRadius * 0.6, 0.12), HUB, side, 0, 0);
-}
-
-/** Bodies of the cars parked on the streets. */
-export const PARKED_BODIES = ['hatch', 'sedan', 'pickup'] as const satisfies CarBody[];
-
-/** Standing on the ground at the origin. White takes the colour of the instance. */
-export function createParkedCar(body: CarBody = 'hatch'): BufferGeometry {
-  const g = new GeometryBuilder();
-  addBody({ shell: g, glass: g }, body, WHITE, WHITE, false);
-  for (const x of [-CAR.wheelTrack, CAR.wheelTrack]) {
-    for (const z of [CAR.frontAxle, CAR.rearAxle]) addStillWheel(g, x, CAR.wheelRadius - PARKED_HEIGHT, z);
-  }
-  return g.build().translate(0, PARKED_HEIGHT, 0);
-}
-
 /** What the model needs to know about a car, from the physics or from the network. */
 export interface CarState {
   position: Vector3;
@@ -293,7 +257,7 @@ function buildCar(look: Look): [shell: BufferGeometry, glass: BufferGeometry] {
   const parts = { shell: new GeometryBuilder(), glass: new GeometryBuilder() };
   const paint = new Color(colorOf(look, 'carPaint'));
   const roof = { cream: CREAM, paint, black: BLACK }[choiceOf(look, 'carRoof')];
-  addBody(parts, bodyOf(look), paint, roof, true);
+  addBody(parts, bodyOf(look), paint, roof);
   return [parts.shell.build(), parts.glass.build()];
 }
 

@@ -54,7 +54,7 @@ describe('real places', () => {
 
   it('have no tree or furniture on the streets', () => {
     const streets = tiles.flatMap((t) => t.surfaces.road);
-    const onStreet = PLACES.props.filter((p) => p.kind !== 'parkedCar' && streets.some((s) => insidePolygon(p.x, p.z, s)));
+    const onStreet = PLACES.props.filter((p) => streets.some((s) => insidePolygon(p.x, p.z, s)));
     expect(onStreet.map((p) => `${p.kind} at ${p.x}, ${p.z}`)).toEqual([]);
   });
 

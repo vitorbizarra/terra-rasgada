@@ -12,7 +12,6 @@ import type { PlacedProp } from './props.ts';
 /** Rua Cesário Mota: `s` runs from the corner of the bar to the largo, and `d` into the block. */
 const mota = (s: number, d: number): XZ => [cm(-328.99 + 0.8197 * s + 0.5722 * d), cm(231.09 - 0.5722 * s + 0.8197 * d)];
 const TO_MOTA = headingTo([0, 0], [-0.5722, -0.8197]);
-const ALONG_MOTA = headingTo([0, 0], [0.8197, -0.5722]);
 /** Where the bar ends, the buildings change, and the parking lot and the fabric shop end. */
 const S = { bar: 7.5, grey: 21, pink: 39.6, parking: 61.2, fabric: 70.4 };
 const PARKING_DEPTH = 33;
@@ -155,8 +154,6 @@ export const BAR_BLOCK = {
 
   props: [
     // Cars with their noses to the walls of the parking lot.
-    ...[4.5, 7.3, 10.1, 15.7, 18.5, 24.1, 26.9].map((d) => prop('parkedCar', mota(45.4, d), 1, ALONG_MOTA + Math.PI)),
-    ...[7.3, 10.1, 12.9, 18.5, 21.3, 26.9].map((d) => prop('parkedCar', mota(57.6, d), 1, ALONG_MOTA)),
     // Royal palms behind the green gates, and the garden of the house.
     ...([[3, 6.5], [6.2, 5], [9.4, 7.2], [12.4, 5.2], [10.8, 10.5]] as const).map(([t, d], i) => prop('palm', onSquare(t, d), 1.75 + (i % 3) * 0.12, i)),
     prop('tree', onSquare(17.5, 6), 1.5), prop('ipeYellow', onSquare(29.5, 5.5), 0.8), prop('tree', onSquare(40, 4.5), 1.55), prop('tree', onSquare(34, 14), 1.4),

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_LOOK, LOOK, shuffleLook } from '../shared/look.ts';
 import type { Look } from '../shared/look.ts';
 import { CAR } from '../src/config/tuning.ts';
-import { CarModel, PARKED_BODIES, createCarState, createParkedCar } from '../src/render/carModel.ts';
+import { CarModel, createCarState } from '../src/render/carModel.ts';
 import { PlayerModel } from '../src/render/playerModel.ts';
 import type { WalkState } from '../src/render/playerModel.ts';
 import { random } from './harness.ts';
@@ -72,9 +72,5 @@ describe('car', () => {
     expect(low.y).toBeGreaterThan(-0.42);
     expect(low.x).toBeGreaterThan(-CAR.halfWidth + 0.08);
     expect(low.z).toBeGreaterThan(-0.95);
-  });
-
-  it('is simple when it is parked', () => {
-    for (const body of PARKED_BODIES) expect(createParkedCar(body).index!.count / 3).toBeLessThanOrEqual(350);
   });
 });

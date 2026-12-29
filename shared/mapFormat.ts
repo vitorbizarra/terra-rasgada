@@ -6,7 +6,7 @@ import type { TerrainGrid } from './terrain.ts';
  * Format of the files in public/map. Written by tools/map, read by the game.
  * Units are metres on a local plane: X points east, Z points south, Y is elevation.
  */
-export const MAP_FORMAT_VERSION = 7;
+export const MAP_FORMAT_VERSION = 8;
 
 export type Vec3 = [x: number, y: number, z: number];
 
@@ -72,7 +72,7 @@ export type SurfaceKind = (typeof SURFACE_KINDS)[number];
 
 export const PROP_KINDS = [
   'tree', 'ipeYellow', 'ipePink', 'sibipiruna', 'palm', 'pole', 'transformerPole', 'lamp', 'twinLamp', 'trafficLight', 'signPost', 'phoneBooth',
-  'parkedCar', 'bench', 'bin', 'manhole',
+  'bench', 'bin', 'manhole',
 ] as const;
 export type PropKind = (typeof PROP_KINDS)[number];
 
@@ -84,7 +84,7 @@ export const LANDMARK_KINDS = [
   'churchFront', 'monasteryFront', 'oldHouseFront', 'yellowHouseFront', 'founderStatue', 'bust', 'flagpoles', 'planter',
   'obelisk', 'forumFront', 'cathedralFront', 'pergola', 'kiosk', 'marketFront', 'clockColumn', 'libraryFront', 'palaceCorner', 'stationFront',
   'cornerBar', 'muralWall', 'flowerKiosk', 'barTables', 'umbrellaTable', 'graffitiWall', 'billiardGarage',
-  'rainTree', 'figTree', 'gardenBed', 'grassIsland', 'pathBed', 'treePit', 'meterPole', 'newsstand', 'busShelter', 'taxiStand', 'totem', 'hydrant', 'floodLamp', 'parkingSign', 'motorbike', 'hedgeBushes',
+  'rainTree', 'figTree', 'gardenBed', 'grassIsland', 'pathBed', 'treePit', 'meterPole', 'newsstand', 'busShelter', 'taxiStand', 'totem', 'hydrant', 'floodLamp', 'parkingSign', 'hedgeBushes',
   'convenienceStore', 'paintedGate', 'blueFlats', 'greyShop', 'slattedOffice', 'slattedFence', 'cornerBazaar',
   'yellowBalcony', 'beigeDepot', 'tealGarage', 'ivyHouse', 'creamHouse', 'greenHouse', 'registryFront', 'registryGate',
   'curtainShop', 'loanShops', 'lunchCounter', 'opticianShop', 'fabricShop', 'peelingWall', 'sewingMural', 'fashionMural', 'parkingWall', 'lotSign', 'dumpster', 'lotWall', 'lotGate', 'skirtPalm',
@@ -127,7 +127,7 @@ export interface Paving {
 export interface Junction {
   x: number;
   z: number;
-  /** No lane markings or parked cars inside this distance. */
+  /** No lane markings or parking spaces inside this distance. */
   radius: number;
 }
 

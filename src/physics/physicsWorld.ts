@@ -36,7 +36,6 @@ const POSTS: Partial<Record<PropKind, number>> = {
 const POST_HALF_HEIGHT = 1.5;
 const SIGN_POST_RADIUS = 0.06;
 /** Half sizes. */
-const PARKED_CAR = { x: 0.84, y: 0.62, z: 1.93 };
 const BENCH = { x: 0.8, y: 0.25, z: 0.25 };
 const BARRIER_THICKNESS = 8;
 const BARRIER_HEIGHT = 160;
@@ -134,9 +133,6 @@ export class PhysicsWorld {
       for (const [x, y, z, , scale] of tile.props[kind]) post(x, y, z, radius * scale);
     }
     for (const s of tile.signs) post(...s.position, SIGN_POST_RADIUS);
-    for (const [x, y, z, heading] of tile.props.parkedCar) {
-      props.add(new RAPIER.Cuboid(PARKED_CAR.x, PARKED_CAR.y, PARKED_CAR.z), x, y + PARKED_CAR.y + 0.15, z, heading);
-    }
     for (const [x, y, z, heading] of tile.props.bench) {
       props.add(new RAPIER.Cuboid(BENCH.x, BENCH.y, BENCH.z), x, y + BENCH.y, z, heading);
     }

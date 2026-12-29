@@ -82,6 +82,5 @@ export const TRUNK = c(0x6e4a34);
 export const PALM_TRUNK = c(0xb3a792);
 export const PALM_LEAF = c(0x5c8a3c);
 
-export const CAR_PAINTS = list(0xe9e7e2, 0xb9bbbe, 0x3b3d42, 0x8e2f2a, 0x2f4f78, 0xd8d2c0, 0x6c6f73, 0xc7a13a);
 
 export const SKY = { top: c(0x5f95c4), horizon: c(0xf3cda0), sun: c(0xffe2ae), cloud: c(0xfff0dc) };

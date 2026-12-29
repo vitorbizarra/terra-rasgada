@@ -189,24 +189,6 @@ export const parkingSign = (): LandmarkModel => ({
   texts: [{ text: 'E', x: 0, y: 2.42, z: 0.075, width: 0.34, height: 0.3, background: '#f4f2ec', ink: '#1e2022' }],
 });
 
-const wheel = (x: number, r: number, color = BLACK): Part[] => [
-  plate(ellipse(x, r, r, r, 12), -0.05, 0.05, color, { back: true }), plate(ellipse(x, r, r * 0.5, r * 0.5, 8), -0.055, 0.055, STEEL, { back: true }),
-];
-
-/** Parked motorbike, seen from its side. */
-export const motorbike = (): LandmarkModel => ({
-  parts: [
-    ...wheel(-0.65, 0.3), ...wheel(0.65, 0.3),
-    beam([0.62, 0.35], [0.38, 0.98], 0.05, -0.06, 0.06, STEEL),
-    box(0, 0, 0.28, 0.58, 0.5, 0.24, 0x55595c, { under: true }),
-    box(0.16, 0, 0.62, 0.86, 0.46, 0.26, RED, { under: true, top: [0.8, 0.7] }),
-    box(-0.36, 0, 0.66, 0.78, 0.66, 0.24, BLACK, { under: true }), box(-0.66, 0, 0.62, 0.7, 0.3, 0.18, RED, { under: true }),
-    box(0.4, 0, 0.98, 1.02, 0.05, 0.66, BLACK, { under: true }), box(0.5, 0, 0.78, 0.94, 0.12, 0.16, 0xe8e6da, { under: true }),
-    beam([-0.6, 0.24], [0, 0.3], 0.06, 0.12, 0.18, STEEL),
-    box(0, 0, SUNK, 0.9, 1.5, 0.3, BLACK, { solid: 'post', top: [0.001, 0.001] }),
-  ],
-});
-
 /** Bushes that close the garden behind the newsstand. */
 export const hedgeBushes = (): LandmarkModel => ({
   parts: ([[-2.4, 0, 1.1], [-0.9, 0.5, 1.3], [0.7, -0.3, 1.2], [2.3, 0.3, 1.05]] as const)

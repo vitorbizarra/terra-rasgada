@@ -1,7 +1,6 @@
 import { Color, IcosahedronGeometry } from 'three';
 import type { BufferGeometry } from 'three';
 import type { PropKind } from '../../shared/mapFormat.ts';
-import { createParkedCar } from './carModel.ts';
 import { addBox, addFrustum } from './frustumBox.ts';
 import { GeometryBuilder } from './geometryBuilder.ts';
 import type { Point } from './geometryBuilder.ts';
@@ -230,13 +229,6 @@ function farSibipiruna(): BufferGeometry {
   return g.build();
 }
 
-function farCar(): BufferGeometry {
-  const g = new GeometryBuilder();
-  addBox(g, [0, 0.62, 0], [1.66, 0.6, 3.9], WHITE);
-  addFrustum(g, { y: 0.92, x: 0.76, front: -0.7, back: 1.5 }, { y: 1.4, x: 0.6, front: -0.2, back: 1.1 }, DARK, 0, WHITE);
-  return g.build();
-}
-
 function farPole(): BufferGeometry {
   const g = new GeometryBuilder();
   column(g, 0, -0.4, 0, 0.17, 0, 8, 0, 0.11, CONCRETE, 3);
@@ -246,9 +238,9 @@ function farPole(): BufferGeometry {
 
 /** Simpler models for objects that are far away. Kinds without one disappear. */
 export const FAR_MODELS: Partial<Record<PropKind, () => BufferGeometry>> = {
-  tree: farTree, ipeYellow: farIpe, ipePink: farIpe, sibipiruna: farSibipiruna, palm, pole: farPole, transformerPole: farPole, trafficLight, parkedCar: farCar,
+  tree: farTree, ipeYellow: farIpe, ipePink: farIpe, sibipiruna: farSibipiruna, palm, pole: farPole, transformerPole: farPole, trafficLight,
 };
 
 export const PROP_MODELS: Record<PropKind, () => BufferGeometry> = {
-  tree, ipeYellow: ipe, ipePink: ipe, sibipiruna, palm, pole, transformerPole, lamp, twinLamp, trafficLight, signPost, phoneBooth, parkedCar: createParkedCar, bench, bin, manhole,
+  tree, ipeYellow: ipe, ipePink: ipe, sibipiruna, palm, pole, transformerPole, lamp, twinLamp, trafficLight, signPost, phoneBooth, bench, bin, manhole,
 };
