@@ -258,6 +258,14 @@ function forumFront(): LandmarkModel {
   return { parts, texts: [{ text: 'FORVM', x: 0, y: 8, z: 3.72, width: 4.4, height: 0.75 }] };
 }
 
+/** Hipped roof of the whole building and of the stairs at the back. Same origin as the front. */
+const forumRoof = (): LandmarkModel => ({
+  parts: [
+    box(0, -7.4, 8.75, 9.05, 31, 16.4, OFF_WHITE, { under: true }), box(0, -7.4, 9.05, 12.4, 31.2, 16.6, 0xc8704a, { top: [0.52, 0.02], tiles: true }),
+    box(0, -15.4, 8.75, 9.05, 6.6, 4.8, OFF_WHITE, { under: true }), box(0, -13.6, 9.05, 10.9, 6.8, 8.6, 0xc8704a, { top: [0.02, 0.5], tiles: true }),
+  ],
+});
+
 function fronds(x: number, z: number, y: number, r: number): Part[] {
   return Array.from({ length: 9 }, (_, i) => {
     const a = (i / 9) * Math.PI * 2;
@@ -522,6 +530,7 @@ const MODELS: Record<LandmarkKind, () => LandmarkModel> = {
   planter,
   obelisk,
   forumFront,
+  forumRoof,
   cathedralFront,
   pergola,
   kiosk,

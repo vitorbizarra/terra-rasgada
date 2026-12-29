@@ -35,7 +35,7 @@ export const LOOKS: Record<BuildingLook, { wall: Color; roof: Color; windows: 'n
   monastery: { wall: c(0xb5ada0), roof: c(0x93694f), windows: 'none' },
   oldHouse: { wall: c(0xf3ead6), roof: c(0xb65a38), windows: 'none' },
   yellowHouse: { wall: c(0xead694), roof: c(0xb65a38), windows: 'none' },
-  forum: { wall: c(0xe9e4d8), roof: c(0xb65a38), windows: 'house' },
+  forum: { wall: c(0xe9e4d8), roof: c(0xb65a38), windows: 'house', floor: 4.5, bay: 4 },
   cathedral: { wall: c(0xdfb055), roof: c(0xcbbfa9), windows: 'church', floor: 6.5, bay: 5 },
   market: { wall: c(0xd98a6d), roof: c(0x77726c), windows: 'house' },
   library: { wall: c(0xf1e6cf), roof: c(0xa64b2e), windows: 'house' },

@@ -105,6 +105,7 @@ As fichas ficam em `tools/map/facades.json`, e o formato está em `shared/facade
 - **Quarteirão do bar:** os quatro lados seguem imagens aéreas e de rua: as lojas, o estacionamento com o mural das máquinas de costura, a loja de tecidos e o terreno gramado na Rua Cesário Mota; a casa antiga ao lado da igreja, os muros pintados e a casa amarela no Largo de São Bento; os muros com grafite da Rua Doutor Arthur Martins; e os portões e a grade da Praça Frei Baraúna. As medidas, os desenhos dos murais e dos grafites e a posição de cada árvore são aproximados.
 - **Largo de São Bento:** o jardim elevado com mureta de pedra e escada, o ponto de táxi, o mosteiro em obras com tapumes, os murais e as fachadas do outro lado da rua seguem imagens de rua e aéreas. As medidas, os desenhos e a posição de cada árvore são aproximados, e os letreiros são genéricos.
 - **Praça Carlos de Campos:** a praça no encontro com a Rua Cesário Mota, com a construção de azulejo vermelho, as vagas, os canteiros e as fachadas em volta, segue imagens de rua de 2024 e 2025. As medidas, a largura de cada fachada, a altura das torres e a posição de cada árvore são aproximadas, e os letreiros são genéricos.
+- **Fundos do Fórum Velho:** o pátio de trás e as calçadas dos lados aparecem na imagem aérea. As árvores escondem o resto, então os dois caminhos até as ruas têm traçado estimado.
 - **Edifício Antares:** na Rua Doutor Arthur Martins, 63. Os andares em degraus, a torre lisa e as antenas seguem fotos, e a posição, o número e a imagem aérea. As medidas são aproximadas.
 - **Fichas:** as construções com ficha usam as respostas dadas em `/fichas.html`. A ficha diz de onde veio a informação.
 - **Objetos de rua:** vagas pintadas, placas de estacionamento, postes com transformador e fios, orelhões, bueiros, lixeiras e sibipirunas são distribuídos por regras, não por levantamento. As regras de estacionamento de cada rua não são as reais.
@@ -160,7 +161,7 @@ src/
 tests/       testes, incluindo simulações no mapa real
 ```
 
-Para detalhar mais um lugar real, edite `tools/map/places.ts` (posição, piso e jardins) e os modelos em `src/landmarks/` (forma), e rode `npm run map:build`. A Praça Frei Baraúna e o ponto inicial do jogo ficam em `tools/map/barauna.ts`, o quarteirão do bar, em `tools/map/barBlock.ts`, o Largo de São Bento, em `tools/map/largo.ts`, a Praça Carlos de Campos, em `tools/map/carlos.ts`, e o Edifício Antares, em `tools/map/antares.ts`. A forma do jardim elevado do largo fica em `shared/largoTerrace.ts`, porque o mapa e os modelos a usam.
+Para detalhar mais um lugar real, edite `tools/map/places.ts` (posição, piso e jardins) e os modelos em `src/landmarks/` (forma), e rode `npm run map:build`. A Praça Frei Baraúna e o ponto inicial do jogo ficam em `tools/map/barauna.ts`, o quarteirão do bar, em `tools/map/barBlock.ts`, o Largo de São Bento, em `tools/map/largo.ts`, a Praça Carlos de Campos, em `tools/map/carlos.ts`, o Edifício Antares, em `tools/map/antares.ts`, e os fundos do Fórum Velho, em `tools/map/forum.ts`. A forma do jardim elevado do largo fica em `shared/largoTerrace.ts`, porque o mapa e os modelos a usam.
 
 Para mudar a sensação de dirigir ou andar, edite `src/config/tuning.ts`.
 

@@ -92,7 +92,7 @@ export const LANDMARK_KINDS = [
   'largoTerrace', 'taxiShelter', 'fencedBed', 'marbleShutters', 'marbleGlass', 'ribbonOffices', 'blackFence', 'yellowTower', 'towerSide', 'brickBalcony', 'dishYard', 'blueHouseFront', 'blueHouseSide', 'greenCorner',
   'tanWall', 'tanCornerWall', 'greyWall', 'paintedGreyWall', 'greyWallDoor', 'greenGates', 'rustyFence', 'scrollGate', 'daisyWall', 'rosyWall',
   'tileKiosk', 'brickFlats', 'balusterHouse', 'balusterSide', 'greenOffices', 'labFront', 'carShop', 'glassShop', 'gateHall', 'blueFrame', 'antennas', 'lotFence', 'railedBed', 'roundGable',
-  'antares',
+  'antares', 'forumRoof',
 ] as const;
 export type LandmarkKind = (typeof LANDMARK_KINDS)[number];
 

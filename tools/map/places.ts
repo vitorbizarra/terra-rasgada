@@ -2,6 +2,7 @@ import { ANTARES } from './antares.ts';
 import { BAR_BLOCK } from './barBlock.ts';
 import { BARAUNA } from './barauna.ts';
 import { CARLOS } from './carlos.ts';
+import { FORUM, FORUM_BACK } from './forum.ts';
 import { LARGO } from './largo.ts';
 import { cm, headingTo, landmark, mid, onWall, row, strip } from './placing.ts';
 import type { Places, Ring, XZ } from './placing.ts';
@@ -23,9 +24,6 @@ const bentoSquare: Ring = [
   [-250, 170.5], [-238, 161], [-226, 159], [-204, 176], [-176, 187], [-168, 197], [-180, 212], [-181, 232], [-176, 242], [-180, 243.5],
   [-183.1, 235.6], [-189.4, 223.8], [-215.6, 185.1], [-218.2, 186.9], [-221.8, 181.6], [-226.3, 175], [-237, 172],
 ];
-
-/* Fórum Velho. The outline includes the portico, which here is open. */
-const FORUM = { west: [-317.07, 341.66] as XZ, north: [-293.09, 324.84] as XZ, inside: [-300, 340] as XZ };
 
 const CATHEDRAL = { north: [-60.1, -14.67] as XZ, south: [-46.77, 2.66] as XZ, inside: [-77, 12] as XZ };
 const PERGOLA: XZ = [13, 12];
@@ -137,6 +135,7 @@ export const PLACES: Places = {
     ...LARGO.plazas,
     ...CARLOS.plazas,
     ...ANTARES.plazas,
+    ...FORUM_BACK.plazas,
     ...BARAUNA.plazas,
     ...BAR_BLOCK.plazas,
     // In front of the stairs of the Fórum.
@@ -156,6 +155,7 @@ export const PLACES: Places = {
   greens: [
     barGarden,
     ...BAR_BLOCK.greens,
+    ...FORUM_BACK.greens,
     // Woods between Rua Padre Luiz and the hospital.
     [
       [264, 51], [294, 55], [297, 98], [337, 121], [342, 168], [331, 198], [297, 205], [241, 205], [211, 191], [209, 161],
@@ -205,6 +205,7 @@ export const PLACES: Places = {
     ...LARGO.landmarks,
     ...CARLOS.landmarks,
     ...ANTARES.landmarks,
+    ...FORUM_BACK.landmarks,
     onWall('forumFront', FORUM.west, FORUM.north, FORUM.inside),
 
     onWall('cathedralFront', CATHEDRAL.north, CATHEDRAL.south, CATHEDRAL.inside),
@@ -240,6 +241,7 @@ export const PLACES: Places = {
     ...BAR_BLOCK.props,
     ...LARGO.props,
     ...CARLOS.props,
+    ...FORUM_BACK.props,
 
     // Praça Coronel Fernando Prestes: palms, benches and lamps in rows.
     ...row('palm', [-38, -14], [-6, 28], 8.8, 0, 1.6),
@@ -258,6 +260,7 @@ export const PLACES: Places = {
     ...LARGO.paving,
     ...CARLOS.paving,
     ...ANTARES.paving,
+    ...FORUM_BACK.paving,
     ...[4.2, 6.2].flatMap((r) => {
       const u: XZ = [0.562, 0.827];
       const n: XZ = [0.827, -0.562];
