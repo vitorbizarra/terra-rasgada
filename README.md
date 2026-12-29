@@ -4,7 +4,7 @@ Jogo 3D de exploração no navegador que se passa no Centro de Sorocaba, SP. Voc
 
 "Terra rasgada" é o significado de Sorocaba em tupi.
 
-Esta versão é um protótipo com 0,2 km²: a Praça Frei Baraúna e os quarteirões em volta, o Largo de São Bento e a Rua de São Bento até a Praça Coronel Fernando Prestes. O mapa é pequeno de propósito, para ganhar detalhe antes de crescer.
+A versão beta está em **https://terra-rasgada.vercel.app**, para jogar sozinho. Esta versão é um protótipo com 0,2 km²: a Praça Frei Baraúna e os quarteirões em volta, o Largo de São Bento e a Rua de São Bento até a Praça Coronel Fernando Prestes. O mapa é pequeno de propósito, para ganhar detalhe antes de crescer.
 
 ## Como rodar
 
