@@ -1,5 +1,5 @@
 import type { BufferGeometry, Color } from 'three';
-import type { Junction, Mosaic, Road, Tile } from '../../shared/mapFormat.ts';
+import type { Junction, Mosaic, Road, Tile, PavingColor } from '../../shared/mapFormat.ts';
 import type { Terrain } from '../../shared/terrain.ts';
 import { drapePolygon } from '../world/drape.ts';
 import { GeometryBuilder } from './geometryBuilder.ts';
@@ -9,6 +9,8 @@ import { GROUND_PATTERN } from './materials.ts';
 import { PAINT_WHITE, PAINT_YELLOW, PAVING } from './palette.ts';
 
 const LIFT = 0.015;
+/** Paint lies over the other floors, and those over the plain ones. */
+const LAYER: Record<PavingColor, number> = { asphalt: 0, grey: 0, stone: 0.004, red: 0.004, blue: 0.004, yellow: 0.004, white: 0.008 };
 const DASH = { length: 2, gap: 3, width: 0.13 };
 const STRIPE = { width: 0.4, gap: 0.45, length: 3 };
 const STOP_LINE = 0.35;
@@ -37,7 +39,7 @@ export function buildMarkings(tile: Tile, junctions: Junction[], terrain: Terrai
     const ring = signedArea(p.ring) > 0 ? [...p.ring].reverse() : p.ring;
     drapePolygon(ring.map(([x, , z]): [number, number] => [x, z]), terrain, (piece) => {
       // The plaza lies over the ends of the paths.
-      const lift = LIFT - (p.onRoad ? KERB_HEIGHT : 0) + (p.mosaic?.kind === 'rosette' ? 0.004 : 0);
+      const lift = LIFT + LAYER[p.color] - (p.onRoad ? KERB_HEIGHT : 0) + (p.mosaic?.kind === 'rosette' ? 0.004 : 0);
       g.face(
         piece.map(([x, z]): Point => [x, terrain.heightAt(x, z) + lift, z]),
         PAVING[p.color],

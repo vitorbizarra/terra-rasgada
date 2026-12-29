@@ -1,4 +1,5 @@
 import type { PavingColor } from '../../shared/mapFormat.ts';
+import { BAR_BLOCK } from './barBlock.ts';
 import { BARAUNA } from './barauna.ts';
 import { cm, headingTo, landmark, mid, onWall, row, strip } from './placing.ts';
 import type { Places, Ring, XZ } from './placing.ts';
@@ -17,8 +18,8 @@ const BENTO = {
 };
 const bentoFront = headingTo([0, 0], [0.827, -0.562]);
 const bentoSquare: Ring = [
-  [-228, 166], [-204, 176], [-176, 187], [-168, 197], [-180, 212], [-181, 232], [-176, 242], [-180, 243.5],
-  [-183.1, 235.6], [-189.4, 223.8], [-215.6, 185.1], [-232.4, 196.3], [-243, 189],
+  [-250, 170.5], [-238, 161], [-226, 159], [-204, 176], [-176, 187], [-168, 197], [-180, 212], [-181, 232], [-176, 242], [-180, 243.5],
+  [-183.1, 235.6], [-189.4, 223.8], [-215.6, 185.1], [-218.2, 186.9], [-221.8, 181.6], [-226.3, 175], [-237, 172],
 ];
 const bentoTerrace: Ring = [[-181, 243], [-174, 235], [-160, 243], [-157, 252], [-166, 260], [-172, 260]];
 const bentoPaths: Ring[] = [strip([-152, 207], [-171, 239], 4), strip([-163, 248], [-122, 264], 4), strip([-160, 252], [-150, 280], 4)];
@@ -69,6 +70,7 @@ export const PLACES: Places = {
     w991352220: { look: 'oldHouse' },
     w740553675: { look: 'registry', height: 4.85 },
     ...BARAUNA.buildings,
+    ...BAR_BLOCK.buildings,
     w991352532: { look: 'oldHouse' },
     w991350927: {
       parts: [
@@ -103,6 +105,7 @@ export const PLACES: Places = {
 
   extraBuildings: [
     ...BARAUNA.extraBuildings,
+    ...BAR_BLOCK.extraBuildings,
     {
       id: 'x-corner-bar',
       floorAt: lot(BAR.front / 2, 0),
@@ -114,7 +117,7 @@ export const PLACES: Places = {
     // Long house beside the monastery, seen in photos but missing in OpenStreetMap.
     {
       id: 'x-sao-bento-house',
-      ring: [[-182.9, 235.9], [-179.3, 241.3], [-194.1, 251.1], [-197.7, 245.7]],
+      ring: [[-182.9, 235.9], [-179.3, 241.3], [-197.7, 253.4], [-201.2, 248]],
       height: 4,
       use: 'public',
       look: 'oldHouse',
@@ -128,6 +131,7 @@ export const PLACES: Places = {
     bentoTerrace,
     ...bentoPaths,
     ...BARAUNA.plazas,
+    ...BAR_BLOCK.plazas,
     // In front of the stairs of the Fórum.
     strip([-321, 336.7], [-295, 318.6], 6),
     // Pavement around the flower stand, the floor of the bar and the yard of the garage.
@@ -146,11 +150,7 @@ export const PLACES: Places = {
     barGarden,
     // Garden of the largo.
     [[-168, 195], [-111, 269], [-149.5, 291], [-149.3, 283.3], [-160.8, 266.2], [-169, 271.7], [-182, 240], [-183, 212]],
-    // Woods behind the monastery, up to the street.
-    [
-      [-258, 222], [-227, 207], [-215, 203], [-203, 222], [-208, 230], [-214, 243], [-204, 256], [-198, 272], [-210, 300],
-      [-204, 312], [-222, 330], [-262, 292], [-250, 279], [-262, 262],
-    ],
+    ...BAR_BLOCK.greens,
     // Woods between Rua Padre Luiz and the hospital.
     [
       [264, 51], [294, 55], [297, 98], [337, 121], [342, 168], [331, 198], [297, 205], [241, 205], [211, 191], [209, 161],
@@ -159,7 +159,7 @@ export const PLACES: Places = {
   ],
 
   woods: [
-    [[-395, 225], [-262, 222], [-200, 200], [-198, 330], [-280, 392], [-360, 392]],
+    [[-395, 225], [-282, 222], [-200, 200], [-202, 262], [-212, 284], [-232, 300], [-223, 330], [-280, 392], [-360, 392]],
     [[200, 45], [350, 45], [350, 210], [200, 210]],
   ],
 
@@ -171,6 +171,7 @@ export const PLACES: Places = {
     ...bentoPaths,
     bentoTerrace,
     ...BARAUNA.designed,
+    ...BAR_BLOCK.designed,
     strip([-321, 336.7], [-295, 318.6], 8),
     // Praça Coronel Fernando Prestes.
     [[7, -44], [-22, -58], [-71, -36], [-46, 3], [-9, 44], [44, 4]],
@@ -188,14 +189,13 @@ export const PLACES: Places = {
     onWall('churchFront', BENTO.west, BENTO.gap, BENTO.inside),
     onWall('monasteryFront', BENTO.gap, BENTO.east, BENTO.inside),
     onWall('oldHouseFront', [-189.46, 226.13], [-183.14, 235.59], [-194, 236]),
-    onWall('yellowHouseFront', [-160.78, 266.19], [-149.28, 283.31], [-162, 280]),
-    onWall('yellowHouseFront', [-149.28, 283.31], [-166.72, 294.9], [-160, 285]),
     landmark('founderStatue', BENTO.statue, bentoFront),
     landmark('bust', [-177, 222], bentoFront),
-    landmark('flagpoles', [-206, 180.5], bentoFront),
+    landmark('flagpoles', [-207.8, 185.2], bentoFront),
     ...([[-190, 205], [-184.5, 195], [-181, 219]] as XZ[]).map((p) => landmark('planter', p, 0)),
 
     ...BARAUNA.landmarks,
+    ...BAR_BLOCK.landmarks,
     onWall('forumFront', FORUM.west, FORUM.north, FORUM.inside),
 
     onWall('cathedralFront', CATHEDRAL.north, CATHEDRAL.south, CATHEDRAL.inside),
@@ -222,13 +222,13 @@ export const PLACES: Places = {
 
     // Tall palms and shade in front of the monastery.
     ...([[-190, 205], [-184.5, 195], [-181, 219]] as XZ[]).map(([x, z]) => ({ kind: 'palm' as const, x, z, scale: 1.35 })),
-    ...([[-228, 178], [-233, 184], [-223, 173]] as XZ[]).map(([x, z]) => ({ kind: 'palm' as const, x, z, scale: 1.5 })),
     ...([[-192, 187], [-179, 202], [-184, 226], [-171, 245], [-164, 253]] as XZ[]).map(([x, z]) => ({ kind: 'lamp' as const, x, z })),
     ...([[-186, 211], [-182.5, 229], [-167, 241], [-164, 256]] as XZ[]).map(([x, z]) => ({ kind: 'bench' as const, x, z, heading: bentoFront })),
     { kind: 'tree', x: -172, z: 251, scale: 1.3 },
     { kind: 'bin', x: -181, z: 206 },
 
     ...BARAUNA.props,
+    ...BAR_BLOCK.props,
 
     // Praça Coronel Fernando Prestes: palms, benches and lamps in rows.
     ...row('palm', [-38, -14], [-6, 28], 8.8, 0, 1.6),
@@ -257,6 +257,7 @@ export const PLACES: Places = {
     { ring: strip([-210.5, 179], [-187, 213.5], 0.5), color: 'blue' },
 
     ...BARAUNA.paving,
+    ...BAR_BLOCK.paving,
 
     // Blue stripes of the main square.
     ...Array.from({ length: 7 }, (_, i) => {

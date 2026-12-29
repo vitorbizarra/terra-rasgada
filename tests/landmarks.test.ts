@@ -44,6 +44,12 @@ describe('real places', () => {
     }
   });
 
+  it('have no tree or furniture on the streets', () => {
+    const streets = tiles.flatMap((t) => t.surfaces.road);
+    const onStreet = PLACES.props.filter((p) => p.kind !== 'parkedCar' && streets.some((s) => insidePolygon(p.x, p.z, s)));
+    expect(onStreet.map((p) => `${p.kind} at ${p.x}, ${p.z}`)).toEqual([]);
+  });
+
   it('refer to buildings that exist in OpenStreetMap', () => {
     const ids = new Set(tiles.flatMap((t) => t.buildings).map((b) => b.id));
     expect(Object.keys(PLACES.buildings).filter((id) => !ids.has(id))).toEqual([]);
@@ -150,6 +156,22 @@ describe('on foot', () => {
   it('stops at the railings of the garage', async () => {
     const { left } = await walk(find('billiardGarage'), [-4.45, 1.5], [-4.45, -4], 5);
     expect(left).toBeGreaterThan(3.5);
+  });
+
+  it('walks between the cars to the back of the parking lot', async () => {
+    // The mural is on the left when seen from the lot, so X goes from it to the wall at the back.
+    const { left } = await walk(find('sewingMural'), [-14, 9.5], [20.1, 9.5], 13);
+    expect(left).toBeLessThan(0.8);
+  });
+
+  it('walks over the empty lot to the wall at its back', async () => {
+    const { left } = await walk(find('lotWall'), [0, 13], [0, 0.4], 6);
+    expect(left).toBeLessThan(0.8);
+  });
+
+  it('stops at the wall of Rua Doutor Arthur Martins', async () => {
+    const { left } = await walk(find('tanWall'), [0, 2], [0, -4], 5);
+    expect(left).toBeGreaterThan(3.8);
   });
 
   it('cannot walk through the obelisk', async () => {

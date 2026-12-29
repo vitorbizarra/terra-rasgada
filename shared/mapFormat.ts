@@ -24,7 +24,7 @@ export type BuildingUse = (typeof BUILDING_USES)[number];
 /** Colours and roof of real places, chosen by hand from photos. */
 export const BUILDING_LOOKS = [
   'church', 'monastery', 'oldHouse', 'yellowHouse', 'forum', 'cathedral', 'market', 'library', 'palace', 'station', 'warehouse', 'beigeHouse', 'reading', 'greyBlock', 'registry',
-  'depot', 'ivory', 'ochre', 'cream', 'mint', 'lilac', 'slate', 'store',
+  'depot', 'ivory', 'ochre', 'cream', 'mint', 'lilac', 'slate', 'store', 'rose', 'concrete', 'whiteHouse',
 ] as const;
 export type BuildingLook = (typeof BUILDING_LOOKS)[number];
 
@@ -79,6 +79,9 @@ export const LANDMARK_KINDS = [
   'rainTree', 'figTree', 'gardenBed', 'grassIsland', 'newsstand', 'busShelter', 'taxiStand', 'totem', 'hydrant', 'floodLamp', 'parkingSign', 'motorbike', 'bikeRack', 'hedgeBushes',
   'convenienceStore', 'paintedGate', 'blueFlats', 'greyShop', 'slattedOffice', 'slattedFence', 'cornerBazaar',
   'yellowBalcony', 'beigeDepot', 'tealGarage', 'ivyHouse', 'creamHouse', 'greenHouse', 'registryFront', 'registryGate',
+  'curtainShop', 'loanShops', 'lunchCounter', 'opticianShop', 'fabricShop', 'peelingWall', 'sewingMural', 'fashionMural', 'parkingWall', 'lotSign', 'dumpster', 'lotWall', 'lotGate', 'skirtPalm',
+  'billboardWall', 'sacristyFront', 'churchyardWall', 'plantedRailing', 'stoneWall', 'wingWall', 'sunWall', 'hoop',
+  'tanWall', 'tanCornerWall', 'greyWall', 'paintedGreyWall', 'greyWallDoor', 'greenGates', 'rustyFence', 'scrollGate', 'daisyWall', 'rosyWall',
 ] as const;
 export type LandmarkKind = (typeof LANDMARK_KINDS)[number];
 
@@ -89,7 +92,7 @@ export interface Landmark {
   heading: number;
 }
 
-export const PAVING_COLORS = ['white', 'red', 'blue', 'grey', 'stone'] as const;
+export const PAVING_COLORS = ['white', 'red', 'blue', 'grey', 'stone', 'asphalt', 'yellow'] as const;
 export type PavingColor = (typeof PAVING_COLORS)[number];
 
 /** Drawing in Portuguese pavement. The heading runs along the path, and `half` is half of its width. */

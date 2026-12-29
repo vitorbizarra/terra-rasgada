@@ -48,7 +48,7 @@ const longer = ([a, b, width]: Path): Ring => {
   return strip(step(a, -1.5), step(b, 1), width + 0.5);
 };
 
-const mosaic = (kind: 'promenade' | 'mosaicWalk', [a, b, width]: Path): PlacedPaving => ({
+export const mosaic = (kind: 'promenade' | 'mosaicWalk', [a, b, width]: Path): PlacedPaving => ({
   ring: strip(a, b, width), color: 'stone', mosaic: { kind, x: a[0], z: a[1], heading: headingTo(a, b), half: width / 2 },
 });
 const kerbs = ([a, b, width]: Path): PlacedPaving[] =>

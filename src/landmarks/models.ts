@@ -1,6 +1,11 @@
 import type { LandmarkKind } from '../../shared/mapFormat.ts';
 import { barTables, billiardGarage, cornerBar, flowerKiosk, graffitiWall, muralWall, umbrellaTable } from './barModels.ts';
 import {
+  curtainShop, loanShops, lunchCounter, opticianShop, fabricShop, sewingMural, fashionMural, peelingWall, tanWall, tanCornerWall, greyWall,
+  paintedGreyWall, greyWallDoor, daisyWall, rosyWall, parkingWall, lotWall, lotGate, billboardWall, sacristyFront, churchyardWall, wingWall,
+  sunWall, yellowHouseFront, greenGates, rustyFence, scrollGate, skirtPalm, plantedRailing, stoneWall, hoop, dumpster, lotSign,
+} from './blockModels.ts';
+import {
   beigeDepot, blueFlats, convenienceStore, cornerBazaar, creamHouse, greenHouse, greyShop, ivyHouse,
   paintedGate, registryFront, registryGate, slattedFence, slattedOffice, tealGarage, yellowBalcony,
 } from './facadeModels.ts';
@@ -492,7 +497,7 @@ const MODELS: Record<LandmarkKind, () => LandmarkModel> = {
   churchFront,
   monasteryFront,
   oldHouseFront: () => lowFront(11.3, 5, { frame: DARK_WOOD, pane: WOOD, grid: [2, 2], border: 0.12 }, WHITE, SHADE),
-  yellowHouseFront: () => lowFront(20.4, 7, { frame: 0x3a2118, pane: 0x54301f, grid: [2, 3], border: 0.16 }, WHITE, 0x7a4a34),
+  curtainShop, loanShops, lunchCounter, opticianShop, fabricShop, sewingMural, fashionMural, peelingWall, tanWall, tanCornerWall, greyWall, paintedGreyWall, greyWallDoor, daisyWall, rosyWall, parkingWall, lotWall, lotGate, billboardWall, sacristyFront, churchyardWall, wingWall, sunWall, yellowHouseFront, greenGates, rustyFence, scrollGate, skirtPalm, plantedRailing, stoneWall, hoop, dumpster, lotSign,
   founderStatue,
   bust,
   flagpoles,
