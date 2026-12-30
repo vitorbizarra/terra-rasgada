@@ -58,7 +58,8 @@ export class CityMap {
     const { minX, minZ, maxX, maxZ } = this.bounds;
     this.picture.width = (maxX - minX) * SCALE;
     this.picture.height = (maxZ - minZ) * SCALE;
-    const g = this.picture.getContext('2d')!;
+    // Painted only once, so kept off the GPU: phones throw away what is there, and the map would be left empty.
+    const g = this.picture.getContext('2d', { willReadFrequently: true })!;
     g.fillStyle = COLORS.outside;
     g.fillRect(0, 0, this.picture.width, this.picture.height);
     g.setTransform(SCALE, 0, 0, SCALE, -minX * SCALE, -minZ * SCALE);
