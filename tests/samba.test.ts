@@ -73,7 +73,13 @@ it('plays the same chords on the cavaquinho', () => {
   for (let c = 0; c < CHORDS.length; c++) {
     const notes = cavacoNotes(c), chord = new Set(CHORDS[c]!.notes.map((n) => n % 12));
     for (const n of notes) expect(chord.has(n % 12)).toBe(true);
-    expect(new Set(notes.map((n) => n % 12)).size).toBeGreaterThan(1);
+    expect(new Set(notes.map((n) => n % 12)), CHORDS[c]!.name).toEqual(chord);
   }
   expect(readStrum(hitAt(1, 'cavaco', 16)!).chord).toBe(5);
+});
+
+it('has B diminished in the key 7, and E7 only in the songs', () => {
+  for (const kind of ['guitar', 'cavaco'] as const) expect(INSTRUMENTS[kind].hits).toEqual(['Dó', 'Ré m', 'Mi m', 'Fá', 'Sol', 'Lá m', 'Si dim']);
+  expect([...new Set(CHORDS[6].notes.map((n) => n % 12))].sort((a, b) => a - b)).toEqual([2, 5, 11]);
+  expect(CHORDS[readStrum(hitAt(2, 'guitar', 32)!).chord]!.name).toBe('Mi 7');
 });

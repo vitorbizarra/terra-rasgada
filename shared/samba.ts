@@ -9,7 +9,8 @@ import type { Item } from './things.ts';
  */
 export type Instrument = Extract<Item, 'guitar' | 'cavaco' | 'pandeiro' | 'surdo' | 'tamborim' | 'cuica' | 'agogo'>;
 
-const CHORD_NAMES = CHORDS.map((c) => c.name);
+/** Those of the key of C, one for each number. */
+const CHORD_NAMES = CHORDS.slice(0, 7).map((c) => c.name);
 /** What each number plays. The first two play chords, and the others beats. */
 export const INSTRUMENTS: Record<Instrument, { name: string; hits: readonly string[] }> = {
   guitar: { name: 'Violão', hits: CHORD_NAMES },
@@ -39,11 +40,11 @@ const SAMBA: Parts = {
 };
 export const SONGS: readonly Song[] = [
   { name: 'Roda da Baraúna', step: 0.156, bars: [0, 5, 1, 4], parts: SAMBA },
-  { name: 'Samba do Largo', step: 0.166, bars: [5, 1, 6, 5, 3, 0, 6, 5], parts: SAMBA },
+  { name: 'Samba do Largo', step: 0.166, bars: [5, 1, 7, 5, 3, 0, 7, 5], parts: SAMBA },
   { name: 'Partido da Esquina', step: 0.146, bars: [0, 4, 4, 0], parts: { ...SAMBA, guitar: 's.s..s.ss.s..s..', cuica: '3...1.1.4...2.2.' } },
   { name: 'Toada', step: 0.3, bars: [0, 5, 3, 4], parts: { guitar: 'p.....s.', cavaco: 's..s..s.' } },
   { name: 'Balanço', step: 0.21, bars: [5, 3, 0, 4], parts: { guitar: 's..s.ss.', cavaco: 's.ss.ss.' } },
-  { name: 'Modinha', step: 0.33, bars: [5, 1, 6, 5, 3, 0, 6, 5], parts: { guitar: 'p.....p.', cavaco: 's.......' } },
+  { name: 'Modinha', step: 0.33, bars: [5, 1, 7, 5, 3, 0, 7, 5], parts: { guitar: 'p.....p.', cavaco: 's.......' } },
 ];
 
 /** `song` counts from 1, because 0 is nobody playing. The number may come from the network. */

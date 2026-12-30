@@ -2,13 +2,18 @@ import { CHORDS, readStrum } from '../../shared/things.ts';
 
 /** Open strings of the cavaquinho. */
 const CAVACO = [62, 67, 71, 74];
-/** On each string, the first note from the open one that belongs to the chord. */
-export const cavacoNotes = (chord: number): number[] =>
-  CAVACO.map((open) => {
-    let note = open;
-    while (!CHORDS[chord]!.notes.some((n) => (n - note) % 12 === 0)) note++;
+/** On each string, the first note from the open one that belongs to the chord. The last string goes up to a note that is missing. */
+export function cavacoNotes(chord: number): number[] {
+  const wanted = new Set(CHORDS[chord]!.notes.map((n) => n % 12));
+  const up = (note: number, to: ReadonlySet<number>): number => {
+    while (!to.has(note % 12)) note++;
     return note;
-  });
+  };
+  const notes = CAVACO.map((open) => up(open, wanted));
+  const missing = new Set([...wanted].filter((w) => !notes.some((n) => n % 12 === w)));
+  if (missing.size) notes[3] = up(notes[3]!, missing);
+  return notes;
+}
 
 const RATE = 22_050;
 const LENGTH = 2.4;
