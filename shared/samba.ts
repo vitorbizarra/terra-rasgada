@@ -7,7 +7,7 @@ import type { Item } from './things.ts';
  * roda stays together with any delay of the network: only the number of the song travels,
  * and it is part of the messages. New songs go at the end, and PROTOCOL has to change.
  */
-export type Instrument = Extract<Item, 'guitar' | 'cavaco' | 'pandeiro' | 'surdo' | 'tamborim' | 'cuica' | 'agogo'>;
+export type Instrument = Extract<Item, 'guitar' | 'cavaco' | 'pandeiro' | 'surdo' | 'tamborim' | 'cuica' | 'agogo' | 'timbal' | 'atabaque'>;
 
 /** Those of the key of C, one for each number. */
 const CHORD_NAMES = CHORDS.slice(0, 7).map((c) => c.name);
@@ -20,8 +20,12 @@ export const INSTRUMENTS: Record<Instrument, { name: string; hits: readonly stri
   tamborim: { name: 'Tamborim', hits: ['Seco', 'Abafado', 'Virada'] },
   cuica: { name: 'Cuíca', hits: ['Aguda', 'Grave', 'Subindo', 'Descendo'] },
   agogo: { name: 'Agogô', hits: ['Agudo', 'Grave'] },
+  timbal: { name: 'Timbal', hits: ['Grave', 'Aberto', 'Tapa'] },
+  atabaque: { name: 'Atabaque', hits: ['Grave', 'Aberto', 'Agudo'] },
 };
 export const INSTRUMENT_KINDS = Object.keys(INSTRUMENTS) as Instrument[];
+/** Tall ones, beaten with both hands. */
+export const isTall = (kind: Instrument): kind is 'timbal' | 'atabaque' => kind === 'timbal' || kind === 'atabaque';
 export const isInstrument = (item: Item): item is Instrument => item in INSTRUMENTS;
 export const hasChords = (kind: Instrument): boolean => kind === 'guitar' || kind === 'cavaco';
 
@@ -37,6 +41,8 @@ const SAMBA: Parts = {
   tamborim: '1.1.11.1.1.11.1.',
   cuica: '1..21.3...12..4.',
   agogo: '1.11.2.2.1.1.22.',
+  timbal: '1..3..2.1..3.22.',
+  atabaque: '1..2..331..2..2.',
 };
 export const SONGS: readonly Song[] = [
   { name: 'Roda da Baraúna', step: 0.156, bars: [0, 5, 1, 4], parts: SAMBA },

@@ -64,6 +64,16 @@ const SOUNDS: Record<Drum, (() => Float32Array<ArrayBuffer>)[]> = {
   ],
   cuica: [() => rubbed(610, 640, 0.17), () => rubbed(400, 385, 0.2), () => rubbed(390, 700, 0.34), () => rubbed(680, 360, 0.36)],
   agogo: [() => bell(1180, 0.16), () => bell(790, 0.2)],
+  timbal: [
+    () => write(0.6, (t, n) => 0.8 * skin(t, 116, 1) * fall(t, 0.12) + 0.12 * n * fall(t, 0.005)),
+    () => write(0.3, (t, n) => 0.6 * skin(t, 427, 0.6) * fall(t, 0.05) + 0.2 * n * fall(t, 0.005)),
+    () => write(0.3, (t, n) => 0.5 * n * fall(t, 0.02) + 0.45 * skin(t, 860, 0.5) * fall(t, 0.03)),
+  ],
+  atabaque: [
+    () => write(0.7, (t, n) => 0.85 * skin(t, 81, 1) * fall(t, 0.13) + 0.1 * n * fall(t, 0.006)),
+    () => write(0.6, (t, n) => 0.7 * skin(t, 164, 0.8) * fall(t, 0.12) + 0.12 * n * fall(t, 0.005)),
+    () => write(0.6, (t, n) => 0.7 * skin(t, 215, 0.8) * fall(t, 0.11) + 0.14 * n * fall(t, 0.005)),
+  ],
 };
 
 /** Null when the instrument has no such beat, because the number comes from the network. */
@@ -72,8 +82,8 @@ export const beat = (drum: Drum, hit: number): Float32Array<ArrayBuffer> | null 
 export const beatPath = (drum: Drum, hit: number): string => `sounds/percussion/${drum}${hit}.mp3`;
 export const BEAT_PATHS = (Object.keys(SOUNDS) as Drum[]).flatMap((drum) => SOUNDS[drum].map((_, hit) => beatPath(drum, hit)));
 /** How loud each one is beside the others. */
-export const LOUDNESS: Record<Drum, number> = { surdo: 1.1, pandeiro: 0.62, tamborim: 0.4, cuica: 0.36, agogo: 0.36 };
-const RECORDED: Record<Drum, number> = { surdo: 1.8, pandeiro: 0.66, tamborim: 0.68, cuica: 0.68, agogo: 0.75 };
+export const LOUDNESS: Record<Drum, number> = { surdo: 1.1, pandeiro: 0.62, tamborim: 0.4, cuica: 0.36, agogo: 0.36, timbal: 0.8, atabaque: 0.9 };
+const RECORDED: Record<Drum, number> = { surdo: 1.8, pandeiro: 0.66, tamborim: 0.68, cuica: 0.68, agogo: 0.75, timbal: 0.8, atabaque: 1 };
 
 /** Everything that is beaten or rubbed, from recordings. Until they arrive, each sound is made the first time that it is heard. */
 export class Percussion {

@@ -8,7 +8,7 @@ export type Posture = (typeof POSTURES)[number];
 export const ACTS = ['none', 'wave', 'clap', 'dance', 'phone', 'selfie', 'play', 'use'] as const;
 export type Act = (typeof ACTS)[number];
 
-export const ITEMS = ['none', 'coffee', 'soda', 'water', 'cane', 'snack', 'icecream', 'flower', 'empty', 'parcel', 'guitar', 'cavaco', 'pandeiro', 'surdo', 'tamborim', 'cuica', 'agogo', 'beer', 'copao', 'caipirinha', 'cachaca'] as const;
+export const ITEMS = ['none', 'coffee', 'soda', 'water', 'cane', 'snack', 'icecream', 'flower', 'empty', 'parcel', 'guitar', 'cavaco', 'pandeiro', 'surdo', 'tamborim', 'cuica', 'agogo', 'beer', 'copao', 'caipirinha', 'cachaca', 'timbal', 'atabaque'] as const;
 export type Item = (typeof ITEMS)[number];
 
 /** What somebody is doing, as the others see it. */

@@ -19,7 +19,12 @@ export const PLACED: Record<Instrument, { at: Point; turn: Point; scale: number 
   tamborim: { at: [-0.1, 0.32, -0.36], turn: [0.55, 0, -0.35], scale: 1 },
   cuica: { at: [-0.06, 0.16, -0.27], turn: [0, 0.25, 1.45], scale: 1 },
   agogo: { at: [-0.1, 0.3, -0.36], turn: [0.35, 0, 0.1], scale: 1 },
+  timbal: { at: [0, -0.33, -0.36], turn: [0.12, 0, 0], scale: 1 },
+  atabaque: { at: [0, -0.58, -0.38], turn: [0, 0, 0], scale: 1 },
 };
+
+/** Half the height of the drums that stand on the ground. */
+export const TALL = { timbal: 0.35, atabaque: 0.42 } as const;
 
 const c = (hex: number): Color => new Color(hex);
 const PAPER = c(0xf4efe4), CARD = c(0xb98a58), WOOD = c(0xc98a45), DARK_WOOD = c(0x5a3018), STEEL = c(0xd8dcdc), SKIN = c(0xf6f1e2), BLACK = c(0x1b1c20);
@@ -123,6 +128,24 @@ const DRAWINGS: Record<Held, (g: GeometryBuilder) => void> = {
     // Two bells on one bent rod.
     for (const [x, r, h] of [[-0.05, 0.03, 0.12], [0.06, 0.038, 0.15]] as const) turned(g, [[0.02, r * 0.45], [0.02 + h * 0.5, r * 0.8], [0.02 + h, r]], [c(0xd9a93a), c(0xe8c25a)], x);
     tube(g, [[-0.05, 0.03, 0], [-0.03, -0.05, 0], [0.04, -0.05, 0], [0.06, 0.03, 0]], 0.006, STEEL);
+  },
+  timbal(g) {
+    // A cone, wide at the skin, with its rods.
+    turned(g, [[-0.35, 0.1], [-0.33, 0.104], [0.3, 0.166], [0.32, 0.176], [0.35, 0.174]], [STEEL, c(0xe08a2a), c(0xf0b43a), STEEL]);
+    faceTo(g, Array.from({ length: 16 }, (_, i): Point => [Math.cos((i / 16) * 6.2832) * 0.165, 0.352, Math.sin((i / 16) * 6.2832) * 0.165]), SKIN, 0, 1, 0);
+    for (let i = 0; i < 8; i++) {
+      const x = Math.cos((i / 8) * 6.2832), z = Math.sin((i / 8) * 6.2832);
+      tube(g, [[x * 0.182, 0.32, z * 0.182], [x * 0.162, 0.1, z * 0.162]], 0.005, STEEL);
+    }
+  },
+  atabaque(g) {
+    // Staves with a belly, two iron hoops, the rope of the skin, and the iron stand.
+    turned(g, [[-0.32, 0.105], [-0.1, 0.142], [-0.07, 0.146], [0.1, 0.166], [0.13, 0.165], [0.33, 0.148], [0.36, 0.158], [0.4, 0.158], [0.42, 0.146]], [c(0x7a3f1e), BLACK, c(0x8a4a24), BLACK, c(0x7a3f1e), c(0xe2cfa4), c(0xe2cfa4), c(0xe2cfa4)]);
+    faceTo(g, Array.from({ length: 16 }, (_, i): Point => [Math.cos((i / 16) * 6.2832) * 0.142, 0.422, Math.sin((i / 16) * 6.2832) * 0.142]), SKIN, 0, 1, 0);
+    for (let i = 0; i < 4; i++) {
+      const x = Math.cos((i / 4) * 6.2832 + 0.785), z = Math.sin((i / 4) * 6.2832 + 0.785);
+      tube(g, [[x * 0.145, -0.1, z * 0.145], [x * 0.17, -0.42, z * 0.17]], 0.008, BLACK);
+    }
   },
   stick: (g) => addBox(g, [0, 0.09, 0], [0.011, 0.26, 0.011], WOOD),
   mallet(g) {

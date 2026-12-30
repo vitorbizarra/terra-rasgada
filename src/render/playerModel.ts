@@ -3,13 +3,13 @@ import type { BufferGeometry } from 'three';
 import { choiceOf } from '../../shared/look.ts';
 import type { Look } from '../../shared/look.ts';
 import type { Seat } from '../../shared/seats.ts';
-import { hasChords, isInstrument } from '../../shared/samba.ts';
+import { hasChords, isInstrument, isTall } from '../../shared/samba.ts';
 import type { Instrument } from '../../shared/samba.ts';
 import { STILL } from '../../shared/things.ts';
 import type { Gesture } from '../../shared/things.ts';
 import { HEIGHT, JOINTS, buildCharacter } from './characterGeometry.ts';
 import type { Joint } from './characterGeometry.ts';
-import { PLACED, heldGeometry } from './heldItems.ts';
+import { PLACED, TALL, heldGeometry } from './heldItems.ts';
 import type { Held } from './heldItems.ts';
 import { litAtNight } from './nightLight.ts';
 
@@ -68,6 +68,8 @@ export class PlayerModel {
   filming = false;
   /** Seconds since the last chord, which moves the hand. */
   private strummed = 1;
+  /** How many there were, for the drums of both hands. */
+  private strokes = 0;
 
   constructor(look: Look) {
     const bones = JOINTS.map(({ at, parent }) => {
@@ -118,6 +120,7 @@ export class PlayerModel {
   /** Moves the hand over the strings, or beats the drum. */
   strum(): void {
     this.strummed = 0;
+    this.strokes++;
   }
 
   /** What is in the hands. */
@@ -187,8 +190,8 @@ export class PlayerModel {
       b.hips.position.y = mix(b.hips.position.y, floor ? 0.13 : 0.56, k);
       b.spine.rotation.x = mix(b.spine.rotation.x, floor ? -0.12 : 0.04, k);
       for (const [side, leg, shin] of [[-1, b.legL, b.shinL], [1, b.legR, b.shinR]] as const) {
-        // The surdo goes between the knees.
-        leg.rotation.set(mix(leg.rotation.x, floor ? 1.78 : 1.52, k), 0, side * (playing === 'surdo' ? 0.5 : floor ? 0.14 : 0.06) * k);
+        // The big drums go between the knees.
+        leg.rotation.set(mix(leg.rotation.x, floor ? 1.78 : 1.52, k), 0, side * (playing === 'surdo' || (playing && isTall(playing)) ? 0.5 : floor ? 0.14 : 0.06) * k);
         shin.rotation.set(mix(shin.rotation.x, floor ? -0.62 : -1.5, k), 0, 0);
       }
     }
@@ -226,6 +229,17 @@ export class PlayerModel {
         l = [-0.1, y + 0.24, at[2] + 0.06];
         r = [0.17, y + 0.38 - stroke * 0.12, at[2] + 0.14];
         [tilt, turn] = [-1.15 - stroke * 0.45, 0.45];
+      } else if (isTall(playing)) {
+        const half = TALL[playing], { rotation, position } = this.instrument;
+        // On a bench it stands on the ground. On the ground it lies, with the skin close to the player.
+        rotation.x = posture === 'floor' ? 1 : sitting ? 0 : PLACED[playing].turn[0];
+        if (posture === 'floor') position.set(0, 0.2 - half * Math.cos(1), -0.24 - half * Math.sin(1));
+        else position.set(at[0], sitting ? half - 0.64 : at[1], at[2]);
+        const top = position.y + half * Math.cos(rotation.x) + 0.05, z = position.z + half * Math.sin(rotation.x);
+        // One hand after the other.
+        const rest = 0.09, hit = rest * (1 - stroke), left = this.strokes % 2 === 0;
+        l = [-0.08, top + (left ? hit : rest), z + 0.04];
+        r = [0.08, top + (left ? rest : hit), z + 0.04];
       } else if (playing === 'cuica') {
         l = [at[0] - 0.13, y + 0.02, at[2] - 0.05];
         r = [at[0] + 0.17 - stroke * 0.07, y - 0.01, at[2] + 0.02];

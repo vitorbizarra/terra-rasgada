@@ -88,7 +88,7 @@ it('has B diminished in the key 7, and E7 only in the songs', () => {
 
 it('has a recording of every note and of every beat', () => {
   const strings = (['nylon', 'steel'] as const).flatMap((kind) => recordedNotes(kind).map((note) => recordingPath(kind, note)));
-  expect(BEAT_PATHS.length).toBe(16);
+  expect(BEAT_PATHS.length).toBe(22);
   for (const path of [...strings, ...BEAT_PATHS]) {
     const file = readFileSync(`public/${path}`);
     expect(file.length, path).toBeGreaterThan(1000);

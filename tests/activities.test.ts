@@ -178,6 +178,18 @@ describe('activities', () => {
     expect(act.gesture).toMatchObject({ act: 'none', item: 'none' });
   });
 
+  it('has the timbal and the atabaque in the last keys of the menu', () => {
+    for (const [key, item] of [['Digit8', 'timbal'], ['Digit9', 'atabaque']] as const) {
+      press('KeyG');
+      press(key);
+      expect(act.gesture).toMatchObject({ act: 'play', item });
+      press('Digit3');
+      press('Digit4');
+      press('KeyG');
+    }
+    expect(chords).toEqual([2, 2]);
+  });
+
   it('beats the drums, and joins the song of who is near', () => {
     press('KeyG');
     press(`Digit${INSTRUMENT_KINDS.indexOf('agogo') + 1}`);
@@ -284,7 +296,7 @@ describe('gestures', () => {
       g.computeBoundingBox();
       const size = g.boundingBox!.getSize(new Vector3());
       expect(size.length(), kind).toBeGreaterThan(0.08);
-      expect(size.length(), kind).toBeLessThan(kind === 'guitar' || kind === 'cavaco' ? 1.1 : kind === 'surdo' ? 0.8 : 0.6);
+      expect(size.length(), kind).toBeLessThan(['guitar', 'cavaco', 'timbal', 'atabaque'].includes(kind) ? 1.1 : kind === 'surdo' ? 0.8 : 0.6);
       expect(g.getAttribute('position').count, kind).toBeLessThan(1500);
     }
   });
