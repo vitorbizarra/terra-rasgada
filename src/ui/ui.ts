@@ -3,7 +3,7 @@ import type { Look, LookGroup } from '../../shared/look.ts';
 import { gearAt } from '../audio/sound.ts';
 import type { Portrait } from '../controls/portraitCamera.ts';
 import { clockText, periodOf } from '../core/dayCycle.ts';
-import type { DayTime, Period } from '../core/dayCycle.ts';
+import type { Period } from '../core/dayCycle.ts';
 import type { Settings } from '../core/settings.ts';
 import type { Profile } from '../net/connection.ts';
 import type { OtherPlayer } from '../net/remotePlayers.ts';
@@ -160,7 +160,6 @@ export class Ui {
           <form class="settings">
             <label>Volume <input type="range" name="volume" min="0" max="1" step="0.05" /></label>
             <label>${touch ? 'Velocidade da câmera' : 'Velocidade do mouse'} <input type="range" name="sensitivity" min="0.3" max="2.5" step="0.1" /></label>
-            <label>Horário <select name="day"><option value="cycle">O dia passa</option><option value="morning">Sempre manhã</option><option value="afternoon">Sempre tarde</option><option value="night">Sempre noite</option></select></label>
             <label class="check"${touch ? ' hidden' : ''}><input type="checkbox" name="keys" /> Mostrar as teclas durante o jogo</label>
             <label class="check"><input type="checkbox" name="chat" /> Mostrar a conversa</label>
           </form>`)}
@@ -223,7 +222,7 @@ export class Ui {
     form.addEventListener('submit', (e) => e.preventDefault());
     form.addEventListener('input', () => {
       const value = (name: string): HTMLInputElement => form.elements.namedItem(name) as HTMLInputElement;
-      this.change({ volume: value('volume').valueAsNumber, sensitivity: value('sensitivity').valueAsNumber, chat: value('chat').checked, keys: value('keys').checked, day: value('day').value as DayTime });
+      this.change({ volume: value('volume').valueAsNumber, sensitivity: value('sensitivity').valueAsNumber, chat: value('chat').checked, keys: value('keys').checked });
     });
     this.showSettings();
     this.customizer = new Customizer(profile.look, {
@@ -254,11 +253,10 @@ export class Ui {
   }
 
   private showSettings(): void {
-    const { volume, sensitivity, chat, keys, day } = this.settings;
+    const { volume, sensitivity, chat, keys } = this.settings;
     const form = this.root.querySelector<HTMLFormElement>('.settings')!;
     (form.elements.namedItem('volume') as HTMLInputElement).value = String(volume);
     (form.elements.namedItem('sensitivity') as HTMLInputElement).value = String(sensitivity);
-    (form.elements.namedItem('day') as HTMLSelectElement).value = day;
     (form.elements.namedItem('chat') as HTMLInputElement).checked = chat;
     (form.elements.namedItem('keys') as HTMLInputElement).checked = keys;
     this.soundKey.classList.toggle('away', volume === 0);

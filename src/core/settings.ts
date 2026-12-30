@@ -1,6 +1,3 @@
-import { DAY_TIMES } from './dayCycle.ts';
-import type { DayTime } from './dayCycle.ts';
-
 const KEY = 'terra-rasgada:settings';
 
 export interface Settings {
@@ -11,10 +8,9 @@ export interface Settings {
   chat: boolean;
   /** The keys at the bottom of the screen. */
   keys: boolean;
-  day: DayTime;
 }
 
-const DEFAULTS: Settings = { volume: 0.7, sensitivity: 1, chat: true, keys: true, day: 'cycle' };
+const DEFAULTS: Settings = { volume: 0.7, sensitivity: 1, chat: true, keys: true };
 const within = (value: unknown, low: number, high: number, other: number): number =>
   typeof value === 'number' && Number.isFinite(value) ? Math.min(high, Math.max(low, value)) : other;
 
@@ -30,7 +26,6 @@ export function loadSettings(): Settings {
     sensitivity: within(saved.sensitivity, 0.3, 2.5, DEFAULTS.sensitivity),
     chat: saved.chat ?? DEFAULTS.chat,
     keys: saved.keys ?? DEFAULTS.keys,
-    day: DAY_TIMES.find((d) => d === saved.day) ?? DEFAULTS.day,
   };
 }
 

@@ -259,15 +259,6 @@ dd {
   accent-color: var(--sun);
 }
 
-.settings select {
-  padding: 6px 10px;
-  border: 2px solid var(--sun);
-  border-radius: 8px;
-  background: var(--earth-dark);
-  color: inherit;
-  font: inherit;
-}
-
 .settings [type='checkbox'] {
   width: 22px;
   height: 22px;

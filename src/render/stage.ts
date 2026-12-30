@@ -13,7 +13,7 @@ import type { LineBasicMaterial, Object3D, ShaderMaterial } from 'three';
 import type { Manifest, Tile } from '../../shared/mapFormat.ts';
 import { Terrain } from '../../shared/terrain.ts';
 import { LIGHT_VIEW, VIEW } from '../config/tuning.ts';
-import { FIXED_HOUR } from '../core/dayCycle.ts';
+import { AFTERNOON_HOUR } from '../core/dayCycle.ts';
 import { buildBuildings } from './buildingGeometry.ts';
 import { createDaylight, daylightAt } from './daylight.ts';
 import { buildGround } from './groundGeometry.ts';
@@ -76,7 +76,7 @@ export class Stage {
 
     this.sky = createSky(this.light);
     this.scene.add(this.sky);
-    this.setHour(FIXED_HOUR.afternoon);
+    this.setHour(AFTERNOON_HOUR);
 
     this.resize();
     addEventListener('resize', () => this.resize());

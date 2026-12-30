@@ -1,7 +1,3 @@
-/** What the player chose: the day goes by, or it is always the same time. */
-export const DAY_TIMES = ['cycle', 'morning', 'afternoon', 'night'] as const;
-export type DayTime = (typeof DAY_TIMES)[number];
-
 /** How long the morning, the afternoon and the night take, in milliseconds. */
 export const PERIOD_LENGTH = 10 * 60_000;
 /** Hours when each of them starts, and when the last one ends. */
@@ -13,8 +9,8 @@ export function hourAt(time: number): number {
   return (STARTS[i]! + (passed - i) * (STARTS[i + 1]! - STARTS[i]!)) % 24;
 }
 
-/** Hours of the choices that do not change. */
-export const FIXED_HOUR: Record<Exclude<DayTime, 'cycle'>, number> = { morning: 8.5, afternoon: 15.8, night: 21.5 };
+/** The good light for choosing clothes or a car. */
+export const AFTERNOON_HOUR = 15.8;
 
 export type Period = 'Manhã' | 'Tarde' | 'Noite';
 export const periodOf = (hour: number): Period => (hour >= 5 && hour < 12 ? 'Manhã' : hour >= 12 && hour < 18 ? 'Tarde' : 'Noite');

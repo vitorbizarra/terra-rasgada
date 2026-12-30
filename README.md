@@ -36,7 +36,7 @@ O jogo está em versão beta. O mapa tem 0,2 km²: a Praça Frei Baraúna e os q
   </tr>
 </table>
 
-O dia passa durante o jogo: manhã, tarde e noite duram dez minutos cada. Todos na cidade veem a mesma hora, a não ser quem escolher um horário fixo nos ajustes. A duração fica em `src/core/dayCycle.ts`, e as cores de cada hora em `src/render/daylight.ts`.
+O dia passa durante o jogo: manhã, tarde e noite duram dez minutos cada. Todos na cidade veem a mesma hora, a do relógio do servidor. A duração fica em `src/core/dayCycle.ts`, e as cores de cada hora em `src/render/daylight.ts`.
 
 ### O que fazer a pé
 
@@ -135,7 +135,7 @@ Também foram feitos à mão a Praça Carlos de Campos, o Edifício Antares, o q
 | Tab | Ver quem está na cidade | Ver quem está na cidade |
 | Esc | Pausar | Pausar |
 
-O volume, a velocidade do mouse, o horário, as teclas na tela e a conversa se ajustam em **Ajustes**, no menu.
+O volume, a velocidade do mouse, as teclas na tela e a conversa se ajustam em **Ajustes**, no menu.
 
 Durante o jogo, a barra de baixo mostra o que cada tecla faz naquele momento, e a tecla que não serve para nada fica apagada. O minimapa gira com a câmera e mostra o seu carro e as pessoas por perto. A pé, uma marca mostra onde o carro ficou e a que distância. O nome da praça aparece quando você chega a ela.
 
