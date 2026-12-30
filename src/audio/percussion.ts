@@ -1,4 +1,5 @@
 import type { Instrument } from '../../shared/samba.ts';
+import { Recordings } from './recordings.ts';
 
 export const RATE = 32_000;
 type Drum = Exclude<Instrument, 'guitar' | 'cavaco'>;
@@ -40,6 +41,7 @@ function rubbed(from: number, to: number, length: number): Float32Array<ArrayBuf
   });
 }
 
+/** Sounds for when there is no recording. */
 const SOUNDS: Record<Drum, (() => Float32Array<ArrayBuffer>)[]> = {
   surdo: [
     () => write(1, (t, n) => 0.95 * skin(t, 62, 1.2) * fall(t, 0.26) + 0.3 * skin(t, 124, 1) * fall(t, 0.06) + 0.16 * n * fall(t, 0.006)),
@@ -66,23 +68,30 @@ const SOUNDS: Record<Drum, (() => Float32Array<ArrayBuffer>)[]> = {
 
 /** Null when the instrument has no such beat, because the number comes from the network. */
 export const beat = (drum: Drum, hit: number): Float32Array<ArrayBuffer> | null => SOUNDS[drum][hit]?.() ?? null;
+/** The recordings of the beats, in the same order. The beats of one instrument already have the right level beside each other. */
+export const beatPath = (drum: Drum, hit: number): string => `sounds/percussion/${drum}${hit}.mp3`;
+export const BEAT_PATHS = (Object.keys(SOUNDS) as Drum[]).flatMap((drum) => SOUNDS[drum].map((_, hit) => beatPath(drum, hit)));
 /** How loud each one is beside the others. */
 export const LOUDNESS: Record<Drum, number> = { surdo: 1.1, pandeiro: 0.62, tamborim: 0.4, cuica: 0.36, agogo: 0.36 };
+const RECORDED: Record<Drum, number> = { surdo: 1.8, pandeiro: 0.66, tamborim: 0.68, cuica: 0.68, agogo: 0.75 };
 
-/** Everything that is beaten or rubbed. Each sound is made the first time that it is heard. */
+/** Everything that is beaten or rubbed, from recordings. Until they arrive, each sound is made the first time that it is heard. */
 export class Percussion {
   private readonly made = new Map<string, AudioBuffer | null>();
+  private readonly recordings: Recordings;
   private readonly ctx: AudioContext;
   private readonly to: AudioNode;
 
   constructor(ctx: AudioContext, to: AudioNode) {
     this.ctx = ctx;
     this.to = to;
+    this.recordings = new Recordings(ctx, BEAT_PATHS);
   }
 
   play(drum: Drum, hit: number, volume: number, pan: number, when: number): void {
     const { ctx, made } = this, key = drum + hit;
-    let buffer = made.get(key);
+    const recording = this.recordings.get(beatPath(drum, hit));
+    let buffer = recording?.buffer ?? made.get(key);
     if (buffer === undefined) {
       const wave = beat(drum, hit);
       buffer = wave && ctx.createBuffer(1, wave.length, RATE);
@@ -91,7 +100,7 @@ export class Percussion {
     }
     if (!buffer) return;
     const source = new AudioBufferSourceNode(ctx, { buffer });
-    source.connect(new GainNode(ctx, { gain: volume * LOUDNESS[drum] * (0.85 + Math.random() * 0.25) })).connect(new StereoPannerNode(ctx, { pan })).connect(this.to);
-    source.start(when);
+    source.connect(new GainNode(ctx, { gain: volume * (recording ? RECORDED : LOUDNESS)[drum] * (0.85 + Math.random() * 0.25) })).connect(new StereoPannerNode(ctx, { pan })).connect(this.to);
+    source.start(when, recording?.from ?? 0);
   }
 }

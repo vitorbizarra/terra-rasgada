@@ -3,8 +3,8 @@ import { Percussion } from './percussion.ts';
 import { Strings } from './strings.ts';
 
 /*
- * Every sound of the game, made by the browser as it plays. There are no files to
- * download, and nothing to license.
+ * The sounds of the game, made by the browser as it plays. Only the instruments
+ * come from recordings: see recordings.ts.
  */
 
 /** Notes of each horn, in hertz. The last kind plays them one after the other. */

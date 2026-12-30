@@ -1,11 +1,13 @@
+import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { INSTRUMENTS, INSTRUMENT_KINDS, SONGS, hasChords, hitAt } from '../shared/samba.ts';
 import type { Instrument } from '../shared/samba.ts';
 import { CHORDS, readStrum } from '../shared/things.ts';
 import { AHEAD, Band } from '../src/audio/band.ts';
 import type { Hit, Musician } from '../src/audio/band.ts';
-import { beat } from '../src/audio/percussion.ts';
-import { cavacoNotes } from '../src/audio/strings.ts';
+import { BEAT_PATHS, beat } from '../src/audio/percussion.ts';
+import { measure } from '../src/audio/recordings.ts';
+import { cavacoNotes, recordedNotes, recordingPath } from '../src/audio/strings.ts';
 
 it('has a whole part for every instrument of a samba', () => {
   for (const { name, parts, bars } of SONGS) {
@@ -82,4 +84,22 @@ it('has B diminished in the key 7, and E7 only in the songs', () => {
   for (const kind of ['guitar', 'cavaco'] as const) expect(INSTRUMENTS[kind].hits).toEqual(['Dó', 'Ré m', 'Mi m', 'Fá', 'Sol', 'Lá m', 'Si dim']);
   expect([...new Set(CHORDS[6].notes.map((n) => n % 12))].sort((a, b) => a - b)).toEqual([2, 5, 11]);
   expect(CHORDS[readStrum(hitAt(2, 'guitar', 32)!).chord]!.name).toBe('Mi 7');
+});
+
+it('has a recording of every note and of every beat', () => {
+  const strings = (['nylon', 'steel'] as const).flatMap((kind) => recordedNotes(kind).map((note) => recordingPath(kind, note)));
+  expect(BEAT_PATHS.length).toBe(16);
+  for (const path of [...strings, ...BEAT_PATHS]) {
+    const file = readFileSync(`public/${path}`);
+    expect(file.length, path).toBeGreaterThan(1000);
+    expect(file.subarray(0, 3).toString() === 'ID3' || file[0] === 0xff, path).toBe(true);
+  }
+});
+
+it('skips the silence before a recording', () => {
+  const wave = new Float32Array(1000);
+  wave.fill(0.3, 500);
+  expect(measure(wave, 1000).from).toBeCloseTo(0.498);
+  expect(measure(wave, 1000).level).toBeCloseTo(2);
+  expect(measure(new Float32Array(10), 1000).level).toBe(0);
 });

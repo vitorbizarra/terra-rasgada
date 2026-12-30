@@ -25,7 +25,7 @@ O jogo está em versão beta. O mapa tem 0,2 km²: a Praça Frei Baraúna e os q
 - **Personagem e garagem:** corpo, rosto, 18 cabelos, roupas, acessórios, pintura, adesivos, rodas e mais.
 - **Celular:** controles na tela, em modo paisagem.
 - **Minimapa e mapa do Centro**, com os nomes das ruas e dos lugares.
-- **Sons criados na hora**, do motor ao surdo e às cordas do violão, sem nenhum arquivo de áudio.
+- **Sons criados na hora**, do motor aos pássaros. Os instrumentos da roda de samba vêm de gravações.
 
 ### Dirigir
 
@@ -139,7 +139,7 @@ O volume, a velocidade do mouse, as teclas na tela e a conversa se ajustam em **
 
 Durante o jogo, a barra de baixo mostra o que cada tecla faz naquele momento, e a tecla que não serve para nada fica apagada. O minimapa gira com a câmera e mostra o seu carro e as pessoas por perto. A pé, uma marca mostra onde o carro ficou e a que distância. O nome da praça aparece quando você chega a ela.
 
-Os sons (motor, buzina, pneus, batidas, passos, portas, pássaros e vento) são criados pelo navegador na hora, sem arquivos de áudio.
+Os sons (motor, buzina, pneus, batidas, passos, portas, pássaros e vento) são criados pelo navegador na hora, sem arquivos de áudio. Os instrumentos usam gravações, em `public/sounds/`.
 
 ### Controles no celular
 
@@ -343,6 +343,16 @@ Alturas médias por região: GHS-BUILT-H R2023A, do [Global Human Settlement Lay
 Relevo: SRTM GL1, da NASA, de domínio público, obtido pelo [OpenTopoData](https://www.opentopodata.org).
 
 Referências dos lugares feitos à mão: fotos do [Wikimedia Commons](https://commons.wikimedia.org) e do blog [Nenê de Sorocaba](https://nenedesorocaba.blogspot.com/2019/04/andando-por-sorocaba-mosteiro-sao-bento.html), textos do [Visite Sorocaba](https://visite.sorocaba.sp.gov.br/visite/praca-frei-barauna/) e do [iPatrimônio](https://www.ipatrimonio.org/sorocaba-antigo-forum/), e imagens aéreas da Esri e do Google Maps, com o Street View, para conferir as posições e as fachadas.
+
+Cordas do violão e do cavaquinho: Fluid (R3) General MIDI SoundFont, de Frank Wen, nos arquivos do [midi-js-soundfonts](https://github.com/gleitz/midi-js-soundfonts), sob a [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/us/). Os arquivos foram só renomeados. As do cavaquinho são de um violão de aço, com o timbre ajustado no jogo.
+
+Percussão, cortada e com o volume ajustado:
+
+- **Pandeiro:** [pandeiro A collection](https://freesound.org/s/844751/), de MeanRaccoon (CC0), e o rufo, [pandeiro_trill](https://freesound.org/s/182569/), de Paulo_Gonçalves ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
+- **Tamborim:** [tamborim B collection](https://freesound.org/s/844754/), de MeanRaccoon (CC0).
+- **Surdo:** [AKG 414 Surdo Processed](https://freesound.org/s/394583/), de igorfiche01 (CC0). O toque grave é a mesma gravação, mais lenta.
+- **Cuíca:** [Cuica 1](https://freesound.org/s/653555/), de jackpatrick889 (CC0), com a altura alterada para cada toque.
+- **Agogô:** [Versilian Community Sample Library](https://github.com/sgossner/VCSL) (CC0).
 
 Letras: [Bungee](https://github.com/djrrb/Bungee) e [Barlow Semi Condensed](https://github.com/jpt/barlow), sob a [SIL Open Font License 1.1](https://openfontlicense.org).
 
