@@ -6,6 +6,8 @@ const STICK_SIDE = 0.42;
 const STICK_REACH = 52;
 /** A thumb moves less than a mouse. */
 const LOOK_SPEED = 2.4;
+/** A finger that moves more than this, in pixels, does not choose anything. */
+const TAP = 10;
 
 /** A phone or a tablet, without a mouse. */
 export const isTouch = (): boolean => navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches;
@@ -30,6 +32,8 @@ export class TouchControls {
   private stick: { id: number; x: number; y: number } | null = null;
   private look: { id: number; x: number; y: number } | null = null;
   private readonly held = new Map<number, string>();
+  /** A finger on a sheet, which may choose an option or scroll the list. */
+  private tap: { id: number; x: number; y: number; code: string } | null = null;
 
   constructor(input: Input, canvas: HTMLElement, root: HTMLElement) {
     this.input = input;
@@ -38,13 +42,25 @@ export class TouchControls {
     root.querySelector('.hud')!.append(this.base);
     canvas.addEventListener('pointerdown', (e) => this.down(e));
     addEventListener('pointermove', (e) => this.move(e));
-    for (const end of ['pointerup', 'pointercancel'] as const) addEventListener(end, (e) => this.up(e.pointerId));
+    addEventListener('pointerup', (e) => {
+      this.endTap(e);
+      this.up(e.pointerId);
+    });
+    // The browser cancels the finger when it starts to scroll.
+    addEventListener('pointercancel', (e) => {
+      if (this.tap?.id === e.pointerId) this.tap = null;
+      this.up(e.pointerId);
+    });
     root.addEventListener('pointerdown', (e) => {
       const key = this.keyAt(e);
       // These two need a complete tap: one opens the menu under the finger, and the other the keyboard.
       if (!key || key === 'Esc' || key === '/') return;
-      e.preventDefault();
       const code = codeOf(key);
+      if ((e.target as Element).closest('.sheet')) {
+        this.tap = { id: e.pointerId, x: e.clientX, y: e.clientY, code };
+        return;
+      }
+      e.preventDefault();
       if (code === 'Tab') input.toggle(code);
       else {
         this.held.set(e.pointerId, code);
@@ -55,6 +71,15 @@ export class TouchControls {
       if (this.keyAt(e) === 'Esc') input.unlock();
     });
     document.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  private endTap(e: PointerEvent): void {
+    const { tap, input } = this;
+    if (tap?.id !== e.pointerId) return;
+    this.tap = null;
+    if (!input.locked || Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > TAP) return;
+    input.press(tap.code);
+    input.release(tap.code);
   }
 
   private keyAt(e: Event): string | undefined {

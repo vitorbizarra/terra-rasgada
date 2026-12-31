@@ -1298,7 +1298,6 @@ fieldset input:focus-visible + span {
   max-height: calc(100vh - 2 * var(--edge));
   padding: 14px;
   overflow-y: auto;
-  touch-action: pan-y;
 }
 
 .touch .sheet.phone {
@@ -1791,7 +1790,25 @@ label[data-price]::after {
   touch-action: none;
 }
 
-/* A lying phone is low, and its pages do not scroll because each touch is a key. */
+/* A finger scrolls the lists that are still too long. With .hud, to win over the rule that stops every touch. */
+.touch .hud .sheet {
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+
+.touch .sheet.board:has(li:nth-child(5)) {
+  width: 430px;
+}
+
+.touch .sheet.board:has(li:nth-child(5)) ol {
+  grid-template-columns: 1fr 1fr;
+}
+
+.touch .sheet.board li {
+  grid-template-columns: 1fr auto;
+}
+
+/* A lying phone is low, so the pages are wide. */
 .touch .sheet.phone {
   width: 430px;
   min-height: 0;

@@ -490,6 +490,7 @@ export class Ui {
     this.sheet.hidden = !sheet;
     if (!sheet) {
       this.last.delete('sheet');
+      this.last.delete('sheet-title');
       return;
     }
     const { kind, title, detail = '', options, close, pictures = [] } = sheet;
@@ -497,6 +498,7 @@ export class Ui {
     if (!this.isNew('sheet', JSON.stringify([kind, title, detail, time, options, close, pictures.length, this.purse.textContent]))) return;
     // Some of the names come from other people, and the pictures from the storage.
     this.sheet.className = `sheet ${kind}`;
+    if (this.isNew('sheet-title', title)) this.sheet.scrollTop = 0;
     this.sheet.innerHTML = `${kind === 'phone' ? `<header><time>${time}</time><i></i><b>${this.purse.textContent}</b></header>` : ''}
       <h2>${safe(title)}</h2>${detail ? `<p>${safe(detail)}</p>` : ''}
       ${pictures.length ? `<div class="album">${pictures.map((p) => `<figure><img src="${safe(p.src)}" alt="" /><figcaption>${safe(p.name)}</figcaption></figure>`).join('')}</div>` : ''}
