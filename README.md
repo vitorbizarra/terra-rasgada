@@ -20,6 +20,8 @@ O jogo está em versão beta. O mapa tem 0,2 km²: a Praça Frei Baraúna e os q
 - **Cidade real:** ruas, relevo e contornos de prédios vêm de dados abertos, e os lugares marcantes foram modelados à mão.
 - **A pé ou de carro:** nove modelos, com freio de mão, buzina, faróis e velocímetro.
 - **Vida na praça:** sentar, comer, beber, tocar numa roda de samba, dançar, tirar fotos e fazer entregas.
+- **Desafios e jogos:** sinuca, dominó, corridas, pega-pega, esconde-esconde, ritmo, fotos, azulejos e um tesouro por dia.
+- **Cidade com gente:** pedestres, pombos, ônibus, feira de manhã, samba à tarde e bar cheio à noite.
 - **Multiplayer:** até 32 pessoas na mesma sala, com conversa em balões e carona em todos os bancos.
 - **Manhã, tarde e noite:** a luz muda, e os postes, as janelas e os faróis se acendem.
 - **Personagem e garagem:** corpo, rosto, 18 cabelos, roupas, acessórios, pintura, adesivos, rodas e mais.
@@ -59,6 +61,33 @@ O dia passa durante o jogo: manhã, tarde e noite duram dez minutos cada. Todos 
 - **Gestos:** acenar, bater palmas e dançar.
 
 O dinheiro, os lugares e as entregas ficam guardados só neste navegador. As lojas, as portas de entrega e os lugares para sentar ficam em `src/world/spots.ts`, e as regras em `src/core/activities.ts`.
+
+### Desafios, jogos e trabalho
+
+Quase tudo começa no celular do personagem (T), em **Desafios** e **Jogar com a cidade**.
+
+- **Chapéu na roda:** tocar uma música sozinho (Q) rende gorjetas. Mais gente ouvindo e mais instrumentos diferentes na mesma música aumentam o valor. Cada lugar tem um limite por parte do dia.
+- **Desafio de ritmo:** com um instrumento na mão, F mostra as notas que vêm chegando. Aperte o número na hora certa.
+- **Contra o relógio:** três percursos de carro e três a pé, com medalhas e recorde pessoal.
+- **Fotos:** dez pedidos, como a Catedral à noite. As fotos aceitas vão para o álbum.
+- **Azulejos:** dez, espalhados pelo Centro, cada um com uma história de Sorocaba.
+- **Tesouro do dia:** três pistas sobre lugares do mapa, iguais para todos, que mudam à meia-noite.
+- **Sinuca:** bola 8 nas cinco mesas da garagem ao lado do bar, contra alguém ou contra o pessoal do bar.
+- **Dominó:** sente-se a uma mesa de quatro cadeiras e aperte F. O pessoal do bar completa a mesa.
+- **Corrida, pega-pega e esconde-esconde:** com quem estiver na cidade. A corrida também pode ser feita sozinho.
+- **Táxi:** no seu carro, T começa e termina o turno.
+- **Ônibus:** passa pela Rua Cesário Mota, pelo Largo e pela Rua de São Bento. A passagem custa R$ 5, e dá para descer em qualquer ponto.
+- **Conversar:** E perto de um pedestre.
+
+| Hora | O que acontece |
+| --- | --- |
+| Manhã | Feira na Praça Frei Baraúna, dos dois lados do caminho para o Fórum Velho |
+| Tarde | Roda de samba no Largo de São Bento, e qualquer um pode entrar |
+| Noite | Bar da esquina cheio |
+
+O dinheiro compra comida e também alguns chapéus, roupas, peças do carro e instrumentos, uma vez só. Os preços ficam em `shared/prices.ts`. Quem já usava uma dessas opções continua com ela.
+
+O servidor cuida das partidas (`shared/matches.ts`): guarda as pedras do dominó, calcula as tacadas e decide quem ganhou. Sem servidor, o próprio jogo faz isso. Pedestres, ônibus e eventos não gastam rede: cada jogo calcula onde estão pelo relógio do servidor (`src/world/cast.ts`, `busLine.ts` e `events.ts`). As atividades ficam em `src/play/`.
 
 ### Com outras pessoas
 
@@ -117,15 +146,15 @@ Também foram feitos à mão a Praça Carlos de Campos, o Edifício Antares, o q
 | Mouse | Olhar em volta | Olhar em volta |
 | W A S D ou setas | Andar | Acelerar, frear, dar ré e virar |
 | Shift | Correr | |
-| Espaço | Pular | Freio de mão |
-| E | Entrar no carro, pegar carona, sentar, comprar, entregar | Sair, com o carro quase parado |
-| T | Celular | |
+| Espaço | Pular e, na sinuca, segurar para a força e soltar | Freio de mão |
+| E | Entrar no carro, pegar carona, sentar, comprar, entregar, conversar, pegar o ônibus, jogar sinuca | Sair, com o carro quase parado |
+| T | Celular | Começar ou parar o turno de táxi |
 | G | Pegar ou guardar um instrumento | |
 | B | Gestos | |
 | Q | Beber, comer ou, com um instrumento, entrar na roda e tocar sozinho | |
 | X | Largar o que está na mão | |
 | 1 a 9 | Escolher uma opção ou tocar um acorde ou uma batida (com Shift, dedilhado) | |
-| F | | Trocar de lugar, na carona |
+| F | Desafio de ritmo, com um instrumento, ou dominó, sentado a uma mesa | Trocar de lugar, na carona |
 | H | | Buzina |
 | R | Voltar à rua mais próxima | Voltar à rua mais próxima |
 | / ou Enter | Conversar | Conversar |
@@ -320,6 +349,7 @@ src/
   render/    cena, materiais, malhas e modelos
   controls/  teclado, mouse, toque e câmeras
   survey/    página das fichas das construções
+  play/      desafios, jogos, táxi e música
   net/       conexão com o servidor e os outros jogadores
   ui/        painel, personalização, HUD, conversa, mapas e debug
 tests/       testes, incluindo simulações no mapa real
@@ -359,3 +389,13 @@ Percussão, cortada e com o volume ajustado:
 Letras: [Bungee](https://github.com/djrrb/Bungee) e [Barlow Semi Condensed](https://github.com/jpt/barlow), sob a [SIL Open Font License 1.1](https://openfontlicense.org).
 
 Feito com [Three.js](https://threejs.org), [Rapier](https://rapier.rs) e [Vite](https://vite.dev).
+
+### Histórias dos azulejos
+
+Os textos ficam em `src/play/quests.ts` e foram conferidos nestas fontes:
+
+- [Assembleia Legislativa de São Paulo](https://www.al.sp.gov.br/noticia/?id=275585) e [IBGE](https://biblioteca.ibge.gov.br/visualizacao/dtb/saopaulo/sorocaba.pdf): origem do nome e fundação.
+- Artigos de Aluísio de Almeida na Revista de História da USP ([1](https://www.revistas.usp.br/revhistoria/article/download/128468/125313/), e os de número 123658, 123717 e 128824): mosteiro, praça, cruz, feira de muares e ferrovia.
+- [Carta de João XXIII, de 1960](https://www.vatican.va), "Praecipuo pietatis": Nossa Senhora da Ponte.
+- [Redalyc](https://www.redalyc.org/pdf/2850/285022860008.pdf): usina de Itupararanga.
+- Wikipédia, em inglês: [Sorocaba](https://en.wikipedia.org/wiki/Sorocaba) e [a Catedral](https://en.wikipedia.org/wiki/Sorocaba_Metropolitan_Cathedral).
