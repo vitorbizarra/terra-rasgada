@@ -1,5 +1,7 @@
 import { MAX_NICK, cleanNick } from '../../shared/look.ts';
 import type { Look, LookGroup } from '../../shared/look.ts';
+import type { Lock } from '../../shared/prices.ts';
+import type { Tile as Domino } from '../../shared/domino.ts';
 import { gearAt } from '../audio/sound.ts';
 import type { Portrait } from '../controls/portraitCamera.ts';
 import { clockText, periodOf } from '../core/dayCycle.ts';
@@ -21,7 +23,13 @@ export interface UiEvents {
   onSay(text: string): void;
   onClick(): void;
   onLandscape(): void;
+  shop: Shop;
 }
+/** Where the wardrobe and the garage are paid. */
+export interface Shop { money(): number; owns(id: string): boolean; buy(lock: Lock): void }
+/** A note on its way: `at` is 0 when it has to be played, and 1 where it appears. */
+export interface LaneNote { key: number; at: number; digit: number; label: string; result: string | null }
+export interface DominoTable { line: readonly Domino[]; hand: readonly Domino[]; players: { name: string; tiles: number; turn: boolean }[] }
 
 export type ControlList = [group: string, controls: [keys: string, action: string][]][];
 /** One key of the bar. `off` when it does nothing at this moment. */
@@ -70,6 +78,11 @@ export class Ui {
   private readonly carMark: HTMLElement;
   private readonly goalMark: HTMLElement;
   private readonly sheet: HTMLElement;
+  private readonly banner: HTMLElement;
+  private readonly cover: HTMLElement;
+  private readonly gauge: HTMLElement;
+  private readonly lane: HTMLElement;
+  private readonly dominoes: HTMLElement;
   private readonly purse: HTMLElement;
   private readonly viewfinder: HTMLElement;
   private readonly people: HTMLElement;
@@ -103,6 +116,7 @@ export class Ui {
       <div class="page" data-menu="${id}" hidden><button type="button" class="back" data-open="home">${icon('left')}Voltar</button><h2>${title}</h2>${content}</div>`;
     root.innerHTML = `
       <div class="hud">
+        <div class="cover" role="status" hidden></div>
         <div class="viewfinder" hidden><i></i><i></i><i></i><i></i></div>
         <div class="mark" hidden>${icon('car')}<span></span></div>
         <div class="mark goal" hidden>${icon('parcel')}<span></span></div>
@@ -121,6 +135,10 @@ export class Ui {
           ${shortcut('pause', 'menu', 'Menu', 'Esc')}
         </div>
         <div class="place" role="status" hidden></div>
+        <div class="banner" hidden></div>
+        <div class="lane" hidden><b></b></div>
+        <div class="gauge" hidden><i></i></div>
+        <div class="dominoes" hidden></div>
         <div class="speed" hidden>
           <svg viewBox="0 0 120 100" aria-hidden="true">
             <path class="track" d="${DIAL}" pathLength="100" />
@@ -185,6 +203,11 @@ export class Ui {
     this.carMark = find('.mark');
     this.goalMark = find('.goal');
     this.sheet = find('.sheet');
+    this.banner = find('.banner');
+    this.cover = find('.cover');
+    this.gauge = find('.gauge');
+    this.lane = find('.lane');
+    this.dominoes = find('.dominoes');
     this.purse = find('.money b');
     this.viewfinder = find('.viewfinder');
     this.people = find('.people');
@@ -229,7 +252,7 @@ export class Ui {
       onChange: (look: Look) => change({ look }),
       onView: (group, close) => this.show({ group, close, turn: this.portrait?.group === group ? this.portrait.turn : 0 }),
       onDone: () => this.customize(null),
-    });
+    }, events.shop);
     this.panel.after(this.customizer.root);
     root.addEventListener('click', (e) => {
       const button = e.target instanceof Element ? e.target.closest('button') : null;
@@ -436,7 +459,7 @@ export class Ui {
 
   setActions(all: Action[]): void {
     // The thumbs already walk, run and steer.
-    const actions = this.touch ? all.filter((a) => a.key !== 'W A S D' && a.key !== 'Shift') : all;
+    const actions = this.touch ? all.filter((a) => a.key !== 'W A S D' && a.key !== 'A D' && a.key !== 'Shift') : all;
     // The names come from the code.
     if (this.isNew('actions', actions.map((a) => a.key + a.name).join('|'))) {
       this.bar.innerHTML = actions.map((a) => `<div class="action" data-key="${a.key}">${icon(a.icon)}<span>${a.name}</span><kbd>${a.key}</kbd></div>`).join('');
@@ -469,15 +492,65 @@ export class Ui {
       this.last.delete('sheet');
       return;
     }
-    const { kind, title, detail = '', options, close } = sheet;
+    const { kind, title, detail = '', options, close, pictures = [] } = sheet;
     const time = kind === 'phone' ? clockText(this.hour) : '';
-    if (!this.isNew('sheet', JSON.stringify([kind, title, detail, time, options, close]))) return;
-    // The names come from the code.
+    if (!this.isNew('sheet', JSON.stringify([kind, title, detail, time, options, close, pictures.length, this.purse.textContent]))) return;
+    // Some of the names come from other people, and the pictures from the storage.
     this.sheet.className = `sheet ${kind}`;
     this.sheet.innerHTML = `${kind === 'phone' ? `<header><time>${time}</time><i></i><b>${this.purse.textContent}</b></header>` : ''}
-      <h2>${title}</h2>${detail ? `<p>${detail}</p>` : ''}
-      <ol>${options.map(({ label, note = '', off }, i) => `<li class="${off ? 'off' : ''}" data-key="${i + 1}"><kbd>${i + 1}</kbd><span>${label}</span><small>${note}</small></li>`).join('')}</ol>
+      <h2>${safe(title)}</h2>${detail ? `<p>${safe(detail)}</p>` : ''}
+      ${pictures.length ? `<div class="album">${pictures.map((p) => `<figure><img src="${safe(p.src)}" alt="" /><figcaption>${safe(p.name)}</figcaption></figure>`).join('')}</div>` : ''}
+      <ol>${options.map(({ label, note = '', off }, i) => `<li class="${off ? 'off' : ''}" data-key="${i + 1}"><kbd>${i + 1}</kbd><span>${safe(label)}</span><small>${safe(note)}</small></li>`).join('')}</ol>
       <footer data-key="${close}">${this.touch ? 'Fechar' : `<kbd>${close}</kbd> fecha`}</footer>`;
+  }
+
+  /** What goes on in a game or in a challenge. */
+  setBanner(text: string): void {
+    if (!this.isNew('banner', text)) return;
+    this.banner.textContent = text;
+    this.banner.hidden = !text;
+  }
+
+  /** Hides the whole picture, with a text. */
+  setCover(text: string): void {
+    if (!this.isNew('cover', text)) return;
+    this.cover.textContent = text;
+    this.cover.hidden = !text;
+  }
+
+  /** From 0 to 1, or null to hide it. */
+  setGauge(power: number | null): void {
+    this.gauge.hidden = power === null;
+    if (power !== null) this.gauge.style.setProperty('--power', String(power));
+  }
+
+  /** The notes of the challenge, which arrive from the right. */
+  setLane(notes: LaneNote[] | null): void {
+    this.lane.hidden = notes === null;
+    if (!notes) return;
+    if (this.isNew('lane', notes.map((n) => n.key + (n.result ?? '')).join('|'))) {
+      this.lane.querySelectorAll('i').forEach((i) => i.remove());
+      for (const { digit, label, result } of notes) {
+        const note = document.createElement('i');
+        if (result) note.className = result;
+        note.innerHTML = `<b>${digit}</b>${label}`;
+        this.lane.append(note);
+      }
+    }
+    notes.forEach(({ at }, k) => (this.lane.querySelectorAll('i')[k]!.style.left = `${14 + at * 86}%`));
+  }
+
+  setDominoes(table: DominoTable | null): void {
+    this.dominoes.hidden = table === null;
+    if (!table) {
+      this.last.delete('dominoes');
+      return;
+    }
+    if (!this.isNew('dominoes', JSON.stringify(table))) return;
+    this.dominoes.innerHTML = `
+      <ul>${table.players.map((p) => `<li class="${p.turn ? 'turn' : ''}">${safe(p.name)} <b>${p.tiles}</b></li>`).join('')}</ul>
+      <div class="line">${table.line.map((t) => domino(t, t[0] === t[1])).join('') || '<p>Quem tem o 6 e 6 começa</p>'}</div>
+      <div class="hand">${table.hand.map((t, i) => `<div data-key="${i + 1}">${domino(t, true)}<kbd>${i + 1}</kbd></div>`).join('')}</div>`;
   }
 
   setMoney(money: number): void {
@@ -517,6 +590,16 @@ export class Ui {
     this.customizer.update();
     if (this.placeTime > 0 && (this.placeTime -= dt) <= 0) this.place.hidden = true;
   }
+}
+
+const safe = (text: string): string => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** Places of the pips, in a square of 3 by 3. */
+const PIPS = [[], [4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
+function domino([a, b]: Domino, upright: boolean): string {
+  const half = (n: number, k: number): string => PIPS[n]!.map((p) => `<circle cx="${5 + (p % 3) * 5 + (upright ? 0 : k * 20)}" cy="${5 + Math.floor(p / 3) * 5 + (upright ? k * 20 : 0)}" r="1.9"/>`).join('');
+  const [w, h] = upright ? [20, 40] : [40, 20];
+  return `<svg class="domino" viewBox="0 0 ${w} ${h}" style="aspect-ratio:${w}/${h}" aria-label="${a} e ${b}"><path d="${upright ? 'M3 20h14' : 'M20 3v14'}"/>${half(a, 0)}${half(b, 1)}</svg>`;
 }
 
 const clamp = (value: number, most: number): number => Math.min(most, Math.max(-most, value));

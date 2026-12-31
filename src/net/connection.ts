@@ -84,6 +84,11 @@ export class Connection {
     } else this.send({ t: 'look', ...profile });
   }
 
+  /** What the matches have to say. */
+  tell(message: ClientMessage): void {
+    this.send(message);
+  }
+
   ride(to: Ride | null): void {
     this.send({ t: 'ride', to });
   }

@@ -1,5 +1,7 @@
 import { LOOK, LOOK_KEYS, STYLES, TABS, groupOf, matters, optionsOf, shuffleLook } from '../../shared/look.ts';
 import type { Look, LookGroup, LookKey, LookTab } from '../../shared/look.ts';
+import { lookLock } from '../../shared/prices.ts';
+import type { Shop } from './ui.ts';
 import { icon } from './icons.ts';
 import type { Icon } from './icons.ts';
 import { Thumbnails } from './thumbnails.ts';
@@ -37,9 +39,13 @@ export class Customizer {
   private page: Page = 'character-styles';
   private readonly thumbnails = new Thumbnails();
   private readonly events: CustomizerEvents;
+  private readonly shop: Shop;
+  /** What somebody asked for and has not paid. */
+  private wanted: { key: LookKey; option: number } | null = null;
 
-  constructor(look: Look, events: CustomizerEvents) {
+  constructor(look: Look, events: CustomizerEvents, shop: Shop) {
     this.look = { ...look };
+    this.shop = shop;
     this.events = events;
     this.root = document.createElement('section');
     this.root.className = 'panel customizer';
@@ -52,23 +58,29 @@ export class Customizer {
       </div>
       ${GROUPS.map(([id, name]) => `<div class="tabs" role="group" aria-label="${name}" data-tabs="${id}">${PAGES.filter((p) => p.group === id).map((p) => `<button type="button" data-page="${p.id}">${icon(p.icon)}<span>${p.label}</span></button>`).join('')}</div>`).join('')}
       <div class="pages">${PAGES.map((p) => `<form data-fields="${p.id}">${p.id.endsWith('-styles') ? styles(p.group) : LOOK_KEYS.filter((k) => LOOK[k].tab === p.id).map(field).join('')}</form>`).join('')}</div>
+      <button type="button" class="buy" data-buy hidden></button>
       <div class="actions">
         <button type="button" class="second" data-shuffle>${icon('dice')}Sortear</button>
         <button type="button" data-done>${icon('check')}Pronto</button>
       </div>`;
     this.root.addEventListener('change', (e) => {
       const { name, value } = e.target as HTMLInputElement;
-      this.set({ ...this.look, [name as LookKey]: Number(value) });
+      const key = name as LookKey, option = Number(value);
+      this.wanted = this.isLocked(key, option) ? { key, option } : null;
+      if (this.wanted) this.mark();
+      else this.set({ ...this.look, [key]: option });
     });
     this.root.addEventListener('submit', (e) => e.preventDefault());
     this.root.addEventListener('click', (e) => {
       const button = e.target instanceof Element ? e.target.closest('button') : null;
       if (!button) return;
       const { group, page, style } = button.dataset;
+      if (!('buy' in button.dataset)) this.wanted = null;
+      if ('buy' in button.dataset) this.buy();
       if (group) this.show(group as LookGroup);
       if (page) this.open(page as Page);
       if (style) this.set({ ...this.look, ...STYLES[Number(style)]!.look });
-      if ('shuffle' in button.dataset) this.set(shuffleLook(this.look, this.group));
+      if ('shuffle' in button.dataset) this.set(shuffleLook(this.look, this.group, Math.random, (key, option) => !this.isLocked(key, option)));
       if ('done' in button.dataset) events.onDone();
     });
   }
@@ -97,6 +109,36 @@ export class Customizer {
     this.mark();
   }
 
+  private isLocked(key: LookKey, option: number): boolean {
+    const lock = lookLock(key, option);
+    return lock !== null && !this.shop.owns(lock.id);
+  }
+
+  private buy(): void {
+    const { wanted } = this;
+    if (!wanted) return;
+    this.shop.buy(lookLock(wanted.key, wanted.option)!);
+    if (this.isLocked(wanted.key, wanted.option)) return;
+    this.wanted = null;
+    this.set({ ...this.look, [wanted.key]: wanted.option });
+  }
+
+  /** The price on each option, and the button that pays. */
+  private markPrices(form: HTMLElement): void {
+    for (const input of form.querySelectorAll<HTMLInputElement>('input[type=radio]')) {
+      const key = input.name as LookKey, option = Number(input.value), label = input.closest('label')!;
+      if (this.isLocked(key, option)) label.dataset['price'] = `R$ ${lookLock(key, option)!.price}`;
+      else delete label.dataset['price'];
+      label.classList.toggle('wanted', this.wanted?.key === key && this.wanted.option === option);
+    }
+    const button = this.root.querySelector<HTMLButtonElement>('[data-buy]')!, { wanted } = this;
+    button.hidden = !wanted;
+    if (!wanted) return;
+    const { price } = lookLock(wanted.key, wanted.option)!, money = this.shop.money(), { name } = optionsOf(wanted.key)[wanted.option]!;
+    button.disabled = money < price;
+    button.textContent = money < price ? `${name}: faltam R$ ${price - money}` : `Comprar ${name} por R$ ${price}`;
+  }
+
   private set(look: Look): void {
     this.look = look;
     this.mark();
@@ -111,6 +153,7 @@ export class Customizer {
       set.hidden = !matters(this.look, key);
       set.querySelector<HTMLInputElement>(`input[value="${this.look[key]}"]`)!.checked = true;
     }
+    this.markPrices(form);
     this.thumbnails.clear();
     for (const canvas of form.querySelectorAll('canvas')) {
       const { option, of: key, ready } = canvas.dataset;

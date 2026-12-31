@@ -15,6 +15,8 @@ const angleBetween = (from: number, to: number): number =>
 /** Third person camera for the player and the car, which never goes through buildings. */
 export class FollowCamera {
   yaw = 0;
+  /** Further away, for something longer than a car. */
+  extra = { distance: 0, height: 0 };
   private pitch: number = T.walk.pitch;
   private distance: number = T.walk.distance;
   private idleTime = 0;
@@ -56,11 +58,11 @@ export class FollowCamera {
     // The height of the car shakes with the suspension; the position does not need smoothing.
     this.target.x = body.x;
     this.target.z = body.z;
-    this.target.y = MathUtils.damp(this.target.y, body.y + settings.height - (sim.mode === 'walk' && sim.perch ? T.sitting : 0), settings === T.car ? T.car.positionResponse : 20, dt);
+    this.target.y = MathUtils.damp(this.target.y, body.y + settings.height + this.extra.height - (sim.mode === 'walk' && sim.perch ? T.sitting : 0), settings === T.car ? T.car.positionResponse : 20, dt);
 
     const cos = Math.cos(this.pitch);
     this.back.set(Math.sin(this.yaw) * cos, -Math.sin(this.pitch), Math.cos(this.yaw) * cos);
-    const free = this.freeDistance(settings.distance);
+    const free = this.freeDistance(settings.distance + this.extra.distance);
     // Closer at once, so that walls never cover the view; further away slowly.
     this.distance = free < this.distance ? free : MathUtils.damp(this.distance, free, T.releaseResponse, dt);
 

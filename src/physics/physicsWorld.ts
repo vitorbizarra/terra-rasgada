@@ -139,6 +139,13 @@ export class PhysicsWorld {
     props.addTo(this.world, POST);
   }
 
+  /** Something that is only there at times. Starts away. The camera does not go through a `roof`. */
+  addStall(x: number, y: number, z: number, heading: number, half: { x: number; y: number; z: number }, roof = false): RAPIER.Collider {
+    const collider = this.world.createCollider(RAPIER.ColliderDesc.cuboid(half.x, half.y, half.z).setTranslation(x, y + half.y, z).setRotation({ x: 0, y: Math.sin(heading / 2), z: 0, w: Math.cos(heading / 2) }).setCollisionGroups(groups(roof ? SOLID : POST, 0xffff)));
+    collider.setEnabled(false);
+    return collider;
+  }
+
   isInside(x: number, z: number, margin: number): boolean {
     return insideArea(this.area, x, z, margin);
   }

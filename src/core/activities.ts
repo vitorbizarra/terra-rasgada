@@ -1,5 +1,6 @@
 import { INSTRUMENTS, INSTRUMENT_KINDS, SONGS, hasChords, hasPart } from '../../shared/samba.ts';
 import type { Instrument } from '../../shared/samba.ts';
+import { instrumentLock } from '../../shared/prices.ts';
 import { strumCode } from '../../shared/things.ts';
 import type { Act, Gesture, Item } from '../../shared/things.ts';
 import type { Effect } from '../audio/sound.ts';
@@ -28,22 +29,36 @@ export interface World {
   play(effect: Effect): void;
   /** Sounds a chord or a beat here and for the others. */
   strum(kind: Instrument, code: number): void;
+  /** Shops that are not always there. */
+  stalls?(): readonly Shop[];
 }
 
 export interface Option { label: string; note?: string; off?: boolean; act(): void }
 /** A list to choose from with the numbers: the phone, or the board of a shop. */
-export interface Sheet { kind: 'phone' | 'board'; title: string; detail?: string; options: Option[]; close: string }
+export interface Sheet { kind: 'phone' | 'board'; title: string; detail?: string; options: Option[]; close: string; pictures?: { src: string; name: string }[] }
 /** Something that the key E does here. */
 export interface Target { x: number; y: number; z: number; distance: number; title: string; detail: string; name: string; act(): void }
 /** Where the player has to go. */
 export interface Goal { x: number; y: number; z: number; text: string }
+/** Something else that the key E can do, within `reach` metres. */
+export interface Offering extends Omit<Target, 'x' | 'y' | 'z' | 'distance'> { at: { x: number; y: number; z: number }; reach: number }
+/** What the rest of the game adds to the activities: see src/play/adventures.ts. */
+export interface Extras {
+  readonly goal: Goal | null;
+  readonly special: Action[] | null;
+  readonly extra: Action[];
+  menu(): Option[];
+  offerings(): Offering[];
+  step(input: Input, dt: number): boolean;
+  toggleTaxi(): void;
+}
 interface Job { shop: Shop; door: Door; pay: number; limit: number; left: number; picked: boolean }
 
 interface Use { verb: string; uses: number; icon: Icon; sound: Effect }
 const DRINK: Use = { verb: 'Beber', uses: 4, icon: 'cup', sound: 'sip' };
 const FOOD: Use = { verb: 'Comer', uses: 3, icon: 'food', sound: 'bite' };
 const USES: Partial<Record<Item, Use>> = {
-  coffee: DRINK, soda: DRINK, water: DRINK, cane: DRINK, beer: DRINK, copao: { ...DRINK, uses: 6 }, caipirinha: DRINK, cachaca: { ...DRINK, uses: 1 }, snack: FOOD, icecream: FOOD,
+  coffee: DRINK, soda: DRINK, water: DRINK, cane: DRINK, beer: DRINK, copao: { ...DRINK, uses: 6 }, caipirinha: DRINK, cachaca: { ...DRINK, uses: 1 }, snack: FOOD, icecream: FOOD, pastel: FOOD, apple: FOOD,
   flower: { verb: 'Cheirar', uses: Infinity, icon: 'flower', sound: 'sniff' },
 };
 const USE_TIME = 1.2;
@@ -75,6 +90,7 @@ export class Activities {
   song = 0;
   private job: Job | null = null;
   private offers: Job[] = [];
+  extras: Extras | null = null;
   private readonly world: World;
   private readonly random: () => number;
 
@@ -103,7 +119,7 @@ export class Activities {
 
   get goal(): Goal | null {
     const { job } = this;
-    if (!job) return null;
+    if (!job) return this.extras?.goal ?? null;
     const to = job.picked ? job.door : job.shop;
     return { x: to.x, y: to.y, z: to.z, text: job.picked ? `Entregar: ${to.name}, ${job.left > 0 ? minutes(job.left) : 'atrasado'}` : `Buscar: ${to.name}` };
   }
@@ -115,12 +131,24 @@ export class Activities {
     return shutter;
   }
 
+  /** Shows a page, on the phone or as a board. */
+  readonly open = (page: () => Sheet): void => {
+    this.page = page;
+  };
+
+  close(): void {
+    this.page = null;
+  }
+
   /** The keys of this step. The rest of the game reads what is left. */
-  step(input: Input): void {
+  step(input: Input, dt = 0): void {
+    if (this.extras?.step(input, dt)) return;
     const digit = input.consumeDigit();
     const { sim } = this.world;
     if (sim.mode !== 'walk') {
-      if (input.consume('KeyT')) this.world.notify('Desça do carro para usar o celular');
+      if (!input.consume('KeyT')) return;
+      if (this.extras && sim.mode === 'drive') this.extras.toggleTaxi();
+      else this.world.notify('Desça do carro para usar o celular');
       return;
     }
     if (input.consume('KeyT')) this.togglePhone();
@@ -219,7 +247,8 @@ export class Activities {
       else offer(job.shop, PLAYER.reach * 1.3, { title: 'Pegar a encomenda', detail: job.shop.name, name: 'Pegar', act: () => this.pickUp() });
       if (best) return best;
     }
-    for (const shop of spots.shops) offer(shop, PLAYER.reach, { title: shop.name, detail: 'Ver o que tem', name: 'Comprar', act: () => (this.page = () => this.board(shop)) });
+    for (const { at, reach, ...what } of this.extras?.offerings() ?? []) offer(at, reach, what);
+    for (const shop of [...spots.shops, ...(this.world.stalls?.() ?? [])]) offer(shop, PLAYER.reach, { title: shop.name, detail: 'Ver o que tem', name: 'Comprar', act: () => (this.page = () => this.board(shop)) });
     if (this.item === 'empty') for (const bin of spots.bins) offer(bin, PLAYER.reach, { title: 'Jogar na lixeira', detail: '', name: 'Jogar fora', act: () => this.recycle() });
     for (const perch of spots.perches) {
       if (Math.abs(perch.x - p.x) < PLAYER.reach && Math.abs(perch.z - p.z) < PLAYER.reach && !isTaken(perch)) offer(perch, PLAYER.reach, { title: 'Sentar', detail: '', name: 'Sentar', act: () => this.sit(perch) });
@@ -241,7 +270,8 @@ export class Activities {
     play('coin');
   }
 
-  private earn(amount: number): void {
+  /** Adds to the money, or takes from it, and saves everything. */
+  earn(amount: number): void {
     const { pocket } = this.world;
     pocket.money = Math.max(0, pocket.money + amount);
     savePocket(pocket);
@@ -324,13 +354,19 @@ export class Activities {
     this.stop();
     this.page = () => ({
       kind: 'board', title: 'Instrumentos', close: 'G',
-      options: INSTRUMENT_KINDS.map((kind) => ({
-        label: INSTRUMENTS[kind].name,
-        act: () => {
+      options: INSTRUMENT_KINDS.map((kind) => {
+        const { pocket, notify } = this.world, lock = instrumentLock(kind), locked = lock !== null && !pocket.owned.includes(lock.id);
+        return { label: INSTRUMENTS[kind].name, note: locked ? reais(lock.price) : '', off: locked && pocket.money < lock.price, act: () => {
+          if (locked) {
+            pocket.owned.push(lock.id);
+            this.earn(-lock.price);
+            this.world.play('coin');
+            notify(`Você comprou: ${INSTRUMENTS[kind].name}`);
+          }
           this.stop();
           this.instrument = kind;
-        },
-      })),
+        } };
+      }),
     });
   }
 
@@ -425,11 +461,12 @@ export class Activities {
           },
         },
         { label: 'Lugares do Centro', note: `${seen} de ${places.length}`, act: () => (this.page = () => this.album()) },
+        ...(this.extras?.menu() ?? []),
       ],
     };
   }
 
-  private back(): Option {
+  back(): Option {
     return { label: 'Voltar', act: () => (this.page = () => this.home()) };
   }
 
@@ -519,6 +556,8 @@ export class Activities {
 
   /** The keys of this moment, or null when they are the usual ones. */
   get special(): Action[] | null {
+    const other = this.extras?.special;
+    if (other) return other;
     if (this.photo) {
       return [
         { key: 'Espaço', icon: 'camera', name: 'Fotografar', held: false },
@@ -531,6 +570,7 @@ export class Activities {
     return [
       ...INSTRUMENTS[instrument].hits.map((name, i): Action => ({ key: String(i + 1), icon: 'note', name, held: false })),
       { key: 'Q', icon: 'play', name: song ? 'Outra música' : this.around ? 'Entrar na roda' : 'Tocar sozinho', held: false },
+      { key: 'F', icon: 'styles', name: 'Desafio', held: false },
       { key: 'G', icon: 'guitar', name: 'Guardar', held: false },
     ];
   }
@@ -539,6 +579,7 @@ export class Activities {
   get extra(): Action[] {
     const use = USES[this.item];
     return [
+      ...(this.extras?.extra ?? []),
       ...(use && !this.carrying ? [{ key: 'Q', icon: use.icon, name: use.verb, held: this.useTime > 0 }] : []),
       ...(this.item !== 'none' && !this.carrying ? [{ key: 'X', icon: 'bin' as const, name: 'Largar', held: false }] : []),
       { key: 'G', icon: 'guitar', name: 'Tocar', held: this.sheet?.title === 'Instrumentos' },

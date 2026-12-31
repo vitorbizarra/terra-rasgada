@@ -344,15 +344,12 @@ interface PoolColors {
 
 /** Pool table along the walls, on a floor at `y`. */
 function poolTable(x: number, z: number, y: number, { body, rim }: PoolColors): Part[] {
-  const balls = [0xf1ece0, RED, YELLOW, 0x2c5c9c, 0x1e2022, 0xe8762c];
   return turned([
     ...[-1, 1].flatMap((sx) => [-1, 1].map((sz) => box(x + sx * 1, z + sz * 0.48, y, y + 0.6, 0.22, 0.22, body, { solid: 'post' }))),
     box(x, z, y + 0.42, y + 0.62, 2.2, 1.15, body, { under: true }),
     box(x, z, y + 0.62, y + 0.82, 2.5, 1.4, rim, { under: true, solid: 'post' }),
     box(x, z, y + 0.82, y + 0.83, 2.2, 1.1, FELT),
     ...[-1.08, 0, 1.08].flatMap((dx) => [-0.53, 0.53].map((dz) => round(x + dx, z + dz, y + 0.83, y + 0.84, 0.075, 0.075, BLACK, 7))),
-    ...balls.map((c, i) => round(x - 0.7 + ((i * 7) % 5) * 0.32, z - 0.3 + ((i * 3) % 4) * 0.19, y + 0.83, y + 0.89, 0.035, 0.025, c, 6)),
-    beam([x - 0.5, y + 0.85], [x + 0.8, y + 0.85], 0.025, z + 0.2, z + 0.225, CREAM),
   ], x, z, Math.PI / 2);
 }
 

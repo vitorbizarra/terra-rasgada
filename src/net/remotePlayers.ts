@@ -35,6 +35,8 @@ export interface OwnCar { root: Group; vehicle: CarState; look: Look }
 /** The other people in the city. They are only drawn: nobody can block or push anybody. */
 export class RemotePlayers {
   self = 0;
+  /** People whose names would tell where they hide. */
+  hidden: ReadonlySet<number> = new Set();
   private readonly others = new Map<number, Remote>();
   private room = '';
   /** Clock of the server minus the local one. */
@@ -111,7 +113,7 @@ export class RemotePlayers {
     for (const other of this.others.values()) {
       const { ride } = other;
       const host = !ride ? null : ride.car === this.self ? own : (this.others.get(ride.car) ?? null);
-      other.draw(dt, x, z, host);
+      other.draw(dt, x, z, host, this.hidden.has(other.id));
     }
   }
 
@@ -192,7 +194,7 @@ export class RemotePlayers {
 
   /** Closest first. */
   list(): OtherPlayer[] {
-    return [...this.others.values()].map(({ id, nick, distance, x, z, heading, inCar }) => ({ id, nick, distance, x, z, heading, inCar })).sort((a, b) => a.distance - b.distance);
+    return [...this.others.values()].map(({ id, nick, distance, x, z, heading, inCar }) => ({ id, nick, distance: this.hidden.has(id) ? Infinity : distance, x, z, heading, inCar })).sort((a, b) => a.distance - b.distance);
   }
 
   sounds(except: number | null): AudibleCar[] {
@@ -306,7 +308,7 @@ class Remote implements OwnCar {
   }
 
   /** `host` is the car of somebody else where this one is sitting. */
-  draw(dt: number, x: number, z: number, host: OwnCar | null): void {
+  draw(dt: number, x: number, z: number, host: OwnCar | null, hidden = false): void {
     const { moves, walker, vehicle } = this;
     if (moves.empty) return;
     const s = moves.state;
@@ -317,7 +319,7 @@ class Remote implements OwnCar {
     this.z = carrier ? carrier.position.z : s[STATE.z]!;
     this.heading = carrier ? Math.atan2(2 * (carrier.rotation.x * carrier.rotation.z + carrier.rotation.w * carrier.rotation.y), 1 - 2 * (carrier.rotation.x ** 2 + carrier.rotation.y ** 2)) : s[STATE.heading]!;
     this.distance = Math.hypot(this.x - x, this.z - z);
-    this.show(this.distance < VISIBLE, Math.hypot(vehicle.position.x - x, vehicle.position.z - z) < VISIBLE, this.distance < NAME_VISIBLE);
+    this.show(this.distance < VISIBLE, Math.hypot(vehicle.position.x - x, vehicle.position.z - z) < VISIBLE, this.distance < NAME_VISIBLE && !hidden);
     if (this.car.root.visible) this.car.update(vehicle, dt);
 
     const parent = host ? host.root : driving ? this.car.root : this.scene;

@@ -8,13 +8,15 @@ import { Connection, serverUrl } from './net/connection.ts';
 import type { NetStatus } from './net/connection.ts';
 import { RemotePlayers } from './net/remotePlayers.ts';
 import { Game } from './core/game.ts';
+import { keepWorn, loadPocket, savePocket } from './core/pocket.ts';
+import { MatchClient } from './play/matchClient.ts';
 import { LOOK_KEYS, choiceOf } from '../shared/look.ts';
 import { AFTERNOON_HOUR, hourAt } from './core/dayCycle.ts';
 import { startLoop } from './core/loop.ts';
 import { PhysicsWorld } from './physics/physicsWorld.ts';
 import { ColliderView } from './render/colliderView.ts';
 import { Stage } from './render/stage.ts';
-import { savePhoto } from './ui/photo.ts';
+import { savePhoto, smallPhoto } from './ui/photo.ts';
 import { CityMap, colorOfPerson, placeAt } from './ui/cityMap.ts';
 import { DebugPanel } from './ui/debugPanel.ts';
 import { Ui } from './ui/ui.ts';
@@ -30,7 +32,8 @@ const CONTROLS: ControlList = [
     ['Shift', 'Correr'],
     ['Espaço', 'Pular'],
     ['E', 'Entrar no carro, pegar carona, sentar, comprar'],
-    ['T', 'Celular: câmera, entregas, chamar o carro'],
+    ['T', 'Celular: câmera, entregas, desafios, jogos, chamar o carro'],
+    ['F', 'Sentado a uma mesa: jogar dominó'],
     ['G', 'Pegar um instrumento e tocar'],
     ['B', 'Gestos: acenar, dançar, sentar no chão'],
     ['Q', 'Beber ou comer'],
@@ -40,12 +43,19 @@ const CONTROLS: ControlList = [
     ['1 a 7', 'Tocar um acorde ou uma batida'],
     ['Shift 1 a 7', 'Dedilhar, no violão e no cavaquinho'],
     ['Q', 'Entrar na roda, tocar sozinho e trocar de música'],
+    ['F', 'Desafio de ritmo'],
     ['G', 'Guardar'],
+  ]],
+  ['Na sinuca', [
+    ['Mouse', 'Mirar, ou A e D. Com Shift, bem devagar'],
+    ['Espaço', 'Segure para a força e solte para tacar'],
+    ['E', 'Sair da mesa'],
   ]],
   ['No carro', [
     ['W A S D', 'Acelerar, frear e virar'],
     ['Espaço', 'Freio de mão'],
     ['H', 'Buzina'],
+    ['T', 'Começar ou parar o turno de táxi'],
     ['F', 'Trocar de lugar, na carona'],
     ['E', 'Sair, com o carro parado'],
   ]],
@@ -98,6 +108,8 @@ async function main(): Promise<void> {
   const input = new Input(canvas, touch);
   let profile = loadProfile();
   const settings = loadSettings();
+  const pocket = loadPocket();
+  keepWorn(pocket, profile.look);
   const sound = new Sound(settings.volume);
   input.sensitivity = settings.sensitivity;
   let connection: Connection | null = null;
@@ -115,6 +127,18 @@ async function main(): Promise<void> {
     onSay: (text) => onSay(text),
     onClick: () => sound.play('click'),
     onLandscape: () => void goLandscape(),
+    shop: {
+      money: () => pocket.money,
+      owns: (id) => pocket.owned.includes(id),
+      buy({ id, price }) {
+        if (pocket.money < price || pocket.owned.includes(id)) return;
+        pocket.money -= price;
+        pocket.owned.push(id);
+        savePocket(pocket);
+        sound.start();
+        sound.play('coin');
+      },
+    },
     async onStart() {
       sound.start();
       if (touch) void goLandscape();
@@ -155,7 +179,12 @@ async function main(): Promise<void> {
     stage.addMap(manifest, tiles);
 
     const others = new RemotePlayers(stage.scene);
-    const game = new Game({ stage, input, ui, roads, physics, others, sound, clock: () => Date.now() + clockError, surroundings: new SurroundingsIndex(tiles), spots: findSpots(tiles), sendStrum: (code) => connection?.strum(code), askRide: (to) => connection?.ride(to) }, manifest.spawn);
+    const clock = (): number => Date.now() + clockError;
+    // ?hora=21.5 stops the city at one hour, for inspecting.
+    const asked = Number(query.get('hora') ?? NaN);
+    const hourNow = (): number => (asked >= 0 && asked < 24 ? asked : hourAt(clock()));
+    const matches = new MatchClient((message) => connection?.tell(message), clock, () => profile.nick);
+    const game = new Game({ stage, input, ui, roads, physics, others, sound, clock, hour: hourNow, tiles, pocket, matches, surroundings: new SurroundingsIndex(tiles), spots: findSpots(tiles), sendStrum: (code) => connection?.strum(code), askRide: (to) => connection?.ride(to) }, manifest.spawn);
     const map = new CityMap(ui.smallMap, ui.largeMap, tiles, manifest.bounds, manifest.area);
     game.setLook(profile.look);
     onLook = () => game.setLook(profile.look);
@@ -173,13 +202,14 @@ async function main(): Promise<void> {
       onSay = (text) => {
         if (!connection?.say(text)) ui.chat.tell('Sem contato com o servidor: ninguém recebeu a mensagem.');
       };
-      connection = new Connection(url, { people: () => others.count + 1, isTied: () => game.isSharingCar }, (message) => {
+      connection = new Connection(url, { people: () => others.count + 1, isTied: () => game.isSharingCar || matches.isTied }, (message) => {
         if (message.t === 'leave' && others.nickOf(message.id)) ui.chat.tell(`${others.nickOf(message.id)} saiu.`);
         if (message.t === 'player' && message.p.id !== self.id && !others.nickOf(message.p.id)) {
           ui.chat.tell(`${message.p.nick} chegou à cidade.`);
           sound.play('arrive');
         }
         others.receive(message, performance.now());
+        if (message.t === 'match' || message.t === 'unmatch' || message.t === 'hand') matches.hear(message);
         if (message.t === 'strum') game.hearStrum(message.id, message.c);
         if (message.t === 'chat') {
           const mine = message.id === self.id;
@@ -191,6 +221,7 @@ async function main(): Promise<void> {
         if (message.t === 'ride' && message.id === self.id) game.setRide(message.to);
         if (message.t === 'welcome') {
           self = { id: message.id, nick: message.nick };
+          matches.connected(message.id);
           clockError = (message.clock || Date.now()) - Date.now();
           if (room && room !== message.room && message.players.length) ui.chat.tell(message.players.length === 1 ? 'Você encontrou mais 1 pessoa.' : `Você encontrou mais ${message.players.length} pessoas.`);
           room = message.room;
@@ -204,6 +235,7 @@ async function main(): Promise<void> {
       }, (status) => {
         if (status === 'online') return;
         others.clear();
+        matches.disconnected();
         if (status !== 'connecting') placed = true;
         ui.setOnline(STATUS[status], null);
       });
@@ -212,12 +244,9 @@ async function main(): Promise<void> {
     let oddFrame = false;
     const debug = query.has('debug') ? new DebugPanel(uiRoot) : null;
     const colliders = debug ? new ColliderView(physics.world, stage.scene) : null;
-    // ?hora=21.5 stops the city at one hour, also for inspecting.
-    const asked = Number(query.get('hora') ?? NaN);
-    const hourNow = (): number => (asked >= 0 && asked < 24 ? asked : hourAt(Date.now() + clockError));
     // ?livre flies over the city instead of playing, for inspecting the map.
     const free = query.has('livre') ? new FreeCamera(manifest.spawn.player, physics.terrain) : null;
-    if (debug) Object.assign(window, { terra: { stage, game, input, colliders, free, others } });
+    if (debug) Object.assign(window, { terra: { stage, game, input, colliders, free, others, matches, pocket } });
 
     input.onLock = (playing) => ui.setPlaying(playing);
     ui.setHour(hourNow());
@@ -245,7 +274,7 @@ async function main(): Promise<void> {
         listed = list;
         oddFrame = !oddFrame;
         if (input.locked && oddFrame) {
-          const scene = { player: game.place, yaw: game.camera.yaw, car: game.parkedCar, goal: game.activities.goal, others: others.list() };
+          const scene = { player: game.place, yaw: game.camera.yaw, car: game.parkedCar, goal: game.activities.goal, others: others.list().filter((o) => !others.hidden.has(o.id)) };
           if (ui.atlasOpen) map.drawLarge(scene);
           else map.drawSmall(scene, game.sim.mode === 'walk' ? MAP_RANGE.walk : MAP_RANGE.car);
         }
@@ -256,9 +285,11 @@ async function main(): Promise<void> {
         stage.render(frameTime);
         // In the same frame, or the picture would already be gone.
         if (game.activities.takePhoto()) {
+          const shot = game.readShot(), quest = shot && game.adventures.judge(shot);
           ui.flash();
           savePhoto(canvas, placeAt(game.place.x, game.place.z) || 'Centro de Sorocaba', hour);
           game.notify('Foto salva nos downloads');
+          if (quest) game.adventures.keepPhoto(quest.id, smallPhoto(canvas));
         }
         debug?.update(frameTime, stage.renderer, stage.camera.position.x, stage.camera.position.z);
       },

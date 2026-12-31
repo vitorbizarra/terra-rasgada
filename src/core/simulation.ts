@@ -200,14 +200,14 @@ export class Simulation {
   }
 
   /** `force` is for a car that goes away: the player is left on the street, whatever its speed. */
-  exit(force = false): ExitResult {
+  exit(force = false, exits: readonly [x: number, z: number][] = EXITS): ExitResult {
     if (this.mode === 'walk') return 'blocked';
     const { position, heading, speed } = this.ride;
     if (!force && Math.abs(speed) > CAR.maxExitSpeed) return 'too-fast';
     const c = this.mode === 'drive' ? this.car.body.translation() : { x: position.x, y: position.y, z: position.z };
     const sin = Math.sin(heading);
     const cos = Math.cos(heading);
-    for (const [x, z] of EXITS) {
+    for (const [x, z] of exits) {
       const px = c.x + cos * x + sin * z;
       const pz = c.z - sin * x + cos * z;
       const ground = this.groundBelow(px, c.y + 1, pz);
@@ -250,6 +250,12 @@ export class Simulation {
       this.player.place(x, this.groundAt(x, z), z, this.player.heading);
     }
     return true;
+  }
+
+  /** Height of the ground where somebody can stand in the open, or null. */
+  freeGround(x: number, z: number): number | null {
+    const terrain = this.groundAt(x, z), ground = this.groundBelow(x, terrain + 1.5, z);
+    return ground !== null && Math.abs(ground - terrain) < 0.6 && this.canStand(x, ground, z) ? ground : null;
   }
 
   private groundBelow(x: number, y: number, z: number): number | null {
