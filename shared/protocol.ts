@@ -1,13 +1,14 @@
 import type { Look } from './look.ts';
+import type { MatchAction, MatchKind, MatchMessage } from './matches.ts';
 
 /*
  * Messages between the game and the multiplayer server, in JSON. The server
- * only relays: each game simulates its own player and car. The exception is who sits
- * where, which the server decides, or two people could take the same seat.
+ * only relays: each game simulates its own player and car. The exceptions are who sits
+ * where, or two people could take the same seat, and the games of shared/matches.ts.
  */
 
 /** Change it with any change to the messages or to the lists of looks. */
-export const PROTOCOL = 7;
+export const PROTOCOL = 8;
 export const MULTIPLAYER_PATH = '/multiplayer';
 /** Updates per second, in both directions. */
 export const SEND_RATE = 15;
@@ -60,9 +61,15 @@ export type ClientMessage =
   | { t: 'ride'; to: Ride | null }
   /** A chord, or a beat of a drum: see strumCode. */
   | { t: 'strum'; c: number }
+  /** Joins a match that waits for people, or opens one. The variant is the course or the table. */
+  | { t: 'join-match'; kind: MatchKind; variant: number }
+  | { t: 'begin-match' }
+  | { t: 'leave-match' }
+  | { t: 'act'; a: MatchAction }
   | { t: 'chat'; text: string };
 
 export type ServerMessage =
+  | MatchMessage
   /**
    * `slot` is the lowest number that no other player has, used to spread the players at the start.
    * `time` is the clock of the server in milliseconds. `room` changes when it is another server,

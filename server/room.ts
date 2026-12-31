@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { MAX_NICK, cleanChat, cleanLook, cleanNick } from '../shared/look.ts';
+import { Matches, isMatchKind, isVariant, readAction } from '../shared/matches.ts';
+import type { MatchAction, MatchKind } from '../shared/matches.ts';
 import { GRACE, MAX_PLAYERS, PROTOCOL, RIDE_REACH, STATE, isKey, isState } from '../shared/protocol.ts';
 import type { ClientMessage, NetState, PlayerInfo, Ride, ServerMessage } from '../shared/protocol.ts';
 import { passengerSeats } from '../shared/seats.ts';
@@ -51,6 +53,24 @@ export class Room {
   readonly name = randomUUID();
   private readonly members = new Map<number, Member>();
   private nextId = 1;
+  private readonly clock: () => number;
+  private readonly matches = new Matches({
+    where: (id) => {
+      const m = this.members.get(id);
+      return m?.state && !m.ride && m.state[STATE.driving] !== 1 ? { x: m.state[STATE.x]!, z: m.state[STATE.z]! } : null;
+    },
+    nick: (id) => this.members.get(id)?.nick ?? '',
+    tell: (id, message) => {
+      const peer = this.members.get(id)?.peer;
+      if (peer) send(peer, message);
+    },
+    all: (message) => this.broadcast(message),
+  });
+
+  /** `clock` is the one that everybody shares, for the matches. */
+  constructor(clock: () => number = Date.now) {
+    this.clock = clock;
+  }
 
   get size(): number {
     return this.members.size;
@@ -85,7 +105,8 @@ export class Room {
 
   private welcome({ peer, id, slot, nick, ride }: Member, now: number): void {
     const players = [...this.members.values()].filter((m) => m.id !== id).map(publicInfo);
-    send(peer!, { t: 'welcome', room: this.name, id, slot, time: Math.round(now), clock: Date.now(), nick, ride, players });
+    send(peer!, { t: 'welcome', room: this.name, id, slot, time: Math.round(now), clock: this.clock(), nick, ride, players });
+    this.matches.introduce(id);
   }
 
   change(id: number, nick: unknown, look: unknown): void {
@@ -140,8 +161,25 @@ export class Room {
     if (this.members.get(id)!.music.take(now)) this.broadcast({ t: 'strum', id, c }, id);
   }
 
+  joinMatch(id: number, kind: MatchKind, variant: number): void {
+    this.matches.join(id, kind, variant, this.clock());
+  }
+
+  beginMatch(id: number): void {
+    this.matches.begin(id, this.clock());
+  }
+
+  leaveMatch(id: number): void {
+    this.matches.leave(id, this.clock());
+  }
+
+  act(id: number, action: MatchAction): void {
+    this.matches.act(id, action, this.clock());
+  }
+
   remove(id: number): void {
     if (!this.members.delete(id)) return;
+    this.matches.leave(id, this.clock());
     for (const m of this.members.values()) if (m.ride?.car === id) this.seat(m, null);
     this.broadcast({ t: 'leave', id });
   }
@@ -158,6 +196,7 @@ export class Room {
 
   /** Sends the positions that changed. */
   tick(now: number): void {
+    this.matches.tick(this.clock());
     const s: [number, NetState][] = [];
     for (const m of [...this.members.values()]) {
       if (!m.peer && now >= m.until) this.remove(m.id);
@@ -250,6 +289,22 @@ export class Session {
         if (!isStrum(message.c)) return false;
         this.room.strum(this.id, message.c, now);
         return true;
+      case 'join-match':
+        if (!isMatchKind(message.kind) || !isVariant(message.kind, message.variant)) return false;
+        this.room.joinMatch(this.id, message.kind, message.variant);
+        return true;
+      case 'begin-match':
+        this.room.beginMatch(this.id);
+        return true;
+      case 'leave-match':
+        this.room.leaveMatch(this.id);
+        return true;
+      case 'act': {
+        const action = readAction(message.a);
+        if (!action) return false;
+        this.room.act(this.id, action);
+        return true;
+      }
       case 'chat': {
         const said = cleanChat(message.text);
         if (said) this.room.say(this.id, said, now);
