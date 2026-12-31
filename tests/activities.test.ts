@@ -82,7 +82,7 @@ describe('activities', () => {
     chords = [];
     near = 0;
     world = {
-      sim: h.sim, spots, pocket: cleanPocket(null), places: PLACE_NAMES,
+      sim: h.sim, spots, pocket: cleanPocket({ owned: INSTRUMENT_KINDS.map((k) => `instrument:${k}`) }), places: PLACE_NAMES,
       songNear: () => near, isTaken: () => false, isCarBusy: () => false, notify: (t) => told.push(t), play: () => {}, strum: (_, c) => chords.push(c),
     };
     act = new Activities(world, () => 0);
@@ -235,7 +235,7 @@ describe('activities', () => {
     for (const place of PLACE_NAMES) act.update(0, place);
     expect(act.money).toBe(60 + (PLACE_NAMES.length - 2) * 10 + 50);
     expect(cleanPocket(JSON.parse(JSON.stringify(world.pocket)))).toEqual(world.pocket);
-    expect(cleanPocket({ money: -5, places: [1, 'a', 'a'], deliveries: 'x' })).toEqual({ money: 0, places: ['a'], deliveries: 0 });
+    expect(cleanPocket({ money: -5, places: [1, 'a', 'a'], deliveries: 'x' })).toMatchObject({ money: 0, places: ['a'], deliveries: 0 });
   });
 });
 

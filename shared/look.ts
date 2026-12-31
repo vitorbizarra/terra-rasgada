@@ -165,10 +165,14 @@ export function matters(look: Look, key: LookKey): boolean {
   }
 }
 
-/** Changes every field of a group. */
-export function shuffleLook(look: Look, group: LookGroup, random: () => number = Math.random): Look {
+/** Changes every field of a group, with the options that `isFree` allows. */
+export function shuffleLook(look: Look, group: LookGroup, random: () => number = Math.random, isFree: (key: LookKey, option: number) => boolean = () => true): Look {
   const next = { ...look };
-  for (const key of LOOK_KEYS) if (groupOf(key) === group) next[key] = Math.floor(random() * optionsOf(key).length);
+  for (const key of LOOK_KEYS) {
+    if (groupOf(key) !== group) continue;
+    const options = optionsOf(key).map((_, i) => i).filter((i) => isFree(key, i));
+    next[key] = options[Math.floor(random() * options.length)]!;
+  }
   // Whoever wants both can still choose them.
   if (choiceOf(next, 'figure') === 'feminine') next.beard = 0;
   return next;
