@@ -10,13 +10,17 @@ export interface Perch extends XYZ {
   heading: number;
   /** On the ground, with the legs crossed. Then `y` is the ground. */
   floor?: true;
+  /** Number of the table, for the seats around the ones where four people fit. */
+  table?: number;
 }
+/** Where somebody plays pool. `heading` is the way of its long side: the X of shared/pool.ts. */
+export interface PoolTable extends XYZ { heading: number }
 
 export interface Good { item: Item; name: string; price: number }
 export interface Shop extends XYZ { name: string; goods: Good[]; /** Somebody can order things from here. */ delivers: string | null }
 /** Door where things are delivered. */
 export interface Door extends XYZ { name: string }
-export interface Spots { perches: Perch[]; shops: Shop[]; doors: Door[]; bins: XYZ[] }
+export interface Spots { perches: Perch[]; shops: Shop[]; doors: Door[]; bins: XYZ[]; tables: PoolTable[]; /** The tables with four seats. */ boards: XYZ[] }
 
 /** Seats of the places made by hand, in the coordinates of each model: x, top, z, and the angle, where 0 faces its back. */
 type Seat = readonly [x: number, y: number, z: number, angle: number];
@@ -43,6 +47,9 @@ export const LANDMARK_SEATS: Partial<Record<string, readonly Seat[]>> = {
   taxiStand: [...row([-1, 0, 1], 0.49, 0.45, BACKWARDS), ...row([-1, 0, 1], 0.49, -0.45, 0)],
   taxiShelter: row([0.4, 1.3, 2.2], 0.5, 0.14, BACKWARDS),
 };
+/** Pool tables of the garage of the bar: x and z of their centres. The cloth is this high. */
+const POOL_TABLES = [[-6, -7.2], [-6, -13.6], [-6, -20], [-6, -26.6], [5.2, -16.4]] as const;
+const CLOTH = GARAGE + 0.83;
 /** The same for the benches of the squares. */
 const BENCH_SEATS = [-0.42, 0.42];
 export const BENCH_TOP = 0.485;
@@ -94,6 +101,19 @@ export function findSpots(tiles: readonly Tile[]): Spots {
   for (const [x, y, z, heading, scale] of tiles.flatMap((t) => t.props.bench)) {
     for (const side of BENCH_SEATS) perches.push({ x: x + side * scale * Math.cos(heading), y: y + BENCH_TOP * scale, z: z - side * scale * Math.sin(heading), heading });
   }
+  // Four chairs in a row of the list are the ones of the same table.
+  const boards: XYZ[] = [];
+  for (let i = 0; i + 3 < perches.length; i++) {
+    const four = perches.slice(i, i + 4), x = four.reduce((s, p) => s + p.x / 4, 0), z = four.reduce((s, p) => s + p.z / 4, 0);
+    if (!four.every((p) => Math.abs(Math.hypot(p.x - x, p.z - z) - 0.72) < 0.01)) continue;
+    for (const p of four) p.table = boards.length;
+    boards.push({ x, y: four[0]!.y + 0.27, z });
+    i += 3;
+  }
+  const tables = landmarks.filter((l) => l.kind === 'billiardGarage').flatMap((l) => POOL_TABLES.map(([x, z]): PoolTable => {
+    const a = at(l, [x, CLOTH, z]), b = at(l, [x, CLOTH, z - 1]);
+    return { ...a, heading: Math.atan2(-(b.z - a.z), b.x - a.x) };
+  }));
   const bins = tiles.flatMap((t) => t.props.bin).map(([x, y, z]) => ({ x, y, z }));
-  return { perches, bins, shops: placed(SHOPS), doors: placed(DOORS) };
+  return { perches, bins, tables, boards, shops: placed(SHOPS), doors: placed(DOORS) };
 }

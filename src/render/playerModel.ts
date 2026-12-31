@@ -290,7 +290,7 @@ export class PlayerModel {
       b.head.rotation.y = 0;
     } else if (act === 'use') {
       r = [0.03, 0.545, item === 'flower' ? -0.24 : -0.2];
-      tilt = item === 'snack' || item === 'icecream' ? 0.25 : item === 'flower' ? 0.1 : 0.95;
+      tilt = item === 'snack' || item === 'icecream' || item === 'pastel' || item === 'apple' ? 0.25 : item === 'flower' ? 0.1 : 0.95;
       out = 1.1;
       b.head.rotation.x = 0.1;
     } else if (this.holding) r = [0.2, 0.16, -0.3];
