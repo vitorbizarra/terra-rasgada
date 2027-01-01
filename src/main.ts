@@ -10,6 +10,7 @@ import type { NetStatus } from './net/connection.ts';
 import { RemotePlayers } from './net/remotePlayers.ts';
 import { Game } from './core/game.ts';
 import { keepWorn, loadPocket, savePocket } from './core/pocket.ts';
+import { keepPictures, makeCode, readCode } from './core/recovery.ts';
 import { MatchClient } from './play/matchClient.ts';
 import { LOOK_KEYS, choiceOf } from '../shared/look.ts';
 import { rainAt, rainedUntil, wetAt } from './core/weather.ts';
@@ -18,7 +19,7 @@ import { startLoop } from './core/loop.ts';
 import { PhysicsWorld } from './physics/physicsWorld.ts';
 import { ColliderView } from './render/colliderView.ts';
 import { Stage } from './render/stage.ts';
-import { savePhoto, smallPhoto } from './ui/photo.ts';
+import { drawPostcard, missingPhoto, savePhoto, savePostcard, smallPhoto } from './ui/photo.ts';
 import { CityMap, colorOfPerson, placeAt } from './ui/cityMap.ts';
 import { DebugPanel } from './ui/debugPanel.ts';
 import { Ui } from './ui/ui.ts';
@@ -34,6 +35,7 @@ const CONTROLS: ControlList = [
     ['Shift', 'Correr'],
     ['Espaço', 'Pular'],
     ['E', 'Entrar no carro, pegar carona, sentar, comprar'],
+    ['G com a câmera', 'A foto sai como cartão-postal'],
     ['T', 'Celular: câmera, entregas, desafios, jogos, chamar o carro'],
     ['F', 'Sentado a uma mesa: jogar dominó'],
     ['G', 'Pegar um instrumento e tocar'],
@@ -150,6 +152,17 @@ async function main(): Promise<void> {
         savePocket(pocket);
         sound.start();
         sound.play('coin');
+      },
+    },
+    progress: {
+      code: () => makeCode({ profile, pocket }),
+      read: (text) => readCode(text, missingPhoto()),
+      restore(next) {
+        keepPictures(next.pocket, pocket);
+        saveProfile(next.profile);
+        savePocket(next.pocket);
+        // Everything starts again with what was saved.
+        location.reload();
       },
     },
     async onStart() {
@@ -317,8 +330,18 @@ async function main(): Promise<void> {
         if (game.activities.takePhoto()) {
           const shot = game.readShot(), quest = shot && game.adventures.judge(shot);
           ui.flash();
-          savePhoto(canvas, placeAt(game.place.x, game.place.z) || 'Centro de Sorocaba', hour);
-          game.notify('Foto salva nos downloads');
+          const where = placeAt(game.place.x, game.place.z) || 'Centro de Sorocaba';
+          if (game.activities.postcard) {
+            const card = drawPostcard(canvas, where, hour);
+            ui.showCard(card, null);
+            void savePostcard(card, where, hour, touch).then((share) => {
+              if (share) ui.showCard(card, share);
+              game.notify(share ? 'Toque no cartão-postal para compartilhar' : 'Cartão-postal salvo nos downloads');
+            });
+          } else {
+            savePhoto(canvas, where, hour);
+            game.notify('Foto salva nos downloads');
+          }
           if (quest) game.adventures.keepPhoto(quest.id, smallPhoto(canvas));
         }
         debug?.update(frameTime, stage.renderer, stage.camera.position.x, stage.camera.position.z);

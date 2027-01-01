@@ -88,6 +88,8 @@ export class Activities {
   photo: 'front' | 'selfie' | null = null;
   target: Target | null = null;
   private page: (() => Sheet) | null = null;
+  /** The next picture is a postcard. */
+  postcard = false;
   private shutter = false;
   private item: Item = 'none';
   private left = 0;
@@ -175,6 +177,10 @@ export class Activities {
     if (input.consume('KeyT')) this.togglePhone();
     if (this.photo === 'selfie' && input.consume('KeyB')) this.selfie = (this.selfie + 1) % SELFIES.length;
     if (input.consume('KeyB')) this.toggleGestures();
+    if (this.photo && input.consume('KeyG')) {
+      this.postcard = !this.postcard;
+      this.world.notify(this.postcard ? 'A próxima foto sai como cartão-postal' : 'Foto comum');
+    }
     if (input.consume('KeyG')) this.toggleMusic();
     if (input.consume('KeyX')) this.putAway();
     const click = input.consume('Click');
@@ -585,6 +591,7 @@ export class Activities {
         { key: 'Espaço', icon: 'camera', name: 'Fotografar', held: false },
         { key: 'F', icon: 'back', name: this.photo === 'front' ? 'Selfie' : 'Para a frente', held: false },
         ...(this.photo === 'selfie' ? [{ key: 'B', icon: 'wave' as const, name: 'Mudar a pose', held: false }] : []),
+        { key: 'G', icon: 'card', name: 'Cartão-postal', held: this.postcard },
         { key: 'T', icon: 'phone', name: 'Fechar', held: false },
       ];
     }

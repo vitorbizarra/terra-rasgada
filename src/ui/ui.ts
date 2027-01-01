@@ -8,6 +8,7 @@ import { clockText, periodOf } from '../core/dayCycle.ts';
 import type { Period } from '../core/dayCycle.ts';
 import { PRESETS, qualityOf } from '../core/settings.ts';
 import type { Graphics, Quality, Settings } from '../core/settings.ts';
+import type { Progress } from '../core/recovery.ts';
 import type { Profile } from '../net/connection.ts';
 import type { OtherPlayer } from '../net/remotePlayers.ts';
 import type { Sheet } from '../core/activities.ts';
@@ -16,6 +17,7 @@ import { colorOfPerson } from './cityMap.ts';
 import { Customizer } from './customizer.ts';
 import { icon } from './icons.ts';
 import type { Icon } from './icons.ts';
+import type { Share } from './photo.ts';
 
 export interface UiEvents {
   onStart(): void;
@@ -27,6 +29,8 @@ export interface UiEvents {
   onClick(): void;
   onLandscape(): void;
   shop: Shop;
+  /** The text that takes the progress to another browser. */
+  progress: { code(): Promise<string>; read(text: string): Promise<Progress | null>; restore(next: Progress): void };
 }
 /** Where the wardrobe and the garage are paid. */
 export interface Shop { money(): number; owns(id: string): boolean; buy(lock: Lock): void }
@@ -48,6 +52,8 @@ const PLACE_TIME = 4;
 /** What the bar stops showing after this many milliseconds of use. */
 const BASICS: ReadonlySet<string> = new Set(['Andar', 'Correr', 'Pular', 'Dirigir', 'Pedalar', 'Mais rápido']);
 const PRACTICE = 2000;
+/** Seconds that a postcard stays on screen. */
+const CARD_TIME = { look: 4, share: 9 };
 const RADIANS_PER_PIXEL = 0.008;
 
 const PERIODS: Record<Period, { icon: Icon; when: string }> = {
@@ -64,7 +70,7 @@ const GRAPHIC_CHOICES: { [K in keyof Graphics]: { name: string; options: Record<
 };
 const GRAPHIC_KEYS = Object.keys(GRAPHIC_CHOICES) as (keyof Graphics)[];
 
-type MenuPage = 'home' | 'controls' | 'settings' | 'about';
+type MenuPage = 'home' | 'controls' | 'settings' | 'progress' | 'about';
 
 /** All of the HTML interface: menu, wardrobe, chat, map, speed and keys. */
 export class Ui {
@@ -114,6 +120,10 @@ export class Ui {
   private profile: Profile;
   private settings: Settings;
   private placeTime = 0;
+  private readonly card: HTMLElement;
+  private cardTime = 0;
+  /** What a code would bring, waiting for a yes. */
+  private found: Progress | null = null;
   private readonly fps: HTMLElement;
   private frames = 0;
   private framesTime = 0;
@@ -136,6 +146,7 @@ export class Ui {
       <div class="hud">
         <div class="cover" role="status" hidden></div>
         <div class="viewfinder" hidden><i></i><i></i><i></i><i></i></div>
+        <div class="postcard" hidden></div>
         <div class="mark" hidden>${icon('car')}<span></span></div>
         <div class="mark goal" hidden>${icon('parcel')}<span></span></div>
         <div class="prompt" data-key="E" hidden><kbd>E</kbd><p><b></b><span></span></p></div>
@@ -189,6 +200,7 @@ export class Ui {
             <button type="button" class="respawn" title="Volta à rua mais próxima" hidden>${icon('back')}Renascer</button>
             <button type="button" data-open="controls">${icon('keyboard')}Controles</button>
             <button type="button" data-open="settings">${icon('settings')}Ajustes</button>
+            <button type="button" data-open="progress">${icon('save')}Guardar progresso</button>
             <button type="button" data-open="about">${icon('info')}Sobre o mapa</button>
           </nav>
           <p class="online" role="status" hidden></p>
@@ -207,6 +219,17 @@ export class Ui {
             <label class="check"><input type="checkbox" name="autoResolution" /> Baixar a resolução se o jogo ficar lento</label>
             <label class="check"><input type="checkbox" name="fps" /> Mostrar os quadros por segundo (FPS)</label>
           </form>`)}
+        ${page('progress', 'Guardar progresso', `
+          <div class="progress">
+            <p>Seu dinheiro, suas compras e seus recordes ficam só neste navegador. Guarde este código para continuar em outro aparelho.</p>
+            <label>Seu código <textarea class="code" rows="4" readonly spellcheck="false"></textarea></label>
+            <button type="button" class="copy">Copiar código</button>
+            <label>Recuperar com um código <textarea class="given" rows="4" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Cole aqui"></textarea></label>
+            <button type="button" class="check-code">Conferir</button>
+            <p class="answer" role="status" hidden></p>
+            <button type="button" class="restore" hidden>Trocar pelo progresso do código</button>
+            <p class="small">O código vale para o momento em que foi copiado: copie outro depois de jogar mais. As fotos do álbum não vão junto, só quais você já tirou. Não mostre o código a outras pessoas.</p>
+          </div>`)}
         ${page('about', 'Sobre o mapa', `
           <p class="sources">Ruas: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>. Prédios: <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps</a>, com Google Open Buildings e Microsoft. Alturas: <a href="https://human-settlement.emergency.copernicus.eu" target="_blank" rel="noopener">GHSL</a>, Comissão Europeia. Relevo: SRTM, NASA. Letras: Bungee e Barlow, licença OFL.</p>`)}
       </section>
@@ -237,6 +260,7 @@ export class Ui {
     this.purse = find('.money b');
     this.fps = find('.fps');
     this.viewfinder = find('.viewfinder');
+    this.card = find('.postcard');
     this.people = find('.people');
     this.people.hidden = true;
     this.soundKey = find('.shortcut.sound');
@@ -297,6 +321,9 @@ export class Ui {
         events.onStart();
       }
       if (button || (e.target instanceof HTMLInputElement && e.target.type === 'radio')) events.onClick();
+      if (button?.classList.contains('copy')) void this.copyCode(button);
+      if (button?.classList.contains('check-code')) void this.checkCode();
+      if (button?.classList.contains('restore') && this.found) events.progress.restore(this.found);
       if (button?.dataset['open']) this.openMenu(button.dataset['open'] as MenuPage);
       if (button?.dataset['customize']) this.customize(button.dataset['customize'] as LookGroup);
     });
@@ -304,6 +331,48 @@ export class Ui {
     this.turntable.addEventListener('pointermove', (e) => {
       if (this.portrait && this.turntable.hasPointerCapture(e.pointerId)) this.portrait.turn -= e.movementX * RADIANS_PER_PIXEL;
     });
+  }
+
+  private async copyCode(button: HTMLButtonElement): Promise<void> {
+    const field = this.root.querySelector<HTMLTextAreaElement>('.code')!;
+    let copied = true;
+    try {
+      await navigator.clipboard.writeText(field.value);
+    } catch {
+      // Without permission, the text is at least selected.
+      field.select();
+      copied = false;
+    }
+    button.textContent = copied ? 'Copiado!' : 'Copie o texto selecionado';
+    setTimeout(() => (button.textContent = 'Copiar código'), 2500);
+  }
+
+  private async checkCode(): Promise<void> {
+    this.found = await this.events.progress.read(this.root.querySelector<HTMLTextAreaElement>('.given')!.value);
+    const { found } = this, answer = this.root.querySelector<HTMLElement>('.answer')!, some = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+    answer.hidden = false;
+    this.root.querySelector<HTMLElement>('.restore')!.hidden = !found;
+    answer.textContent = found
+      ? `${found.profile.nick}: R$ ${found.pocket.money}, ${some(found.pocket.owned.length, 'compra', 'compras')}, ${some(found.pocket.tiles.length, 'azulejo', 'azulejos')}, ${some(Object.keys(found.pocket.photos).length, 'foto', 'fotos')} e ${some(Object.keys(found.pocket.records).length, 'recorde', 'recordes')}. Isso substitui o que está neste navegador.`
+      : 'Este código não está completo. Copie o texto inteiro, do começo ao fim.';
+  }
+
+  /** A code that was left there would bring back something old. */
+  private showCode(): void {
+    const find = (selector: string): HTMLElement => this.root.querySelector<HTMLElement>(selector)!;
+    this.found = null;
+    find('.answer').hidden = find('.restore').hidden = true;
+    (find('.given') as HTMLTextAreaElement).value = '';
+    void this.events.progress.code().then((code) => ((find('.code') as HTMLTextAreaElement).value = code));
+  }
+
+  /** The postcard that was just made. */
+  showCard(picture: HTMLCanvasElement, share: Share | null): void {
+    this.card.replaceChildren(picture);
+    this.card.hidden = false;
+    this.card.classList.toggle('shares', share !== null);
+    this.card.onclick = share;
+    this.cardTime = share ? CARD_TIME.share : CARD_TIME.look;
   }
 
   private change(settings: Settings): void {
@@ -349,6 +418,7 @@ export class Ui {
   private openMenu(page: MenuPage): void {
     for (const p of this.panel.querySelectorAll<HTMLElement>('[data-menu]')) p.hidden = p.dataset['menu'] !== page;
     this.panel.scrollTop = 0;
+    if (page === 'progress') this.showCode();
     this.panel.querySelector<HTMLElement>(page === 'home' ? '.play' : `[data-menu="${page}"] .back`)!.focus();
   }
 
@@ -659,6 +729,10 @@ export class Ui {
     if ((this.framesTime += dt) >= 0.5) {
       this.fps.firstElementChild!.textContent = `${Math.round(this.frames / this.framesTime)} FPS`;
       this.frames = this.framesTime = 0;
+    }
+    if (this.cardTime > 0 && (this.cardTime -= dt) <= 0) {
+      this.card.hidden = true;
+      this.card.replaceChildren();
     }
     if (this.placeTime > 0 && (this.placeTime -= dt) <= 0) this.place.hidden = true;
   }

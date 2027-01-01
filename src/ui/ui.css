@@ -210,7 +210,7 @@ nav [data-customize] .icon {
   height: 38px;
 }
 
-nav:has(.respawn[hidden]) [data-open='about'] {
+nav:not(:has(.respawn[hidden])) [data-open='about'] {
   grid-column: 1 / -1;
 }
 
@@ -287,6 +287,65 @@ dd {
   color: var(--paper);
   font: inherit;
   font-weight: 700;
+}
+
+.progress textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 6px 0 10px;
+  padding: 9px 11px;
+  border: 0;
+  border-radius: 6px;
+  background: #57392c;
+  color: var(--paper);
+  font: 13px/1.35 ui-monospace, Consolas, monospace;
+  word-break: break-all;
+  resize: none;
+  user-select: text;
+}
+
+.progress label {
+  display: block;
+  font-weight: 700;
+}
+
+.progress p {
+  margin: 0 0 12px;
+  line-height: 1.4;
+}
+
+.progress button {
+  margin: 0 0 20px;
+}
+
+.progress .answer {
+  color: var(--sun);
+  font-weight: 700;
+}
+
+.progress .small {
+  font-size: 0.85em;
+  opacity: 0.85;
+}
+
+.postcard {
+  position: absolute;
+  z-index: 3;
+  top: 46%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(-3deg);
+  box-shadow: 0 14px 40px rgb(0 0 0 / 0.5);
+}
+
+.postcard.shares {
+  pointer-events: auto;
+}
+
+.postcard canvas {
+  display: block;
+  width: auto;
+  height: min(56vh, 40vw);
 }
 
 .fps b {
