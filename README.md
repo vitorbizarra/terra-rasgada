@@ -22,14 +22,14 @@ O jogo está em versão beta. O mapa tem 0,2 km²: a Praça Frei Baraúna e os q
 - **De bicicleta:** de graça em seis pontos, com entregas que rendem mais na chuva.
 - **Vida na praça:** sentar, comer, beber, tocar numa roda de samba, dançar, tirar fotos e fazer entregas.
 - **Desafios e jogos:** sinuca, dominó, corridas, pega-pega, esconde-esconde, ritmo, fotos, azulejos e um tesouro por dia.
-- **Cidade com gente:** pedestres, pombos, ônibus, feira de manhã, samba à tarde e bar cheio à noite.
+- **Cidade com gente:** pedestres, pombos, ônibus, feira de manhã, samba à tarde, bloco e bar cheio à noite.
 - **Multiplayer:** até 32 pessoas na mesma sala, com conversa em balões e carona em todos os bancos.
 - **Chuva:** poças, guarda-chuvas, trovões e rua escorregadia, na mesma hora para todos.
 - **Manhã, tarde e noite:** a luz muda, e os postes, as janelas e os faróis se acendem.
 - **Personagem e garagem:** corpo, rosto, 18 cabelos, roupas, acessórios, pintura, adesivos, rodas e mais.
 - **Celular:** controles na tela, em modo paisagem.
 - **Minimapa e mapa do Centro**, com os nomes das ruas e dos lugares.
-- **Sons criados na hora**, do motor aos pássaros. Os instrumentos da roda de samba vêm de gravações.
+- **Sons criados na hora**, do motor aos pássaros, e de cada lugar: o sino da Catedral nas horas cheias do dia, a conversa do bar e os pregões da feira. Os instrumentos da roda de samba vêm de gravações.
 
 ### Dirigir
 
@@ -67,12 +67,12 @@ Com T, na bicicleta, começa o turno de entregas: busque os pedidos em uma loja 
 
 - **Sentar** em cerca de 200 bancos e cadeiras, ou no chão, pelos gestos.
 - **Comer e beber:** cinco lojas vendem café, caldo de cana, coxinha, picolé, flores e outras coisas. O bar da esquina também tem cerveja, copão, caipirinha e cachaça. O copo vazio vai para a lixeira.
-- **Roda de samba:** aperte G e escolha entre violão, cavaquinho, pandeiro, surdo, tamborim, cuíca, agogô, timbal e atabaque. Os números tocam acordes ou batidas, e Q toca sozinho uma das músicas feitas para o jogo: três sambas e, no violão e no cavaquinho, mais três. Perto de quem já toca, Q entra na mesma música.
+- **Roda de samba:** aperte G e escolha entre violão, cavaquinho, pandeiro, surdo, tamborim, cuíca, agogô, timbal e atabaque. Os números tocam acordes ou batidas, e Q toca sozinho uma das músicas feitas para o jogo: três sambas, a marcha do bloco e, no violão e no cavaquinho, mais três. Perto de quem já toca, Q entra na mesma música.
 - **Todos no mesmo ritmo:** pela rede viaja só o número da música, e cada jogo calcula as batidas pelo relógio do servidor. Por isso o atraso da conexão não atrapalha a roda. O que é tocado à mão chega com o atraso da rede. As músicas ficam em `shared/samba.ts`.
-- **Celular do personagem:** câmera com selfie (a foto é baixada), entregas pagas, com gorjeta para quem chega no prazo, chamar o carro para a rua mais próxima e a lista de lugares a conhecer.
+- **Celular do personagem:** câmera com selfie (a foto é baixada, e G faz dela um cartão-postal com moldura, que no celular pode ser compartilhado), entregas pagas, com gorjeta para quem chega no prazo, chamar o carro para a rua mais próxima e a lista de lugares a conhecer.
 - **Gestos:** acenar, bater palmas, dançar, sambar, comemorar, fazer pose, apontar, mandar beijo e sentar no chão. Quem está perto acena de volta ou bate palmas. Na selfie, B muda a pose.
 
-O dinheiro, os lugares e as entregas ficam guardados só neste navegador. As lojas, as portas de entrega e os lugares para sentar ficam em `src/world/spots.ts`, e as regras em `src/core/activities.ts`.
+O dinheiro, os lugares e as entregas ficam guardados só neste navegador. Em **Guardar progresso**, no menu, há um código para copiar e colar em outro aparelho. Ele leva tudo menos as fotos do álbum, e fica em `src/core/recovery.ts`. As lojas, as portas de entrega e os lugares para sentar ficam em `src/world/spots.ts`, e as regras em `src/core/activities.ts`.
 
 ### Desafios, jogos e trabalho
 
@@ -95,7 +95,11 @@ Quase tudo começa no celular do personagem (T), em **Desafios** e **Jogar com a
 | --- | --- |
 | Manhã | Feira na Praça Frei Baraúna, dos dois lados do caminho para o Fórum Velho |
 | Tarde | Roda de samba no Largo de São Bento, e qualquer um pode entrar |
-| Noite | Bar da esquina cheio |
+| Noite | Bloco do Largo até a Praça Frei Baraúna, e bar da esquina cheio |
+
+**Bloco:** toda noite da cidade ele se junta no Largo de São Bento às 18h e vai pela rua até a Praça Frei Baraúna, com estandarte, bateria e confete. Ir junto a pé a maior parte do caminho rende um prêmio, maior para quem vai tocando. O trajeto sai do relógio do servidor (`src/world/bloco.ts`), e o ônibus espera a rua ficar livre.
+
+**Seu próprio cortejo:** toque uma música com Q e ande. Os pedestres por perto vão atrás dançando, e voltam para o caminho deles quando você para de tocar. Sambar e dançar também funcionam andando.
 
 O dinheiro compra comida e também alguns chapéus, roupas, peças do carro e instrumentos, uma vez só. Os preços ficam em `shared/prices.ts`. Quem já usava uma dessas opções continua com ela.
 
