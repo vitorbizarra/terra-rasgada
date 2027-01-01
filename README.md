@@ -4,9 +4,9 @@
 
 **[Jogue agora no navegador](https://terra-rasgada.vercel.app)**, de graça, sem instalar nada e sem criar conta, no computador ou no celular.
 
-Terra Rasgada é um jogo 3D de mundo aberto que se passa no Centro de Sorocaba, SP. Você percorre as ruas reais da cidade, a pé ou de carro, sozinho ou com outras pessoas: toma um café no bar da esquina, puxa uma roda de samba na praça, faz entregas e dá carona. "Terra rasgada" é o significado de Sorocaba em tupi.
+Terra Rasgada é um jogo 3D de mundo aberto que se passa no Centro de Sorocaba, SP. Você percorre as ruas reais da cidade, a pé, de bicicleta ou de carro, sozinho ou com outras pessoas: toma um café no bar da esquina, puxa uma roda de samba na praça, faz entregas e dá carona. "Terra rasgada" é o significado de Sorocaba em tupi.
 
-O jogo está em versão beta. O mapa tem 0,2 km²: a Praça Frei Baraúna e os quarteirões em volta, o Largo de São Bento e a Rua de São Bento até a Praça Coronel Fernando Prestes. Ele é pequeno de propósito, para ganhar detalhe antes de crescer. Ainda não há trânsito nem personagens controlados pelo jogo.
+O jogo está em versão beta. O mapa tem 0,2 km²: a Praça Frei Baraúna e os quarteirões em volta, o Largo de São Bento e a Rua de São Bento até a Praça Coronel Fernando Prestes. Ele é pequeno de propósito, para ganhar detalhe antes de crescer. Há pedestres e um ônibus controlados pelo jogo, mas ainda não há trânsito de carros.
 
 ![Vista do alto da Praça Frei Baraúna, com o obelisco e o Fórum Velho ao fundo](docs/screenshots/praca-frei-barauna.jpg)
 
@@ -19,10 +19,12 @@ O jogo está em versão beta. O mapa tem 0,2 km²: a Praça Frei Baraúna e os q
 
 - **Cidade real:** ruas, relevo e contornos de prédios vêm de dados abertos, e os lugares marcantes foram modelados à mão.
 - **A pé ou de carro:** nove modelos, com freio de mão, buzina, faróis e velocímetro.
+- **De bicicleta:** de graça em seis pontos, com entregas que rendem mais na chuva.
 - **Vida na praça:** sentar, comer, beber, tocar numa roda de samba, dançar, tirar fotos e fazer entregas.
 - **Desafios e jogos:** sinuca, dominó, corridas, pega-pega, esconde-esconde, ritmo, fotos, azulejos e um tesouro por dia.
 - **Cidade com gente:** pedestres, pombos, ônibus, feira de manhã, samba à tarde e bar cheio à noite.
 - **Multiplayer:** até 32 pessoas na mesma sala, com conversa em balões e carona em todos os bancos.
+- **Chuva:** poças, guarda-chuvas, trovões e rua escorregadia, na mesma hora para todos.
 - **Manhã, tarde e noite:** a luz muda, e os postes, as janelas e os faróis se acendem.
 - **Personagem e garagem:** corpo, rosto, 18 cabelos, roupas, acessórios, pintura, adesivos, rodas e mais.
 - **Celular:** controles na tela, em modo paisagem.
@@ -39,6 +41,16 @@ O jogo está em versão beta. O mapa tem 0,2 km²: a Praça Frei Baraúna e os q
 </table>
 
 O dia passa durante o jogo: manhã, tarde e noite duram dez minutos cada. Todos na cidade veem a mesma hora, a do relógio do servidor. A duração fica em `src/core/dayCycle.ts`, e as cores de cada hora em `src/render/daylight.ts`.
+
+### Chuva
+
+De tempos em tempos chove por alguns minutos, na mesma hora para todos, pelo relógio do servidor. O chão molha e forma poças, os carros e as bicicletas freiam pior e os pombos somem. Parte dos pedestres abre o guarda-chuva e o resto corre. A Loja 24 horas e o quiosque da praça vendem guarda-chuvas. Debaixo de um telhado não chove. As regras ficam em `src/core/weather.ts`, e o desenho em `src/render/rain.ts`.
+
+### Bicicleta
+
+Há bicicletas de graça em seis pontos, marcados no mapa. E pega ou deixa a bicicleta, que fica onde você parar e aparece para os outros. Perto de um ponto, ela é devolvida.
+
+Com T, na bicicleta, começa o turno de entregas: busque os pedidos em uma loja (de manhã, também na feira) e pare em três portas. Quem chega logo ganha gorjeta, cada rodada paga mais que a anterior, e na chuva o valor sobe 50%. As regras ficam em `src/play/courier.ts`, e os pontos em `src/world/bikes.ts`.
 
 ### O que fazer a pé
 
@@ -58,7 +70,7 @@ O dia passa durante o jogo: manhã, tarde e noite duram dez minutos cada. Todos 
 - **Roda de samba:** aperte G e escolha entre violão, cavaquinho, pandeiro, surdo, tamborim, cuíca, agogô, timbal e atabaque. Os números tocam acordes ou batidas, e Q toca sozinho uma das músicas feitas para o jogo: três sambas e, no violão e no cavaquinho, mais três. Perto de quem já toca, Q entra na mesma música.
 - **Todos no mesmo ritmo:** pela rede viaja só o número da música, e cada jogo calcula as batidas pelo relógio do servidor. Por isso o atraso da conexão não atrapalha a roda. O que é tocado à mão chega com o atraso da rede. As músicas ficam em `shared/samba.ts`.
 - **Celular do personagem:** câmera com selfie (a foto é baixada), entregas pagas, com gorjeta para quem chega no prazo, chamar o carro para a rua mais próxima e a lista de lugares a conhecer.
-- **Gestos:** acenar, bater palmas e dançar.
+- **Gestos:** acenar, bater palmas, dançar, sambar, comemorar, fazer pose, apontar, mandar beijo e sentar no chão. Quem está perto acena de volta ou bate palmas. Na selfie, B muda a pose.
 
 O dinheiro, os lugares e as entregas ficam guardados só neste navegador. As lojas, as portas de entrega e os lugares para sentar ficam em `src/world/spots.ts`, e as regras em `src/core/activities.ts`.
 
@@ -156,7 +168,6 @@ Também foram feitos à mão a Praça Carlos de Campos, o Edifício Antares, o q
 | 1 a 9 | Escolher uma opção ou tocar um acorde ou uma batida (com Shift, dedilhado) | |
 | F | Desafio de ritmo, com um instrumento, ou dominó, sentado a uma mesa | Trocar de lugar, na carona |
 | H | | Buzina |
-| R | Voltar à rua mais próxima | Voltar à rua mais próxima |
 | / ou Enter | Conversar | Conversar |
 | M | Mapa do Centro | Mapa do Centro |
 | N | Ligar ou desligar o som | Ligar ou desligar o som |
@@ -164,9 +175,13 @@ Também foram feitos à mão a Praça Carlos de Campos, o Edifício Antares, o q
 | Tab | Ver quem está na cidade | Ver quem está na cidade |
 | Esc | Pausar | Pausar |
 
+Ficou preso? No menu do Esc, **Renascer** leva você, ou o carro que dirige, à rua mais próxima.
+
+De bicicleta, W A S D pedala para onde a câmera olha, Shift acelera, Espaço freia, H toca a campainha, T começa ou para as entregas e E desce.
+
 O volume, a velocidade do mouse, as teclas na tela e a conversa se ajustam em **Ajustes**, no menu.
 
-Durante o jogo, a barra de baixo mostra o que cada tecla faz naquele momento, e a tecla que não serve para nada fica apagada. O minimapa gira com a câmera e mostra o seu carro e as pessoas por perto. A pé, uma marca mostra onde o carro ficou e a que distância. O nome da praça aparece quando você chega a ela.
+Durante o jogo, a barra de baixo mostra só as teclas que servem para algo naquele momento. Andar, correr e pular saem dela depois de um pouco de uso, e K, apertado duas vezes, traz tudo de volta. O minimapa gira com a câmera e mostra o seu carro e as pessoas por perto. A pé, uma marca mostra onde o carro ficou e a que distância. O nome da praça aparece quando você chega a ela.
 
 Os sons (motor, buzina, pneus, batidas, passos, portas, pássaros e vento) são criados pelo navegador na hora, sem arquivos de áudio. Os instrumentos usam gravações, em `public/sounds/`.
 
@@ -184,6 +199,7 @@ Opções na URL:
 
 - `?debug` mostra FPS, draw calls, triângulos e colisores. A tecla C liga e desliga os colisores.
 - `?hora=21.5` para o dia em uma hora, de 0 a 24.
+- `?chuva=1` para chover sempre, e `?chuva=0` para nunca chover.
 - `?livre` troca o jogo por uma câmera que voa: WASD para mover, Q e E para descer e subir, Shift para acelerar.
 
 ## Jogar com outras pessoas
