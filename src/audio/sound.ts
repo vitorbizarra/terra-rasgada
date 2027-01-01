@@ -1,6 +1,7 @@
 import type { Instrument } from '../../shared/samba.ts';
 import { Percussion } from './percussion.ts';
 import { Strings } from './strings.ts';
+import { CALL_KINDS, babble, call } from './voices.ts';
 
 /*
  * The sounds of the game, made by the browser as it plays. Only the instruments
@@ -42,12 +43,22 @@ export interface Scene {
   rain: number;
   covered: boolean;
   others: AudibleCar[];
+  /** People who talk, at a place. */
+  talk: readonly { x: number; z: number; level: number }[];
 }
 
 export type Effect = 'door' | 'click' | 'message' | 'arrive' | 'jump' | 'refused' | 'sip' | 'bite' | 'sniff' | 'coin' | 'shutter' | 'drop' | 'bell';
 
 const HEARD = 70;
 export const MUSIC_HEARD = 45;
+/** The bell goes over the roofs, and a call along a street. */
+const BELL_HEARD = 420;
+const CALL_HEARD = 55;
+/** Seconds between two strokes, and metres that a sound goes in one. */
+const STROKE = 1.9;
+const FAST = 340;
+/** Enough for voices, and quicker to make. */
+const VOICE_RATE = 22_050;
 const VOICES = 3;
 /** Speeds at which the gears change, in m/s. */
 const GEARS = [0, 5, 10, 16, 22, 40];
@@ -77,6 +88,8 @@ export class Sound {
   /** Drops close by, and the roar of all of them. */
   private drops!: GainNode;
   private shower!: GainNode;
+  private talkers: { gain: GainNode; pan: StereoPannerNode }[] = [];
+  private calls: AudioBuffer[] = [];
   private nextThunder = 20;
   private walked = 0;
   private wasGrounded = true;
@@ -112,6 +125,44 @@ export class Sound {
     this.rustle = this.loop('bandpass', 4200, 0.5);
     this.drops = this.loop('highpass', 3800, 0.3);
     this.shower = this.loop('lowpass', 900, 0.3);
+    // Not in the click that starts the game.
+    setTimeout(() => this.gather(ctx), 400);
+  }
+
+  private gather(ctx: AudioContext): void {
+    const buffer = (wave: Float32Array): AudioBuffer => {
+      const made = ctx.createBuffer(1, wave.length, VOICE_RATE);
+      made.getChannelData(0).set(wave);
+      return made;
+    };
+    const crowd = buffer(babble(VOICE_RATE, 9, 9, Math.random));
+    this.calls = Array.from({ length: CALL_KINDS * 2 }, (_, i) => buffer(call(VOICE_RATE, i, i < CALL_KINDS ? 150 : 235, Math.random)));
+    this.talkers = [0, 1].map((i) => {
+      const source = new AudioBufferSourceNode(ctx, { buffer: crowd, loop: true, playbackRate: i ? 1.06 : 1 }), gain = new GainNode(ctx, { gain: 0 }), pan = new StereoPannerNode(ctx);
+      source.connect(new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 2600 })).connect(gain).connect(pan).connect(this.master);
+      source.start(0, i * 4);
+      return { gain, pan };
+    });
+  }
+
+  /** The bell of the Catedral. */
+  toll(strokes: number, at: { x: number; z: number }, scene: { x: number; z: number; yaw: number }): void {
+    const d = Math.hypot(at.x - scene.x, at.z - scene.z);
+    if (!this.ctx || d > BELL_HEARD) return;
+    const volume = 0.2 / (1 + (d / 60) ** 1.25), pan = this.panTo(at, d, scene) * 0.7;
+    // Hum, prime, tierce, quint and nominal. The high ones end first, and do not come so far.
+    for (let i = 0; i < strokes; i++) for (const [ratio, level, length] of [[0.5, 0.55, 5], [1, 0.8, 3.6], [1.19, 0.6, 2.8], [1.5, 0.3, 2], [2, 0.7, 1.7], [2.67, 0.25 / (1 + d / 80), 0.9], [4.1, 0.18 / (1 + d / 50), 0.35]] as const) {
+      this.tone('sine', 294 * ratio, 293 * ratio, volume * level, length, i * STROKE + d / FAST, pan);
+    }
+  }
+
+  /** Somebody at the fair calls. */
+  cry(kind: number, at: { x: number; z: number }, scene: { x: number; z: number; yaw: number }): void {
+    const { ctx } = this, buffer = this.calls[kind % Math.max(1, this.calls.length)], d = Math.hypot(at.x - scene.x, at.z - scene.z);
+    if (!ctx || !buffer || d > CALL_HEARD) return;
+    const source = new AudioBufferSourceNode(ctx, { buffer });
+    source.connect(new GainNode(ctx, { gain: 0.5 / (1 + (d / 9) ** 1.6) })).connect(new StereoPannerNode(ctx, { pan: this.panTo(at, d, scene) })).connect(this.master);
+    source.start();
   }
 
   setVolume(volume: number): void {
@@ -234,6 +285,11 @@ export class Sound {
     const inside = scene.covered || car !== null;
     level(this.drops, scene.rain * (inside ? 0.016 : 0.055), 0.4);
     level(this.shower, scene.rain * (inside ? 0.3 : 0.2), 0.4);
+    this.talkers.forEach(({ gain, pan }, i) => {
+      const there = scene.talk[i], d = there ? Math.hypot(there.x - scene.x, there.z - scene.z) : Infinity;
+      level(gain, there && d < HEARD ? (there.level * (car ? 0.4 : 1)) / (1 + (d / 9) ** 1.8) : 0, 0.3);
+      if (there) pan.pan.setTargetAtTime(this.panTo(there, d, scene) * Math.min(1, d / 10), t, 0.1);
+    });
     level(this.skid, car && scene.slip > 2.2 ? Math.min(0.3, (scene.slip - 2.2) * 0.07) : 0, 0.05);
     this.own.set(car?.running && !scene.paused ? car : null, 0.8, 0, t);
 

@@ -15,6 +15,15 @@ export const AFTERNOON_HOUR = 15.8;
 export type Period = 'Manhã' | 'Tarde' | 'Noite';
 export const periodOf = (hour: number): Period => (hour >= 5 && hour < 12 ? 'Manhã' : hour >= 12 && hour < 18 ? 'Tarde' : 'Noite');
 
+/** The bell of the Catedral rests at night. At six, at noon and at six again it rings for longer. */
+const BELL = { from: 6, to: 21, usual: 1, long: 9 };
+/** Strokes of the bell when the clock goes from one hour to another. */
+export function strokesBetween(before: number, after: number): number {
+  const hour = Math.floor(after);
+  if (Math.floor(before) === hour || hour < BELL.from || hour > BELL.to) return 0;
+  return hour % 6 === 0 ? BELL.long : BELL.usual;
+}
+
 /** In steps of ten minutes, which pass in some seconds. */
 export function clockText(hour: number): string {
   const minutes = Math.floor(hour * 6 + 1e-6) * 10;

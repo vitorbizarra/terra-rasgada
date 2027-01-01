@@ -27,7 +27,7 @@ import type { BusState } from '../world/busLine.ts';
 import { castOf } from '../world/cast.ts';
 import { FAIR, STALL, beside, fairShops } from '../world/events.ts';
 import { findWalkways } from '../world/walkways.ts';
-import { periodOf } from './dayCycle.ts';
+import { periodOf, strokesBetween } from './dayCycle.ts';
 import type { Period } from './dayCycle.ts';
 import { TaxiGuest } from '../render/taxiGuest.ts';
 import { Band } from '../audio/band.ts';
@@ -108,6 +108,10 @@ const isCast = (id: number): boolean => id <= -100;
 const isBacking = (id: number): boolean => id < 0 && !isCast(id);
 /** How many people walk about, with a screen of each size. */
 const WALKERS = { mouse: 34, touch: 16 };
+/** Where there are sounds of their own: the tower of the Catedral, the tables of the bar and the middle of the fair. */
+const PLACES_HEARD = { bell: { x: -58, z: -8 }, bar: { x: -322, z: 239 }, fair: { x: -321.9, z: 305.9 } };
+/** Seconds from one call of the fair to the next, and how far it is heard. */
+const CALLS = { every: 8, reach: 45 };
 /** Places to get off the bus, relative to its middle: beside the door first. */
 const BUS_EXITS: [x: number, z: number][] = [[2, -3.7], [2, -2], [2, 0], [2, 2], [2, 4], [-2, -3.7], [-2, 0], [-2, 3], [0, 6.2]];
 const POOL_NEAR = 45;
@@ -141,6 +145,9 @@ export class Game {
   private soft = false;
   private leaves = 0;
   private senseTime = 0;
+  /** Hour of the last frame, for the bell. */
+  private lastHour: number | null = null;
+  private lastCall = 0;
   private readonly speech: Speech;
   readonly adventures: Adventures;
   private readonly crowd: Crowd;
@@ -761,6 +768,8 @@ export class Game {
     if (sim.bike) this.parked.park(sim.bike.x, sim.bike.y - this.playerDropAt(sim.bike), sim.bike.z, sim.bike.heading);
     const plays = activities.instrument !== null && (activities.song > 0 || adventures.rhythm !== null);
     this.crowd.update(dt, now / 1000, period, me, plays, (at) => parts.others.isSeated(at.x, at.z) || (sim.perch !== null && Math.hypot(sim.perch.x - at.x, sim.perch.z - at.z) < 0.3), rain, rained);
+    this.ringBell(paused);
+    this.callOut(now / 1000, paused);
     const speed = sim.mode === 'walk' ? sim.player.speed : Math.abs(sim.ride.speed);
     this.pigeons.update(dt, period !== 'Noite' && rain < 0.3, me.x, me.z, sim.mode !== 'walk' || sim.cycling ? 6 : speed > 3 ? 4.5 : 1.7);
     const fair = period === 'Manhã';
@@ -777,6 +786,22 @@ export class Game {
     const table = adventures.table?.pool ? adventures.table : null;
     this.pool.light(table ? table.variant : null, me, this.stage.night);
     this.pool.update(dt, now, parts.matches.all.values(), near, table && adventures.myShot ? { table: table.variant, angle: adventures.aim, power: adventures.hud.gauge ?? 0 } : null, (kind) => parts.sound.play(kind === 'hit' ? 'click' : 'drop'));
+  }
+
+  private ringBell(paused: boolean): void {
+    const hour = this.parts.hour(), strokes = this.lastHour === null || paused ? 0 : strokesBetween(this.lastHour, hour);
+    this.lastHour = hour;
+    if (strokes) this.parts.sound.toll(strokes, PLACES_HEARD.bell, this.ears);
+  }
+
+  /** One seller after the other, the same for everybody. */
+  private callOut(now: number, paused: boolean): void {
+    const turn = Math.floor(now / CALLS.every);
+    if (turn === this.lastCall) return;
+    this.lastCall = turn;
+    const i = (turn * 5) % FAIR.length, stall = FAIR[i]!, { x, z } = this.place;
+    if (paused || this.period !== 'Manhã' || Math.hypot(stall.x - x, stall.z - z) > CALLS.reach) return;
+    this.parts.sound.cry(i, stall, this.ears);
   }
 
   /** At a pool table the camera is behind the cue, or over the table while the others play. */
@@ -845,7 +870,8 @@ export class Game {
     const own = sim.mode === 'drive' ? { x, z, speed: sim.car.speed, throttle: sim.car.braking ? 0 : intent.throttle, horn: this.horn, voice: choiceOf(this.look, 'carHorn'), running: true } : null;
     const host = this.ride ? parts.others.soundOf(this.ride.car) : null;
     return {
-      x, z, yaw: this.camera.yaw, paused, car: own ?? host, slip: own ? sim.car.slip : 0, impact: own ? this.impact : 0, leaves: this.leaves, night: this.stage.night, rain: parts.weather().rain, covered: this.covered,
+      x, z, yaw: this.camera.yaw, paused, car: own ?? host, slip: own ? sim.car.slip : 0, impact: own ? this.impact : 0, leaves: this.leaves,
+      talk: [{ ...PLACES_HEARD.bar, level: this.period === 'Noite' ? 0.34 : 0 }, { ...PLACES_HEARD.fair, level: this.period === 'Manhã' ? 0.26 : 0 }], night: this.stage.night, rain: parts.weather().rain, covered: this.covered,
       walk: sim.mode === 'walk' && !sim.cycling ? { speed: sim.player.speed, grounded: sim.player.grounded, soft: this.soft } : null,
       others: [...parts.others.sounds(this.ride?.car ?? null), ...(this.busState ? [{ x: this.busState.x, z: this.busState.z, speed: this.busState.speed, throttle: 0.4, horn: false, voice: choiceOf(DEFAULT_LOOK, 'carHorn'), running: true }] : [])],
     };
