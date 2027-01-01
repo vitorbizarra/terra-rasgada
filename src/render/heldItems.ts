@@ -175,6 +175,25 @@ const DRAWINGS: Record<Held, (g: GeometryBuilder) => void> = {
   umbrella: umbrella(0x2b4a8a),
   redUmbrella: umbrella(0xc23a32),
   yellowUmbrella: umbrella(0xf0b429),
+  banner(g) {
+    // Cloth on both sides of a pole, higher than the heads, with a fringe and a sun.
+    const top = 1.5, low = 0.62, half = 0.4, sides = [-1, 1] as const;
+    tube(g, [[0, -0.55, 0], [0, top + 0.1, 0]], 0.014, WOOD);
+    tube(g, [[-half - 0.05, top, -0.02], [half + 0.05, top, -0.02]], 0.011, WOOD);
+    for (const s of sides) {
+      const sheet = (points: [number, number][], color: number, out: number): void => faceTo(g, points.map(([x, y]): Point => [x, y, -0.02 + s * out]), c(color), 0, 0, s);
+      sheet([[-half, top], [half, top], [half, low], [0, low - 0.2], [-half, low]], 0xb8502c, 0.004);
+      sheet([[-half + 0.05, top - 0.05], [half - 0.05, top - 0.05], [half - 0.05, low + 0.03], [0, low - 0.13], [-half + 0.05, low + 0.03]], 0x2f7d86, 0.007);
+      const sun = (i: number, r: number): [number, number] => [Math.cos((i / 24) * 6.2832) * r, 1.05 + Math.sin((i / 24) * 6.2832) * r];
+      sheet(Array.from({ length: 12 }, (_, i) => sun(i * 2, 0.15)), 0xf0b43a, 0.01);
+      for (let i = 0; i < 24; i += 3) sheet([sun(i - 0.8, 0.17), sun(i + 0.8, 0.17), sun(i, 0.26)], 0xf0b43a, 0.01);
+      sheet([[-0.03, 0.84], [0.03, 0.84], [0.014, 1.2], [0, 1.25], [-0.014, 1.2]], 0xf4efe4, 0.013);
+    }
+    for (let i = 0; i < 9; i++) {
+      const x = -half + (i / 8) * half * 2, y = low - 0.2 * (1 - Math.abs(x) / half);
+      addBox(g, [x, y - 0.035, -0.02], [0.03, 0.07, 0.008], c(i % 2 ? 0xf0b43a : 0xf4efe4));
+    }
+  },
   stick: (g) => addBox(g, [0, 0.09, 0], [0.011, 0.26, 0.011], WOOD),
   mallet(g) {
     addBox(g, [0, 0.09, 0], [0.016, 0.26, 0.016], WOOD);

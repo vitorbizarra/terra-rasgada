@@ -204,6 +204,7 @@ describe('activities', () => {
     // Only the songs with a part for it, and then none.
     press('KeyQ');
     press('KeyQ');
+    press('KeyQ');
     expect(act.song).toBe(0);
     // This one has no agogô.
     near = 4;
@@ -296,7 +297,7 @@ describe('gestures', () => {
       g.computeBoundingBox();
       const size = g.boundingBox!.getSize(new Vector3());
       expect(size.length(), kind).toBeGreaterThan(0.08);
-      if (kind.toLowerCase().includes('umbrella')) expect(size.length(), kind).toBeLessThan(2);
+      if (kind.toLowerCase().match(/umbrella|banner/)) expect(size.length(), kind).toBeLessThan(kind === 'banner' ? 2.5 : 2);
       else expect(size.length(), kind).toBeLessThan(['guitar', 'cavaco', 'timbal', 'atabaque'].includes(kind) ? 1.1 : kind === 'surdo' ? 0.8 : 0.6);
       expect(g.getAttribute('position').count, kind).toBeLessThan(1500);
     }

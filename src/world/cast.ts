@@ -1,9 +1,11 @@
-import { firstLook } from '../../shared/look.ts';
+import { LOOK, firstLook } from '../../shared/look.ts';
 import type { Look } from '../../shared/look.ts';
 import type { Instrument } from '../../shared/samba.ts';
 import { UMBRELLAS } from '../../shared/things.ts';
 import type { Gesture, Item } from '../../shared/things.ts';
 import type { Period } from '../core/dayCycle.ts';
+import { placeIn, placesOf } from './bloco.ts';
+import type { Place } from './bloco.ts';
 import { BUS_STOPS, busAt } from './busLine.ts';
 import { FAIR, STAGE, beside, fairWalks } from './events.ts';
 import type { Perch, Spots } from './spots.ts';
@@ -26,6 +28,8 @@ export interface Role {
   music?: { instrument: Instrument; song: number };
   /** Goes on foot, and can stop to talk or to listen. */
   walks?: true;
+  /** Goes with the bloco, in the middle of the street. Its height comes from the ground below. */
+  street?: true;
   /** What opens when it rains. Those who walk and have none run. */
   umbrella?: Item;
 }
@@ -37,12 +41,16 @@ const STAND: Gesture = { posture: 'stand', act: 'none', item: 'none' };
 /** The song of the roda in the Largo, as in shared/samba.ts. */
 const LARGO_SONG = 2;
 const BAND: readonly Instrument[] = ['cavaco', 'surdo', 'pandeiro', 'guitar', 'tamborim'];
+/** The march, which only the bloco plays. */
+const BLOCO_SONG = 7;
+const BLOCO_BAND: readonly Instrument[] = ['cavaco', 'pandeiro', 'agogo', 'surdo', 'tamborim', 'surdo'];
 const DRINKS: readonly Item[] = ['beer', 'caipirinha', 'soda', 'copao', 'none'];
 
 const WALKERS = [
   'Bom dia para quem é de bom dia!', 'Já foi à feira? É de manhã, na Praça Frei Baraúna.', 'À tarde tem samba no Largo. Leve o seu instrumento.', 'Dizem que há azulejos com histórias escondidos pelo Centro.',
   'O pessoal joga sinuca na garagem ao lado do bar.', 'Toque um pouco na praça e veja quanto cai no chapéu.', 'O ônibus passa ali na Cesário Mota.', 'Sorocaba quer dizer terra rasgada, sabia?', 'Hoje tem pista do tesouro no celular. Já olhou?',
   'Tem bicicleta de graça na praça. Dá até para trabalhar com ela.', 'Quando chove, as entregas pagam mais.',
+  'À noite sai um bloco do Largo até a praça. Vá atrás!', 'Toque andando: tem gente que vai atrás de quem toca.',
   'Se você tem carro, dá para trabalhar de táxi.', 'Cuidado com os pombos.', 'Ouvi dizer que alguém fez a volta do Centro em menos de um minuto e meio.',
 ];
 /** How many go up and down the avenue of the fair. */
@@ -50,6 +58,7 @@ const STROLLERS = 6;
 const DRINKERS = ['Puxe uma cadeira!', 'Quem perder no dominó paga a próxima.', 'Esse bar já viu de tudo.', 'A bola 8 é a última, não esqueça.', 'Aqui a conversa não acaba.'];
 const CUSTOMERS = ['Venho à feira toda semana.', 'O pastel daqui é o melhor.', 'Que bonito esse trabalho!', 'Só estou olhando.'];
 const MUSICIANS = ['Pegue um instrumento e entre na roda!', 'Com mais instrumentos, cai mais no chapéu.'];
+const REVELLERS = ['Vem com a gente até a praça!', 'O bloco sai toda noite do Largo.', 'Quem tem instrumento entra com Q!', 'Ninguém fica parado aqui.', 'Olha o bloco passando!'];
 const PASSENGERS = ['Será que o ônibus demora?', 'Este vai até o Centro.'];
 
 function numbers(seed: number): () => number {
@@ -62,8 +71,21 @@ function numbers(seed: number): () => number {
   };
 }
 
-/** `walkers` is how many people go by. The others are always the same. */
-export function castOf(spots: Spots, ways: readonly Walkway[], ground: (x: number, z: number) => number, walkers: number): Role[] {
+/** Somebody dressed for the bloco. */
+function dressed(random: () => number): Look {
+  const look = firstLook(random), any = (n: number): number => Math.floor(random() * n);
+  const pick = (key: 'hat' | 'glasses' | 'neck' | 'expression', ids: readonly string[]): number => {
+    const wanted = ids[any(ids.length)];
+    return (LOOK[key].choices as readonly (readonly string[])[]).findIndex(([id]) => id === wanted);
+  };
+  return {
+    ...look, hat: pick('hat', ['flower', 'bow', 'headband', 'bandana', 'straw', 'flower']), hatColor: 1 + any(9), glasses: pick('glasses', ['none', 'heart', 'heart', 'dark']),
+    neck: pick('neck', ['beads', 'beads', 'chain']), neckColor: any(9), expression: pick('expression', ['smile', 'grin']), topColor: 1 + any(8),
+  };
+}
+
+/** `walkers` is how many people go by, and `dancers` how many go behind the bloco. The others are always the same. */
+export function castOf(spots: Spots, ways: readonly Walkway[], ground: (x: number, z: number) => number, walkers: number, dancers = 14): Role[] {
   const random = numbers(77), roles: Omit<Role, 'id'>[] = [];
   const still = (x: number, z: number, heading: number, when: (time: number, period: Period) => boolean): Role['at'] => {
     const y = ground(x, z);
@@ -134,5 +156,19 @@ export function castOf(spots: Spots, ways: readonly Walkway[], ground: (x: numbe
       },
     });
   }
+  // At the end, so that nobody before them changes.
+  const places = placesOf(BLOCO_BAND.length, dancers), join = (place: Place, role: Pick<Role, 'gesture' | 'music'>): void => {
+    const all = roles.length;
+    roles.push({
+      look: dressed(random), street: true, lines: [REVELLERS[all % REVELLERS.length]!, REVELLERS[(all + 2) % REVELLERS.length]!], ...role,
+      at: (time, _, out) => {
+        out.y = 0;
+        return placeIn(place, time, out);
+      },
+    });
+  };
+  join(places.banner, { gesture: { posture: 'stand', act: 'none', item: 'banner' } });
+  places.players.forEach((place, i) => join(place, { gesture: { posture: 'stand', act: 'play', item: BLOCO_BAND[i]! }, music: { instrument: BLOCO_BAND[i]!, song: BLOCO_SONG } }));
+  places.dancers.forEach((place, i) => join(place, { gesture: { posture: 'stand', act: i % 4 === 3 ? 'dance' : 'samba', item: 'none' } }));
   return roles.map((r, i) => ({ ...r, id: FIRST_ROLE - i }));
 }

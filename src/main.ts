@@ -48,6 +48,7 @@ const CONTROLS: ControlList = [
     ['Shift 1 a 7', 'Dedilhar, no violão e no cavaquinho'],
     ['Q', 'Entrar na roda, tocar sozinho e trocar de música'],
     ['F', 'Desafio de ritmo'],
+    ['W A S D', 'Andar tocando: quem está perto vai atrás'],
     ['G', 'Guardar'],
   ]],
   ['Na sinuca', [

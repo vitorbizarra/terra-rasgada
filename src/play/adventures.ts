@@ -22,6 +22,7 @@ import type { CourierEvent } from './courier.ts';
 import { COURSES, MEDALS, PASS, Run, lengthOf, medalOf, timeText, trialPrize } from './courses.ts';
 import type { Course } from './courses.ts';
 import type { MatchClient } from './matchClient.ts';
+import { WALK, blocoAt, middleOf, untilBloco } from '../world/bloco.ts';
 import { Hat, Rhythm, rhythmPrize, songFor } from './music.ts';
 import { ALL_TILES_PRIZE, AZULEJOS, CLUES_A_DAY, HUNT_PRIZE, PHOTO_QUESTS, TILE_PRIZE, cluesOf, dayOf } from './quests.ts';
 import type { Clue, Shot } from './quests.ts';
@@ -49,6 +50,8 @@ export interface AdventureWorld {
   /** People who listen, and the different instruments of the others in a song. */
   listeners(): number;
   partsNear(song: number): readonly Instrument[];
+  /** People who go behind the player, while it plays and walks. */
+  followers?(): number;
   /** What else the key E finds: the bus, and people to talk to. */
   offers(): Offering[];
   /** Somebody sits in the own car. */
@@ -80,6 +83,10 @@ const CATCH = 1.8;
 const FIND = 2.6;
 /** Seconds for the bar of strength to fill. */
 const CHARGE = 1.3;
+/** With the bloco: how close, which part of the way, and what it pays. Playing pays more. */
+const BLOCO_PAYS = { near: 14, part: 0.6, prize: 30, playing: 20 };
+/** An own bloco: how many people, and for how many metres. Once in each part of the day. */
+const LEAD = { people: 3, metres: 60, prize: 25 };
 const reais = (n: number): string => `R$ ${n}`;
 
 /** What there is to do besides the errands: courses, matches, pictures, tiles, the treasure, the taxi, and playing for tips. */
@@ -94,6 +101,11 @@ export class Adventures implements Extras {
   private trial: { course: Course; at: number | null; run: Run | null } | null = null;
   private race: { match: number; run: Run } | null = null;
   private readonly hat = new Hat();
+  /** The bloco of today, and the seconds that the player went with it. */
+  private parade = { day: -1, near: 0, played: 0, paid: false };
+  /** The phone shows the way to the bloco. */
+  private seeking = false;
+  private lead: { period: string; metres: number; told: boolean; paid: boolean; x: number; z: number } = { period: '', metres: 0, told: false, paid: false, x: 0, z: 0 };
   private power = 0;
   private charging = false;
   /** The tile that waits for its side. */
@@ -186,6 +198,8 @@ export class Adventures implements Extras {
     const round = this.courier.goal(this.at.x, this.at.z), { rack } = this;
     if (round) return round;
     if (rack) return { x: rack.x, y, z: rack.z, text: 'Bicicletas' };
+    const bloco = this.seeking ? middleOf(this.now / 1000) : null;
+    if (bloco) return { ...bloco, y, text: 'Bloco' };
     const { goal } = this.taxi;
     return goal && { ...goal, y: goal.y };
   }
@@ -212,7 +226,52 @@ export class Adventures implements Extras {
       const { orders, total, left: time } = this.courier.round;
       out.banner = `Entregas: ${total - orders.length} de ${total} · ${time > 0 ? `gorjeta por mais ${timeText(time).split(',')[0]}` : 'sem gorjeta, esfriou'}`;
     } else if (this.taxi.fare?.aboard) out.banner = `Táxi: ${this.taxi.fare.left > 0 ? `gorjeta por mais ${timeText(this.taxi.fare.left).split(',')[0]}` : 'sem gorjeta, chegou tarde'}`;
+    else if (this.parade.near > 4 && !this.parade.paid && this.withBloco) out.banner = `Com o bloco até a praça: ${Math.round(Math.min(1, this.parade.near / (WALK * BLOCO_PAYS.part)) * 100)}%`;
     return out;
+  }
+
+  private get withBloco(): boolean {
+    const at = middleOf(this.now / 1000);
+    return at !== null && this.world.sim.mode === 'walk' && Math.hypot(at.x - this.at.x, at.z - this.at.z) < BLOCO_PAYS.near;
+  }
+
+  private updateBloco(dt: number): void {
+    const state = blocoAt(this.now / 1000), { notify, play } = this.world, { withBloco } = this;
+    if (!state || withBloco) this.seeking = false;
+    if (!state) return;
+    if (this.parade.day !== state.day) {
+      this.parade = { day: state.day, near: 0, played: 0, paid: false };
+      if (state.phase === 'gather') notify('O bloco está se juntando no Largo de São Bento');
+    }
+    const { parade } = this;
+    if (!withBloco || parade.paid) return;
+    if (state.phase === 'walk') {
+      parade.near += dt;
+      if (this.act.instrument && this.act.song) parade.played += dt;
+    } else if (state.phase === 'party' && parade.near > WALK * BLOCO_PAYS.part) {
+      const played = parade.played > parade.near / 2, prize = BLOCO_PAYS.prize + (played ? BLOCO_PAYS.playing : 0);
+      parade.paid = true;
+      this.act.earn(prize);
+      play('coin');
+      notify(`Você veio com o bloco até a praça${played ? ', tocando' : ''}! Ganhou ${reais(prize)}`);
+    }
+  }
+
+  /** People go behind whoever plays and walks. */
+  private updateLead({ x, z }: { x: number; z: number }): void {
+    const { lead } = this, period = this.world.period(), step = Math.hypot(x - lead.x, z - lead.z), { notify, play } = this.world;
+    [lead.x, lead.z] = [x, z];
+    if (lead.period !== period) Object.assign(lead, { period, metres: 0, told: false, paid: false });
+    if (lead.paid || (this.world.followers?.() ?? 0) < LEAD.people) return;
+    if (!lead.told) notify(`Tem gente atrás da sua música! Leve todos por ${LEAD.metres} metros`);
+    lead.told = true;
+    // Coming back to the street is not a walk.
+    if (step < 2) lead.metres += step;
+    if (lead.metres < LEAD.metres) return;
+    lead.paid = true;
+    this.act.earn(LEAD.prize);
+    play('coin');
+    notify(`Seu cortejo tomou a rua! Ganhou ${reais(LEAD.prize)}`);
   }
 
   private running(run: Run): string {
@@ -360,6 +419,8 @@ export class Adventures implements Extras {
     if (this.taxi.on && this.world.isCarBusy()) this.toggleTaxi();
     if (this.taxi.on && sim.mode === 'drive') this.tellTaxi(this.taxi.update(dt, x, z, sim.car.speed));
     this.updateCourier(dt, x, z);
+    this.updateBloco(dt);
+    this.updateLead({ x, z });
     const { instrument, song } = this.act, parts = instrument && song ? new Set([instrument, ...this.world.partsNear(song)]).size : 1;
     const tip = this.hat.update(dt, { playing: instrument !== null && song > 0 && sim.mode === 'walk', listeners: this.world.listeners(), parts, x, z, period: this.world.period() });
     if (tip) {
@@ -671,9 +732,15 @@ export class Adventures implements Extras {
 
   private agenda(): Sheet {
     const mark = (p: Period): string => (this.world.period() === p ? '▶' : '○');
+    const now = this.now / 1000, bloco = blocoAt(now), wait = Math.ceil(untilBloco(now) / 60);
     return {
-      kind: 'phone', title: 'Agora na cidade', close: 'T', options: [this.act.back()],
-      detail: `${this.world.rain() > 0.1 ? 'Está chovendo: as entregas de bicicleta pagam mais, e a rua escorrega\n' : ''}${mark('Manhã')} De manhã: feira na Praça Frei Baraúna, no caminho do Fórum\n${mark('Tarde')} À tarde: roda de samba no Largo de São Bento\n${mark('Noite')} À noite: bar da esquina cheio\n\nO ônibus passa na Rua Cesário Mota, no Largo e na Rua de São Bento, o dia todo.`,
+      kind: 'phone', title: 'Agora na cidade', close: 'T',
+      options: [{ label: 'Ir até o bloco', note: bloco ? 'na rua agora' : `em ${wait} min`, off: !bloco, act: () => {
+        this.seeking = true;
+        this.act.close();
+        this.world.notify('Siga a marca e vá atrás do bloco');
+      } }, this.act.back()],
+      detail: `${this.world.rain() > 0.1 ? 'Está chovendo: as entregas de bicicleta pagam mais, e a rua escorrega\n' : ''}${mark('Manhã')} De manhã: feira na Praça Frei Baraúna, no caminho do Fórum\n${mark('Tarde')} À tarde: roda de samba no Largo de São Bento\n${mark('Noite')} À noite: bloco do Largo de São Bento até a Praça Frei Baraúna, e bar da esquina cheio\n\nO ônibus passa na Rua Cesário Mota, no Largo e na Rua de São Bento, menos quando o bloco toma a rua.`,
     };
   }
 

@@ -15,6 +15,7 @@ import { INSTRUMENT_KINDS, hasPart } from '../../shared/samba.ts';
 import { PoolView, FairView, Marks, Pigeons } from '../render/extrasView.ts';
 import { BUS_HEIGHT, BUS_SEAT, BusModel } from '../render/busModel.ts';
 import { BikeModel, rackGeometry, rackMesh } from '../render/bikeModel.ts';
+import { Confetti } from '../render/confetti.ts';
 import { Crowd } from '../render/crowd.ts';
 import { Adventures } from '../play/adventures.ts';
 import type { MatchClient } from '../play/matchClient.ts';
@@ -24,6 +25,7 @@ import type { Shot } from '../play/quests.ts';
 import { RACK, RACKS } from '../world/bikes.ts';
 import { BUS, BUS_STOPS, busAt } from '../world/busLine.ts';
 import type { BusState } from '../world/busLine.ts';
+import { blocoAt, middleOf } from '../world/bloco.ts';
 import { castOf } from '../world/cast.ts';
 import { FAIR, STALL, beside, fairShops } from '../world/events.ts';
 import { findWalkways } from '../world/walkways.ts';
@@ -108,10 +110,12 @@ const isCast = (id: number): boolean => id <= -100;
 const isBacking = (id: number): boolean => id < 0 && !isCast(id);
 /** How many people walk about, with a screen of each size. */
 const WALKERS = { mouse: 34, touch: 16 };
+const DANCERS = { mouse: 14, touch: 7 };
 /** Where there are sounds of their own: the tower of the Catedral, the tables of the bar and the middle of the fair. */
 const PLACES_HEARD = { bell: { x: -58, z: -8 }, bar: { x: -322, z: 239 }, fair: { x: -321.9, z: 305.9 } };
 /** Seconds from one call of the fair to the next, and how far it is heard. */
 const CALLS = { every: 8, reach: 45 };
+const CONFETTI_NEAR = 75;
 /** Places to get off the bus, relative to its middle: beside the door first. */
 const BUS_EXITS: [x: number, z: number][] = [[2, -3.7], [2, -2], [2, 0], [2, 2], [2, 4], [-2, -3.7], [-2, 0], [-2, 3], [0, 6.2]];
 const POOL_NEAR = 45;
@@ -145,6 +149,7 @@ export class Game {
   private soft = false;
   private leaves = 0;
   private senseTime = 0;
+  private readonly confetti: Confetti;
   /** Hour of the last frame, for the bell. */
   private lastHour: number | null = null;
   private lastCall = 0;
@@ -219,6 +224,7 @@ export class Game {
       openShops: () => [...parts.spots.shops.filter((s) => s.delivers), ...(this.period === 'Manhã' ? this.fairShops.filter((s) => s.goods.some((g) => g.item !== 'flower')) : [])],
       neighbours: () => parts.others.list(),
       listeners: () => this.crowd.listeners() + parts.others.list().filter((o) => !o.inCar && o.distance < RODA_RANGE).length,
+      followers: () => this.crowd.followers(OWN),
       partsNear: (song) => this.around.filter((m) => m.song === song).map((m) => m.instrument),
       offers: () => this.offers(),
       isCarBusy: () => parts.others.passengers(parts.others.self) > 0,
@@ -232,7 +238,8 @@ export class Game {
     }, this.activities);
     this.activities.extras = this.adventures;
     const ways = findWalkways(parts.tiles, (x, z) => this.sim.freeGround(x, z));
-    this.crowd = new Crowd(stage.scene, castOf(parts.spots, ways, ground, input.touch ? WALKERS.touch : WALKERS.mouse));
+    this.crowd = new Crowd(stage.scene, castOf(parts.spots, ways, ground, input.touch ? WALKERS.touch : WALKERS.mouse, input.touch ? DANCERS.touch : DANCERS.mouse), (x, z) => physics.terrain.heightAt(x, z) - this.playerDropAt({ x, z }));
+    this.confetti = new Confetti(stage.scene);
     this.pigeons = new Pigeons(stage.scene, (x, z) => physics.terrain.heightAt(x, z));
     this.pool = new PoolView(stage.scene, parts.spots.tables);
     this.fair = new FairView(stage.scene, ground);
@@ -767,7 +774,10 @@ export class Game {
     this.parked.root.visible = sim.bike !== null;
     if (sim.bike) this.parked.park(sim.bike.x, sim.bike.y - this.playerDropAt(sim.bike), sim.bike.z, sim.bike.heading);
     const plays = activities.instrument !== null && (activities.song > 0 || adventures.rhythm !== null);
-    this.crowd.update(dt, now / 1000, period, me, plays, (at) => parts.others.isSeated(at.x, at.z) || (sim.perch !== null && Math.hypot(sim.perch.x - at.x, sim.perch.z - at.z) < 0.3), rain, rained);
+    this.crowd.update(dt, now / 1000, period, me, plays, (at) => parts.others.isSeated(at.x, at.z) || (sim.perch !== null && Math.hypot(sim.perch.x - at.x, sim.perch.z - at.z) < 0.3), rain, rained,
+      [...(plays && sim.mode === 'walk' && !sim.perch ? [{ id: OWN, x: me.x, z: me.z, speed: sim.player.speed }] : []), ...parts.others.leaders()]);
+    const bloco = middleOf(now / 1000), close = bloco !== null && blocoAt(now / 1000)!.phase !== 'gather' && Math.hypot(bloco.x - me.x, bloco.z - me.z) < CONFETTI_NEAR;
+    this.confetti.update(now / 1000, close ? { ...bloco, y: parts.physics.terrain.heightAt(bloco.x, bloco.z) } : null);
     this.ringBell(paused);
     this.callOut(now / 1000, paused);
     const speed = sim.mode === 'walk' ? sim.player.speed : Math.abs(sim.ride.speed);
@@ -779,7 +789,7 @@ export class Game {
       if (parts[0]!.isEnabled() !== fair && (!fair || Math.hypot(FAIR[i]!.x - me.x, FAIR[i]!.z - me.z) > 4)) for (const part of parts) part.setEnabled(fair);
     });
     this.marks.update(dt, paused ? [] : adventures.gates, adventures.hiddenTiles, me);
-    this.marks.hat.visible = plays && sim.mode === 'walk';
+    this.marks.hat.visible = plays && sim.mode === 'walk' && sim.player.speed < 1;
     this.marks.hat.position.set(walker.x - Math.sin(walker.heading) * 1.1, walker.y, walker.z - Math.cos(walker.heading) * 1.1);
     this.guest.update(dt, adventures.taxi.fare, this.carModel.root, this.look, me);
     const [first] = parts.spots.tables, near = first !== undefined && Math.hypot(first.x - me.x, first.z - me.z) < POOL_NEAR;
@@ -802,6 +812,7 @@ export class Game {
     const i = (turn * 5) % FAIR.length, stall = FAIR[i]!, { x, z } = this.place;
     if (paused || this.period !== 'Manhã' || Math.hypot(stall.x - x, stall.z - z) > CALLS.reach) return;
     this.parts.sound.cry(i, stall, this.ears);
+    this.crowd.shout(stall.line);
   }
 
   /** At a pool table the camera is behind the cue, or over the table while the others play. */

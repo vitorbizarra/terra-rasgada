@@ -8,7 +8,7 @@ export type Posture = (typeof POSTURES)[number];
 export const ACTS = ['none', 'wave', 'clap', 'dance', 'phone', 'selfie', 'play', 'use', 'samba', 'cheer', 'pose', 'point', 'kiss', 'peace', 'hug'] as const;
 export type Act = (typeof ACTS)[number];
 
-export const ITEMS = ['none', 'coffee', 'soda', 'water', 'cane', 'snack', 'icecream', 'flower', 'empty', 'parcel', 'guitar', 'cavaco', 'pandeiro', 'surdo', 'tamborim', 'cuica', 'agogo', 'beer', 'copao', 'caipirinha', 'cachaca', 'timbal', 'atabaque', 'pastel', 'apple', 'umbrella', 'redUmbrella', 'yellowUmbrella'] as const;
+export const ITEMS = ['none', 'coffee', 'soda', 'water', 'cane', 'snack', 'icecream', 'flower', 'empty', 'parcel', 'guitar', 'cavaco', 'pandeiro', 'surdo', 'tamborim', 'cuica', 'agogo', 'beer', 'copao', 'caipirinha', 'cachaca', 'timbal', 'atabaque', 'pastel', 'apple', 'umbrella', 'redUmbrella', 'yellowUmbrella', 'banner'] as const;
 export type Item = (typeof ITEMS)[number];
 
 /** What somebody can choose to do with the body. 'peace' and 'hug' are for the free hand in a selfie. */

@@ -1,3 +1,5 @@
+import { isStreetTaken } from './bloco.ts';
+
 /*
  * One bus crosses the city again and again. Its place comes from the clock of the server,
  * so everybody sees the same one, and nobody has to send it.
@@ -48,9 +50,10 @@ const LEGS = [...BUS_STOPS.map((s) => s.at), LINE_LENGTH - BUS.halfLength].map((
 });
 export const TRIP = LEGS.reduce((n, l) => n + l.time, 0) + BUS_STOPS.length * BUS.wait + BUS.away;
 
-/** Where the bus is at a time in seconds, or null while it is out of the map. */
+/** Where the bus is at a time in seconds, or null while it is out of the map. None leaves when it would meet the bloco. */
 export function busAt(time: number): BusState | null {
   let t = ((time % TRIP) + TRIP) % TRIP;
+  if (isStreetTaken(time - t, time - t + TRIP - BUS.away)) return null;
   for (const [i, { from, to, time: long }] of LEGS.entries()) {
     if (t < long) {
       // Speeds up, goes on, and slows down.

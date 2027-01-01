@@ -132,6 +132,14 @@ export class RemotePlayers {
     return other && !other.moves.empty ? { x: other.x, z: other.z } : null;
   }
 
+  /** Those who play a song on foot: others may go behind them. */
+  leaders(): { id: number; x: number; z: number; speed: number }[] {
+    return this.musicians().flatMap(({ id }) => {
+      const at = this.whereIs(id), other = this.others.get(id)!;
+      return at && !other.isSitting && !other.vehicle.driven ? [{ id, ...at, speed: other.walkSpeed }] : [];
+    });
+  }
+
   /** What somebody has in the hands to play, or null. */
   instrumentOf(id: number): Instrument | null {
     return this.others.get(id)?.instrument ?? null;
@@ -238,6 +246,10 @@ class Remote implements OwnCar {
   /** The bicycle that was left somewhere. */
   private bike: BikeModel | null = null;
   private ringing = false;
+  get walkSpeed(): number {
+    return this.walker.speed;
+  }
+
   private readonly walker: WalkState = { x: 0, y: 0, z: 0, heading: 0, speed: 0, grounded: true };
   private readonly scene: Scene;
 

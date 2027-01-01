@@ -121,7 +121,7 @@ describe('the city by the clock', () => {
     }
     expect(stops.size).toBe(BUS_STOPS.length);
     expect(busAt(TRIP - 1)).toBeNull();
-    expect(busAt(TRIP * 9 + 20)!.x).toBeCloseTo(busAt(20)!.x);
+    expect(busAt(TRIP * 4 + 20)!.x).toBeCloseTo(busAt(20)!.x);
   });
 
   it('has people who walk on the sidewalks, and others at the right hours', () => {

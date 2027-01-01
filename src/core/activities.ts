@@ -251,7 +251,8 @@ export class Activities {
     }
     if (this.useTime > 0 && (this.useTime -= dt) <= 0) this.finishUse();
     if (this.emote && (this.emoteTime -= dt) <= 0) this.emote = null;
-    if (sim.player.speed > 0.5) this.emote = null;
+    // Dancing goes along with walking, as behind a bloco.
+    if (sim.player.speed > (this.emote === 'samba' || this.emote === 'dance' ? PLAYER.walkSpeed * 1.3 : 0.5)) this.emote = null;
     this.visit(place);
     this.target = this.findTarget();
   }

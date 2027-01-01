@@ -8,7 +8,7 @@ import type { MatchAction, MatchKind, MatchMessage } from './matches.ts';
  */
 
 /** Change it with any change to the messages or to the lists of looks. */
-export const PROTOCOL = 9;
+export const PROTOCOL = 10;
 export const MULTIPLAYER_PATH = '/multiplayer';
 /** Updates per second, in both directions. */
 export const SEND_RATE = 15;
