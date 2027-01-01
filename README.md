@@ -179,7 +179,19 @@ Ficou preso? No menu do Esc, **Renascer** leva você, ou o carro que dirige, à 
 
 De bicicleta, W A S D pedala para onde a câmera olha, Shift acelera, Espaço freia, H toca a campainha, T começa ou para as entregas e E desce.
 
-O volume, a velocidade do mouse, as teclas na tela e a conversa se ajustam em **Ajustes**, no menu.
+O volume, a velocidade do mouse, as teclas na tela, a conversa e os gráficos se ajustam em **Ajustes**, no menu.
+
+### Gráficos
+
+A qualidade vai de Baixa a Ultra e muda na hora, sem recarregar. Também dá para escolher cada parte:
+
+| Opção | Baixa | Média | Alta | Ultra |
+| --- | --- | --- | --- | --- |
+| Resolução, em pixels por quadro | até 0,5 milhão | até 0,8 milhão | até 2 milhões | até 8 milhões |
+| Sombras | desligadas | simples | nítidas | muito nítidas |
+| Detalhes ao longe | até 50 m | até 110 m | até 110 m | até 220 m |
+
+O computador começa em Alta, e o celular em Média. Por padrão, o jogo também baixa a resolução quando fica lento, o que se desliga ali mesmo. Os valores ficam em `GRAPHICS`, em `src/config/tuning.ts`.
 
 Durante o jogo, a barra de baixo mostra só as teclas que servem para algo naquele momento. Andar, correr e pular saem dela depois de um pouco de uso, e K, apertado duas vezes, traz tudo de volta. O minimapa gira com a câmera e mostra o seu carro e as pessoas por perto. A pé, uma marca mostra onde o carro ficou e a que distância. O nome da praça aparece quando você chega a ela.
 
@@ -193,7 +205,7 @@ O jogo é jogado com o aparelho deitado. No Android, ele abre em tela cheia e vi
 - **Lado direito:** arraste para olhar em volta.
 - **Botões:** são as mesmas ações da barra de teclas e mudam conforme a situação. No carro, viram pedais.
 
-O celular usa menos pixels e sombras menores (`LIGHT_VIEW`, em `src/config/tuning.ts`), e reduz mais a resolução se os quadros atrasarem. Os toques ficam em `src/controls/touch.ts`.
+O celular começa com a qualidade Média e reduz mais a resolução se os quadros atrasarem. Os toques ficam em `src/controls/touch.ts`.
 
 Opções na URL:
 
