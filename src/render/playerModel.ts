@@ -174,6 +174,17 @@ export class PlayerModel {
     forearm.quaternion.slerp(turnB, amount);
   }
 
+  /** For a selfie: takes the right hand to the phone, and turns the face to the lens. Both are in the world. */
+  holdCamera(at: Vector3, lens: Vector3): void {
+    const { spine, head, armR } = this.bones;
+    spine.updateWorldMatrix(true, false);
+    const { x, y, z } = spine.worldToLocal(at);
+    const to = spine.worldToLocal(v1.copy(lens)).sub(head.position);
+    head.rotation.set((to.y - 0.12) * 0.5, Math.atan2(-to.x, -to.z), 0);
+    armR.quaternion.identity();
+    this.reach(1, [x, y, z], 1, 0.8);
+  }
+
   /** Keeps what is in the hand upright. A positive `tilt` turns its top to the face. */
   private level(tilt: number, turn = 0): void {
     const { armR, forearmR } = this.bones;

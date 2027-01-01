@@ -91,8 +91,8 @@ export const CAMERA = {
   walk: { distance: 4.2, height: 0.75, pitch: -0.18 },
   /** How much lower the camera is when the player sits. */
   sitting: 0.3,
-  /** From the arm that holds the phone to the head. */
-  selfie: 1.05,
+  /** From the phone to the head, with the head `aside` so that more people fit, and where the hand is from there: to the side, down and ahead, just out of the picture. */
+  selfie: { fov: 68, distance: 0.78, aside: 0.4, side: 0.4, down: 0.4, ahead: 0.24, minPitch: -0.42, maxTurn: 0.65 },
   /** Added to the walk, on a bicycle. */
   bike: { distance: 1.5, height: 0.25 },
   car: { distance: 7.5, height: 1.5, pitch: -0.2, followResponse: 3.2, positionResponse: 14 },

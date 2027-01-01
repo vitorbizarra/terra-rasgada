@@ -17,7 +17,7 @@ export class FollowCamera {
   yaw = 0;
   /** Further away, for something longer than a car. */
   extra = { distance: 0, height: 0 };
-  private pitch: number = T.walk.pitch;
+  pitch: number = T.walk.pitch;
   private distance: number = T.walk.distance;
   private idleTime = 0;
   private driving = false;

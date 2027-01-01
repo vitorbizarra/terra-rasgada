@@ -48,7 +48,7 @@ import type { PhysicsWorld } from '../physics/physicsWorld.ts';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { PLACE_NAMES, placeAt } from '../ui/cityMap.ts';
 import type { Action, Ui } from '../ui/ui.ts';
-import { BIKE, CAMERA, CAR } from '../config/tuning.ts';
+import { BIKE, CAMERA, CAR, VIEW } from '../config/tuning.ts';
 import type { Spots } from '../world/spots.ts';
 import { Activities } from './activities.ts';
 import type { Offering } from './activities.ts';
@@ -506,6 +506,7 @@ export class Game {
       this.adventures.update(time);
     }
     parts.others.hidden = this.adventures.hidden;
+    parts.others.nameless = this.activities.photo === 'selfie';
     // Chairs already are where they are drawn.
     this.playerDrop = sim.perch && !sim.perch.floor ? 0 : this.kerbDrop(sim.player.pose.position, this.playerDrop, time);
     this.carDrop = this.kerbDrop(sim.car.pose.position, this.carDrop, time);
@@ -560,18 +561,30 @@ export class Game {
     const active = photo !== null && !still && sim.mode === 'walk';
     this.playerModel.root.visible = !(active && photo === 'front') && !(this.atTable && this.adventures.myShot && !still);
     this.playerModel.filming = active;
+    const fov = active && photo === 'selfie' ? CAMERA.selfie.fov : VIEW.fov;
+    if (camera.fov !== fov) {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+    }
     if (!active) return;
     if (photo === 'selfie' && sim.perch) {
       // Whoever sits does not turn, so the camera stays in front.
       const front = sim.perch.heading + Math.PI, off = Math.atan2(Math.sin(this.camera.yaw - front), Math.cos(this.camera.yaw - front));
-      this.camera.yaw = front + Math.min(0.9, Math.max(-0.9, off));
+      this.camera.yaw = front + MathUtils.clamp(off, -CAMERA.selfie.maxTurn, CAMERA.selfie.maxTurn);
     }
+    // No higher than the arm goes.
+    if (photo === 'selfie') this.camera.pitch = Math.max(this.camera.pitch, CAMERA.selfie.minPitch);
     const p = sim.player.pose.position;
     camera.position.set(p.x, p.y + (sim.perch ? (sim.perch.floor ? -0.12 : 0.32) : 0.72), p.z);
     if (photo === 'front') return;
     if (!sim.perch) sim.player.heading = this.camera.yaw + Math.PI;
     camera.getWorldDirection(this.spot);
-    camera.position.addScaledVector(this.spot, -CAMERA.selfie);
+    const { distance, aside, side, down, ahead } = CAMERA.selfie;
+    camera.position.addScaledVector(this.spot, -distance);
+    camera.translateX(aside);
+    camera.updateMatrixWorld();
+    // The arm goes to the phone, which is the camera, and leaves by the corner of the picture.
+    this.playerModel.holdCamera(camera.localToWorld(this.spot.set(-side, -down, -ahead)), camera.position);
   }
 
   private updateModels(dt: number, still: boolean): void {

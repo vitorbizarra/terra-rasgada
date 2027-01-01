@@ -38,6 +38,8 @@ export class RemotePlayers {
   self = 0;
   /** People whose names would tell where they hide. */
   hidden: ReadonlySet<number> = new Set();
+  /** In a selfie the names would be over the faces. */
+  nameless = false;
   private readonly others = new Map<number, Remote>();
   private room = '';
   /** Clock of the server minus the local one. */
@@ -114,7 +116,7 @@ export class RemotePlayers {
     for (const other of this.others.values()) {
       const { ride } = other;
       const host = !ride ? null : ride.car === this.self ? own : (this.others.get(ride.car) ?? null);
-      other.draw(dt, x, z, host, this.hidden.has(other.id));
+      other.draw(dt, x, z, host, this.nameless || this.hidden.has(other.id));
     }
   }
 
