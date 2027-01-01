@@ -4,6 +4,7 @@ import { TouchControls, goLandscape, isTouch } from './controls/touch.ts';
 import { Sound } from './audio/sound.ts';
 import { loadProfile, saveProfile } from './core/profile.ts';
 import { loadSettings, saveSettings } from './core/settings.ts';
+import type { Settings } from './core/settings.ts';
 import { Connection, serverUrl } from './net/connection.ts';
 import type { NetStatus } from './net/connection.ts';
 import { RemotePlayers } from './net/remotePlayers.ts';
@@ -115,7 +116,7 @@ async function main(): Promise<void> {
   const touch = isTouch();
   const input = new Input(canvas, touch);
   let profile = loadProfile();
-  const settings = loadSettings();
+  const settings = loadSettings(touch);
   const pocket = loadPocket();
   keepWorn(pocket, profile.look);
   const sound = new Sound(settings.volume);
@@ -127,11 +128,13 @@ async function main(): Promise<void> {
   let onLook = (): void => {};
   let onSay = (_text: string): void => {};
   let onRespawn = (): void => {};
+  let onGraphics = (_settings: Settings): void => {};
   const ui = new Ui(uiRoot, touch ? TOUCH_CONTROLS : CONTROLS, profile, settings, {
     onSettings(next) {
       saveSettings(next);
       sound.setVolume(next.volume);
       input.sensitivity = next.sensitivity;
+      onGraphics(next);
     },
     onSay: (text) => onSay(text),
     onRespawn: () => onRespawn(),
@@ -174,7 +177,13 @@ async function main(): Promise<void> {
 
   try {
     const manifest = await loadManifest();
-    const stage = new Stage(canvas, touch);
+    const stage = new Stage(canvas, settings, touch);
+    let drawn = settings;
+    onGraphics = (next) => {
+      // The volume also comes here, and must not start the resolution again.
+      if (next.graphics !== drawn.graphics || next.autoResolution !== drawn.autoResolution) stage.setGraphics(next);
+      drawn = next;
+    };
     const [physics, tiles] = await Promise.all([
       PhysicsWorld.create(manifest.area, manifest.terrain),
       Promise.all(manifest.tiles.map((t) => loadTile(t.file))),

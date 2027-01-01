@@ -114,15 +114,28 @@ export const VIEW = {
   fov: 60,
   near: 0.15,
   far: 2600,
-  /** Upper limit for the number of pixels drawn per frame. */
-  maxPixels: 1920 * 1080,
-  maxPixelRatio: 1.5,
-  shadowMapSize: 2048,
-  /** Half of the side of the square around the player that has shadows. */
-  shadowRadius: 130,
-  /** Beyond this, repeated objects use simpler models. */
-  propDetailDistance: 110,
 };
 
-/** What changes on a phone. */
-export const LIGHT_VIEW = { maxPixels: 1280 * 640, maxPixelRatio: 2, shadowMapSize: 1024, shadowRadius: 75 };
+/** What each choice of the graphics means. */
+export const GRAPHICS = {
+  /** Upper limit for the number of pixels drawn per frame, and for the pixels of each point of the screen. */
+  resolution: {
+    low: { maxPixels: 960 * 540, maxPixelRatio: 1 },
+    medium: { maxPixels: 1280 * 640, maxPixelRatio: 2 },
+    high: { maxPixels: 1920 * 1080, maxPixelRatio: 1.5 },
+    ultra: { maxPixels: 3840 * 2160, maxPixelRatio: 2 },
+  },
+  /** `radius` is half of the side of the square around the player that has shadows. */
+  shadows: {
+    off: null,
+    low: { mapSize: 1024, radius: 75 },
+    high: { mapSize: 2048, radius: 130 },
+    ultra: { mapSize: 4096, radius: 150 },
+  },
+  /** Beyond `distance`, repeated objects use simpler models. `drops` is for the rain, and a phone has fewer. */
+  detail: {
+    low: { distance: 50, drops: 2000 },
+    high: { distance: 110, drops: 5000 },
+    ultra: { distance: 220, drops: 5000 },
+  },
+} as const;

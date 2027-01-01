@@ -1,7 +1,6 @@
 import { BatchedMesh, BufferAttribute, BufferGeometry, Color, LineBasicMaterial, LineSegments, Object3D } from 'three';
 import { PROP_KINDS } from '../../shared/mapFormat.ts';
 import type { PropKind, Tile } from '../../shared/mapFormat.ts';
-import { VIEW } from '../config/tuning.ts';
 import { instanceMaterial } from './materials.ts';
 import { FOLIAGE, IPE_PINK, IPE_YELLOW, KERB } from './palette.ts';
 import { FAR_MODELS, PROP_MODELS } from './propModels.ts';
@@ -24,6 +23,8 @@ export class Props {
   private readonly z: Float32Array;
   private readonly isFar: Uint8Array;
   private slice = 0;
+  /** Beyond this, the models are simpler. */
+  detail = 110;
 
   constructor(tiles: Tile[]) {
     const near = PROP_KINDS.map((kind) => PROP_MODELS[kind]());
@@ -67,7 +68,7 @@ export class Props {
     for (let id = this.slice; id < this.x.length; id += SLICES) {
       const distance = Math.hypot(this.x[id]! - x, this.z[id]! - z);
       // The margin keeps objects at the limit from flickering between models.
-      const far = distance > VIEW.propDetailDistance + (this.isFar[id] ? -8 : 8) ? 1 : 0;
+      const far = distance > this.detail + (this.isFar[id] ? -8 : 8) ? 1 : 0;
       if (far === this.isFar[id]) continue;
       this.isFar[id] = far;
       const model = far ? this.far[id]! : this.near[id]!;

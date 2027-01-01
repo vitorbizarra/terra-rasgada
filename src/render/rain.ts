@@ -177,6 +177,11 @@ export class RainDrops {
     this.mesh.visible = false;
   }
 
+  /** How many of them fall, up to the ones that were made. */
+  setCount(count: number): void {
+    this.mesh.geometry.setDrawRange(0, count * 6);
+  }
+
   update(eye: Vector3): void {
     this.mesh.visible = wetness.rain.value > 0.02;
     (this.material.uniforms['eye']!.value as Vector3).copy(eye);

@@ -22,13 +22,25 @@ export class ResolutionScaler {
   private raised = false;
   private readonly min: number;
 
+  /** Off, every pixel stays. */
+  private enabled = true;
+
   constructor(min = MIN) {
     this.min = min;
   }
 
+  /** Starts again, because the work of each frame has changed. */
+  reset(enabled: boolean): void {
+    this.enabled = enabled;
+    this.scale = 1;
+    this.frames = this.time = this.good = 0;
+    this.wait = FIRST_WAIT;
+    this.raised = false;
+  }
+
   /** Returns true when the scale has changed. */
   update(frameTime: number): boolean {
-    if (frameTime > LONGEST_FRAME) return false;
+    if (!this.enabled || frameTime > LONGEST_FRAME) return false;
     this.time += frameTime;
     if (++this.frames < SAMPLE) return false;
     const mean = this.time / this.frames;

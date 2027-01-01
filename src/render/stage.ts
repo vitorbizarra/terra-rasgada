@@ -13,8 +13,9 @@ import {
 import type { LineBasicMaterial, Object3D, ShaderMaterial } from 'three';
 import type { Manifest, Tile } from '../../shared/mapFormat.ts';
 import { Terrain } from '../../shared/terrain.ts';
-import { LIGHT_VIEW, VIEW } from '../config/tuning.ts';
+import { GRAPHICS, VIEW } from '../config/tuning.ts';
 import { AFTERNOON_HOUR } from '../core/dayCycle.ts';
+import type { Settings } from '../core/settings.ts';
 import { buildBuildings } from './buildingGeometry.ts';
 import { createDaylight, daylightAt } from './daylight.ts';
 import { buildGround } from './groundGeometry.ts';
@@ -34,14 +35,16 @@ const UP = new Vector3(0, 1, 0);
 const SUN_DISTANCE = 300;
 /** The light of a wet day, and of a wet night. */
 const GREY = { day: new Color(0x8d98a3), night: new Color(0x1d2433) };
-const DROPS = { usual: 5000, light: 2000 };
+/** The share of the rain that a phone draws. */
+const LIGHT_RAIN = 0.4;
 
 /** Renderer, lights and everything in the scene that does not move by itself. */
 export class Stage {
   readonly renderer: WebGLRenderer;
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera(VIEW.fov, 1, VIEW.near, VIEW.far);
-  private readonly view: Pick<typeof VIEW, 'maxPixels' | 'maxPixelRatio' | 'shadowMapSize' | 'shadowRadius'>;
+  private readonly onPhone: boolean;
+  private graphics: Settings['graphics'];
   private readonly light = createDaylight();
   /** The sun or the moon. */
   private readonly sun = new DirectionalLight();
@@ -64,10 +67,11 @@ export class Stage {
   private readonly up = new Vector3();
   private readonly focus = new Vector3();
 
-  /** `light` is for phones: fewer pixels and smaller shadows. */
-  constructor(canvas: HTMLCanvasElement, light = false) {
+  /** `light` is for phones, which have no smooth edges and less rain. */
+  constructor(canvas: HTMLCanvasElement, settings: Pick<Settings, 'graphics' | 'autoResolution'>, light = false) {
     this.scaler = new ResolutionScaler(light ? PHONE_MIN : undefined);
-    this.view = light ? { ...VIEW, ...LIGHT_VIEW } : VIEW;
+    this.onPhone = light;
+    this.graphics = settings.graphics;
     this.renderer = new WebGLRenderer({ canvas, antialias: !light, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
@@ -77,23 +81,43 @@ export class Stage {
     this.scene.add(this.ambient);
 
     const s = this.sun.shadow;
-    s.mapSize.set(this.view.shadowMapSize, this.view.shadowMapSize);
-    const r = this.view.shadowRadius;
-    Object.assign(s.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: SUN_DISTANCE * 2 });
+    Object.assign(s.camera, { near: 1, far: SUN_DISTANCE * 2 });
     s.bias = -0.0006;
     s.normalBias = 0.12;
-    this.sun.castShadow = true;
     this.scene.add(this.sun, this.sun.target);
 
     this.sky = createSky(this.light);
     this.scene.add(this.sky);
-    this.drops = new RainDrops(light ? DROPS.light : DROPS.usual);
+    this.drops = new RainDrops(GRAPHICS.detail.ultra.drops);
     this.scene.add(this.drops.mesh);
     canvas.addEventListener('webglcontextrestored', () => (this.roofsDrawn = false));
     this.setHour(AFTERNOON_HOUR);
 
-    this.resize();
+    this.setGraphics(settings);
     addEventListener('resize', () => this.resize());
+  }
+
+  /** At once, with the game open. */
+  setGraphics({ graphics, autoResolution }: Pick<Settings, 'graphics' | 'autoResolution'>): void {
+    this.graphics = graphics;
+    const shadows = GRAPHICS.shadows[graphics.shadows], { distance, drops } = GRAPHICS.detail[graphics.detail], { shadow } = this.sun;
+    this.sun.castShadow = shadows !== null;
+    if (shadows && shadow.mapSize.x !== shadows.mapSize) {
+      shadow.mapSize.set(shadows.mapSize, shadows.mapSize);
+      // The next shadow makes another one, of the new size.
+      shadow.map?.dispose();
+      shadow.map = null;
+    }
+    if (shadows) {
+      const r = shadows.radius;
+      Object.assign(shadow.camera, { left: -r, right: r, top: r, bottom: -r });
+      shadow.camera.updateProjectionMatrix();
+    }
+    this.renderer.shadowMap.needsUpdate = true;
+    if (this.props) this.props.detail = distance;
+    this.drops.setCount(Math.round(drops * (this.onPhone ? LIGHT_RAIN : 1)));
+    this.scaler.reset(autoResolution);
+    this.resize();
   }
 
   addMap(manifest: Manifest, tiles: Tile[]): void {
@@ -124,6 +148,7 @@ export class Stage {
     }
     this.roofs = new RoofMap(manifest.bounds, roofs);
     this.props = new Props(tiles);
+    this.props.detail = GRAPHICS.detail[this.graphics.detail].distance;
     this.addStatic(this.props.mesh);
     const wires = createWires(tiles);
     this.wires = wires.material as LineBasicMaterial;
@@ -185,7 +210,8 @@ export class Stage {
   /** Centre of the area with shadows. */
   setFocus(x: number, y: number, z: number): void {
     // Move in whole shadow texels, or the edges of the shadows shimmer.
-    const texel = (this.view.shadowRadius * 2) / this.view.shadowMapSize;
+    const { radius, mapSize } = GRAPHICS.shadows[this.graphics.shadows] ?? GRAPHICS.shadows.low;
+    const texel = (radius * 2) / mapSize;
     const f = this.focus.set(x, y, z);
     const dr = f.dot(this.right);
     const du = f.dot(this.up);
@@ -214,8 +240,9 @@ export class Stage {
 
   /** Sizes the drawing buffer to the window, within the pixel budget. */
   resize(width = innerWidth, height = innerHeight): void {
-    const budget = Math.sqrt(this.view.maxPixels / Math.max(1, width * height));
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, this.view.maxPixelRatio, budget) * this.scaler.scale);
+    const { maxPixels, maxPixelRatio } = GRAPHICS.resolution[this.graphics.resolution];
+    const budget = Math.sqrt(maxPixels / Math.max(1, width * height));
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, maxPixelRatio, budget) * this.scaler.scale);
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / Math.max(1, height);
     this.camera.updateProjectionMatrix();

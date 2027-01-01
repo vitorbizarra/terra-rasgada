@@ -6,7 +6,8 @@ import { gearAt } from '../audio/sound.ts';
 import type { Portrait } from '../controls/portraitCamera.ts';
 import { clockText, periodOf } from '../core/dayCycle.ts';
 import type { Period } from '../core/dayCycle.ts';
-import type { Settings } from '../core/settings.ts';
+import { PRESETS, qualityOf } from '../core/settings.ts';
+import type { Graphics, Quality, Settings } from '../core/settings.ts';
 import type { Profile } from '../net/connection.ts';
 import type { OtherPlayer } from '../net/remotePlayers.ts';
 import type { Sheet } from '../core/activities.ts';
@@ -54,6 +55,14 @@ const PERIODS: Record<Period, { icon: Icon; when: string }> = {
   Tarde: { icon: 'sun', when: 'à tarde' },
   Noite: { icon: 'moon', when: 'à noite' },
 };
+
+const QUALITIES: Record<Quality, string> = { low: 'Baixa', medium: 'Média', high: 'Alta', ultra: 'Ultra' };
+const GRAPHIC_CHOICES: { [K in keyof Graphics]: { name: string; options: Record<Graphics[K], string> } } = {
+  resolution: { name: 'Resolução', options: { low: 'Baixa', medium: 'Média', high: 'Alta', ultra: 'Máxima' } },
+  shadows: { name: 'Sombras', options: { off: 'Desligadas', low: 'Simples', high: 'Nítidas', ultra: 'Muito nítidas' } },
+  detail: { name: 'Detalhes ao longe', options: { low: 'Poucos', high: 'Normais', ultra: 'Muitos' } },
+};
+const GRAPHIC_KEYS = Object.keys(GRAPHIC_CHOICES) as (keyof Graphics)[];
 
 type MenuPage = 'home' | 'controls' | 'settings' | 'about';
 
@@ -105,6 +114,9 @@ export class Ui {
   private profile: Profile;
   private settings: Settings;
   private placeTime = 0;
+  private readonly fps: HTMLElement;
+  private frames = 0;
+  private framesTime = 0;
   private readonly practice = new Map<string, { time: number; since: number | null }>();
   private hour = 12;
   /** Before the first game, the menu shows the character. */
@@ -132,6 +144,7 @@ export class Ui {
           <div class="street" hidden></div>
         </div>
         <div class="top">
+          <div class="shortcut fps" hidden><b></b></div>
           <div class="shortcut clock"><i></i><span></span><time></time></div>
           <div class="shortcut money">${icon('coin')}<span>Carteira</span><b></b></div>
           ${touch ? shortcut('talk', 'chat', 'Conversar', '/') : ''}
@@ -183,10 +196,16 @@ export class Ui {
         ${page('controls', 'Controles', controls.map(([group, list]) => `<h3>${group}</h3><dl>${list.map(([k, a]) => `<div><dt>${keys(k)}</dt><dd>${a}</dd></div>`).join('')}</dl>`).join(''))}
         ${page('settings', 'Ajustes', `
           <form class="settings">
+            <h3>Geral</h3>
             <label>Volume <input type="range" name="volume" min="0" max="1" step="0.05" /></label>
             <label>${touch ? 'Velocidade da câmera' : 'Velocidade do mouse'} <input type="range" name="sensitivity" min="0.3" max="2.5" step="0.1" /></label>
             <label class="check"${touch ? ' hidden' : ''}><input type="checkbox" name="keys" /> Mostrar as teclas durante o jogo</label>
             <label class="check"><input type="checkbox" name="chat" /> Mostrar a conversa</label>
+            <h3>Gráficos</h3>
+            <fieldset><legend>Qualidade <span class="mixed" hidden>personalizada</span></legend>${Object.entries(QUALITIES).map(([id, name]) => `<label class="choice"><input type="radio" name="quality" value="${id}" /><span>${name}</span></label>`).join('')}</fieldset>
+            ${GRAPHIC_KEYS.map((k) => `<label>${GRAPHIC_CHOICES[k].name} <select name="${k}">${Object.entries(GRAPHIC_CHOICES[k].options).map(([id, name]) => `<option value="${id}">${name}</option>`).join('')}</select></label>`).join('')}
+            <label class="check"><input type="checkbox" name="autoResolution" /> Baixar a resolução se o jogo ficar lento</label>
+            <label class="check"><input type="checkbox" name="fps" /> Mostrar os quadros por segundo (FPS)</label>
           </form>`)}
         ${page('about', 'Sobre o mapa', `
           <p class="sources">Ruas: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>. Prédios: <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps</a>, com Google Open Buildings e Microsoft. Alturas: <a href="https://human-settlement.emergency.copernicus.eu" target="_blank" rel="noopener">GHSL</a>, Comissão Europeia. Relevo: SRTM, NASA. Letras: Bungee e Barlow, licença OFL.</p>`)}
@@ -216,6 +235,7 @@ export class Ui {
     this.lane = find('.lane');
     this.dominoes = find('.dominoes');
     this.purse = find('.money b');
+    this.fps = find('.fps');
     this.viewfinder = find('.viewfinder');
     this.people = find('.people');
     this.people.hidden = true;
@@ -250,9 +270,16 @@ export class Ui {
     });
     const form = find<HTMLFormElement>('.settings');
     form.addEventListener('submit', (e) => e.preventDefault());
-    form.addEventListener('input', () => {
+    form.addEventListener('input', (e) => {
       const value = (name: string): HTMLInputElement => form.elements.namedItem(name) as HTMLInputElement;
-      this.change({ volume: value('volume').valueAsNumber, sensitivity: value('sensitivity').valueAsNumber, chat: value('chat').checked, keys: value('keys').checked });
+      const from = e.target as HTMLInputElement | HTMLSelectElement;
+      let { graphics } = this.settings;
+      if (from.name === 'quality') graphics = PRESETS[from.value as Quality];
+      else if (from instanceof HTMLSelectElement) graphics = { ...graphics, [from.name]: from.value };
+      this.change({
+        volume: value('volume').valueAsNumber, sensitivity: value('sensitivity').valueAsNumber, chat: value('chat').checked, keys: value('keys').checked,
+        graphics, autoResolution: value('autoResolution').checked, fps: value('fps').checked,
+      });
     });
     this.showSettings();
     this.customizer = new Customizer(profile.look, {
@@ -287,12 +314,19 @@ export class Ui {
   }
 
   private showSettings(): void {
-    const { volume, sensitivity, chat, keys } = this.settings;
+    const { volume, sensitivity, chat, keys, graphics, autoResolution, fps } = this.settings;
     const form = this.root.querySelector<HTMLFormElement>('.settings')!;
     (form.elements.namedItem('volume') as HTMLInputElement).value = String(volume);
     (form.elements.namedItem('sensitivity') as HTMLInputElement).value = String(sensitivity);
     (form.elements.namedItem('chat') as HTMLInputElement).checked = chat;
     (form.elements.namedItem('keys') as HTMLInputElement).checked = keys;
+    (form.elements.namedItem('autoResolution') as HTMLInputElement).checked = autoResolution;
+    (form.elements.namedItem('fps') as HTMLInputElement).checked = fps;
+    for (const k of GRAPHIC_KEYS) (form.elements.namedItem(k) as HTMLSelectElement).value = graphics[k];
+    const quality = qualityOf(graphics);
+    for (const radio of form.querySelectorAll<HTMLInputElement>('[name=quality]')) radio.checked = radio.value === quality;
+    form.querySelector<HTMLElement>('.mixed')!.hidden = quality !== null;
+    this.fps.hidden = !fps;
     this.soundKey.classList.toggle('away', volume === 0);
     this.soundKey.querySelector('svg')!.outerHTML = icon(volume > 0 ? 'sound' : 'mute');
     this.soundKey.querySelector('span')!.textContent = volume > 0 ? 'Som' : 'Sem som';
@@ -621,6 +655,11 @@ export class Ui {
   update(dt: number): void {
     this.chat.update(dt);
     this.customizer.update();
+    this.frames++;
+    if ((this.framesTime += dt) >= 0.5) {
+      this.fps.firstElementChild!.textContent = `${Math.round(this.frames / this.framesTime)} FPS`;
+      this.frames = this.framesTime = 0;
+    }
     if (this.placeTime > 0 && (this.placeTime -= dt) <= 0) this.place.hidden = true;
   }
 }

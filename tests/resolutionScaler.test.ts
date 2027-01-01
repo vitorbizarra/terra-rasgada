@@ -45,3 +45,14 @@ it('goes further down on a phone', () => {
   for (let i = 0; i < 2000; i++) phone.update(1 / 25);
   expect(phone.scale).toBe(PHONE_MIN);
 });
+
+it('leaves the resolution alone when the player says so', () => {
+  const s = new ResolutionScaler();
+  run(s, 20, 10);
+  s.reset(false);
+  run(s, 20, 30);
+  expect(s.scale).toBe(1);
+  s.reset(true);
+  run(s, 20, 30);
+  expect(s.scale).toBe(0.7);
+});
