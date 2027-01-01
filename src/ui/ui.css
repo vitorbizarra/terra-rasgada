@@ -210,7 +210,7 @@ nav [data-customize] .icon {
   height: 38px;
 }
 
-nav [data-open='about'] {
+nav:has(.respawn[hidden]) [data-open='about'] {
   grid-column: 1 / -1;
 }
 
@@ -1070,6 +1070,88 @@ fieldset input:focus-visible + span {
   .sheet.phone {
     animation: none;
   }
+}
+
+/* With a keyboard: one strip above, and one below. */
+#ui:not(.touch) :is(.top, .hints) {
+  gap: 2px;
+  align-items: center;
+  padding: 5px 6px;
+  border-radius: 12px;
+  background: var(--glass);
+}
+
+#ui:not(.touch) :is(.shortcut, .action) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: none;
+  font-size: 16px;
+  white-space: nowrap;
+}
+
+#ui:not(.touch) .shortcut .icon {
+  width: 21px;
+  height: 21px;
+}
+
+#ui:not(.touch) .shortcut:not(.people) > span {
+  display: none;
+}
+
+#ui:not(.touch) .shortcut kbd {
+  order: 1;
+  min-width: 0;
+  padding: 0 6px 1px;
+  background: rgb(251 241 224 / 0.17);
+  box-shadow: none;
+  color: var(--paper);
+}
+
+#ui:not(.touch) .money {
+  margin-right: 5px;
+  padding-right: 14px;
+  border-right: 1px solid rgb(251 241 224 / 0.25);
+  border-radius: 0;
+}
+
+#ui:not(.touch) :is(.shortcut.away, .action.held) {
+  background: var(--earth);
+}
+
+#ui:not(.touch) .hints {
+  flex-wrap: wrap;
+  justify-content: center;
+  /* Between the map and the dial. */
+  max-width: calc(100vw - 2 * max(240px, 26vh + 30px));
+}
+
+#ui:not(.touch) .hints:empty {
+  display: none;
+}
+
+#ui:not(.touch) .action .icon {
+  display: none;
+}
+
+#ui:not(.touch) .action span {
+  display: block;
+  line-height: 1.35;
+}
+
+#ui:not(.touch) .action kbd {
+  order: -1;
+}
+
+#ui:not(.touch) .chat.idle input:not(:focus) {
+  width: 256px;
+}
+
+.speed.simple b {
+  display: none;
 }
 
 /* Phones and tablets: thumbs on both sides, and the keys are buttons. */

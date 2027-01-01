@@ -73,10 +73,9 @@ const CONTROLS: ControlList = [
     ['/ ou Enter', 'Conversar'],
     ['M', 'Mapa do Centro'],
     ['Tab', 'Quem está na cidade'],
-    ['R', 'Voltar à rua mais próxima'],
     ['N', 'Ligar ou desligar o som'],
     ['K', 'Mostrar ou esconder as teclas'],
-    ['Esc', 'Pausar'],
+    ['Esc', 'Pausar. No menu, Renascer volta à rua mais próxima'],
   ]],
 ];
 
@@ -127,6 +126,7 @@ async function main(): Promise<void> {
   let clockError = 0;
   let onLook = (): void => {};
   let onSay = (_text: string): void => {};
+  let onRespawn = (): void => {};
   const ui = new Ui(uiRoot, touch ? TOUCH_CONTROLS : CONTROLS, profile, settings, {
     onSettings(next) {
       saveSettings(next);
@@ -134,6 +134,7 @@ async function main(): Promise<void> {
       input.sensitivity = next.sensitivity;
     },
     onSay: (text) => onSay(text),
+    onRespawn: () => onRespawn(),
     onClick: () => sound.play('click'),
     onLandscape: () => void goLandscape(),
     shop: {
@@ -265,6 +266,7 @@ async function main(): Promise<void> {
     const free = query.has('livre') ? new FreeCamera(manifest.spawn.player, physics.terrain) : null;
     if (debug) Object.assign(window, { terra: { stage, game, input, colliders, free, others, matches, pocket } });
 
+    onRespawn = () => game.respawn();
     input.onLock = (playing) => ui.setPlaying(playing);
     ui.setHour(hourNow(), sky.rain > 0.1);
     ui.ready();

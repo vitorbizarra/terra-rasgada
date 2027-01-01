@@ -21,6 +21,8 @@ export interface UiEvents {
   onProfile(profile: Profile): void;
   onSettings(settings: Settings): void;
   onSay(text: string): void;
+  /** Just before `onStart`, which goes on with the game. */
+  onRespawn(): void;
   onClick(): void;
   onLandscape(): void;
   shop: Shop;
@@ -42,6 +44,9 @@ const FULL_DIAL = 100;
 const DIAL = 'M 20 88 A 46 46 0 1 1 100 88';
 /** Seconds that the name of a place stays on screen. */
 const PLACE_TIME = 4;
+/** What the bar stops showing after this many milliseconds of use. */
+const BASICS: ReadonlySet<string> = new Set(['Andar', 'Correr', 'Pular', 'Dirigir', 'Pedalar', 'Mais rápido']);
+const PRACTICE = 2000;
 const RADIANS_PER_PIXEL = 0.008;
 
 const PERIODS: Record<Period, { icon: Icon; when: string }> = {
@@ -100,6 +105,7 @@ export class Ui {
   private profile: Profile;
   private settings: Settings;
   private placeTime = 0;
+  private readonly practice = new Map<string, { time: number; since: number | null }>();
   private hour = 12;
   /** Before the first game, the menu shows the character. */
   private atTitle = true;
@@ -167,6 +173,7 @@ export class Ui {
           <nav aria-label="Menu">
             <button type="button" data-customize="character" disabled>${icon('person')}Personagem</button>
             <button type="button" data-customize="car" disabled>${icon('car')}Garagem</button>
+            <button type="button" class="respawn" title="Volta à rua mais próxima" hidden>${icon('back')}Renascer</button>
             <button type="button" data-open="controls">${icon('keyboard')}Controles</button>
             <button type="button" data-open="settings">${icon('settings')}Ajustes</button>
             <button type="button" data-open="about">${icon('info')}Sobre o mapa</button>
@@ -258,6 +265,10 @@ export class Ui {
       const button = e.target instanceof Element ? e.target.closest('button') : null;
       if (e.target instanceof Element && e.target.closest('.talk')) this.chat.open();
       if (button?.parentElement?.className === 'rotate') events.onLandscape();
+      if (button?.classList.contains('respawn')) {
+        events.onRespawn();
+        events.onStart();
+      }
       if (button || (e.target instanceof HTMLInputElement && e.target.type === 'radio')) events.onClick();
       if (button?.dataset['open']) this.openMenu(button.dataset['open'] as MenuPage);
       if (button?.dataset['customize']) this.customize(button.dataset['customize'] as LookGroup);
@@ -296,6 +307,8 @@ export class Ui {
   }
 
   toggleKeys(): void {
+    // Whoever asks for the keys wants all of them.
+    this.practice.clear();
     this.change({ ...this.settings, keys: !this.settings.keys });
   }
 
@@ -398,6 +411,7 @@ export class Ui {
     if (playing) {
       this.status.textContent = 'Jogo pausado';
       this.button.querySelector('span')!.textContent = 'Continuar';
+      this.root.querySelector<HTMLElement>('.respawn')!.hidden = false;
     } else {
       this.chat.close();
       this.openMenu('home');
@@ -438,12 +452,14 @@ export class Ui {
   }
 
   /** Speed in m/s, negative in reverse, or null on foot. */
-  setSpeed(speed: number | null, handbrake: boolean): void {
+  /** A bicycle is `simple`: it has no gears to show. */
+  setSpeed(speed: number | null, handbrake: boolean, simple = false): void {
     const kmh = Math.round(Math.abs(speed ?? 0) * 3.6);
     const reverse = (speed ?? 0) < -0.6;
     const gear = reverse ? 'R' : String(gearAt(speed ?? 0).gear);
     if (!this.isNew('speed', `${speed === null}|${kmh}|${gear}|${handbrake}`)) return;
     this.speed.hidden = speed === null;
+    this.speed.classList.toggle('simple', simple);
     this.speedValue.textContent = String(kmh);
     this.gear.textContent = gear;
     this.gear.classList.toggle('reverse', reverse);
@@ -457,9 +473,24 @@ export class Ui {
     this.notice.hidden = !text;
   }
 
+  /** Walking and the like leave the bar after some use. */
+  private knows({ name, held }: Action): boolean {
+    if (!BASICS.has(name)) return false;
+    const used = this.practice.get(name) ?? { time: 0, since: null };
+    const now = performance.now();
+    if (held) used.since ??= now;
+    else if (used.since !== null) {
+      // A jump is only a tap.
+      used.time += Math.max(700, now - used.since);
+      used.since = null;
+    }
+    this.practice.set(name, used);
+    return used.time >= PRACTICE;
+  }
+
   setActions(all: Action[]): void {
-    // The thumbs already walk, run and steer.
-    const actions = this.touch ? all.filter((a) => a.key !== 'W A S D' && a.key !== 'A D' && a.key !== 'Shift') : all;
+    // The thumbs already walk, run and steer. With keys, the bar has only what does something now, and not what the hands already know.
+    const actions = this.touch ? all.filter((a) => a.key !== 'W A S D' && a.key !== 'A D' && a.key !== 'Shift') : all.filter((a) => !a.off && !this.knows(a));
     // The names come from the code.
     if (this.isNew('actions', actions.map((a) => a.key + a.name).join('|'))) {
       this.bar.innerHTML = actions.map((a) => `<div class="action" data-key="${a.key}">${icon(a.icon)}<span>${a.name}</span><kbd>${a.key}</kbd></div>`).join('');

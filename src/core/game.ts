@@ -344,7 +344,6 @@ export class Game {
     }
     if (input.consume('KeyE') && !frozen) this.toggleCar();
     if (input.consume('KeyF')) this.changeSeat();
-    if (input.consume('KeyR') && !frozen && !sim.recover()) this.notify(sim.mode === 'ride' ? 'Só quem dirige pode voltar à rua' : 'Nenhuma rua livre por perto');
     const horn = (sim.mode === 'drive' || sim.cycling) && input.isDown('KeyH');
     if (horn && !this.horn && sim.cycling) this.parts.sound.play('bell');
     this.horn = horn;
@@ -352,6 +351,14 @@ export class Game {
     sim.step(dt, intent);
     if (sim.mode === 'drive') this.impact = Math.max(this.impact, sim.car.impact);
     input.endStep();
+  }
+
+  /** From the menu, for whoever is stuck: back on the closest street, with the car if driving. */
+  respawn(): void {
+    const { sim, adventures } = this;
+    if (adventures.frozen) this.notify('Espere um pouco para renascer');
+    else if (sim.mode === 'ride') this.notify('Na carona, só quem dirige pode renascer');
+    else this.notify(sim.recover() ? 'De volta à rua mais próxima' : 'Nenhuma rua livre por perto');
   }
 
   private toggleCar(): void {
@@ -642,7 +649,7 @@ export class Game {
     ui.setPlace(placeAt(x, z));
     const near = this.roads.nearest(x, z, hit, isNamed) && hit.distance < hit.road!.width / 2 + STREET_NAME_RANGE;
     ui.setStreet(near ? hit.road!.name! : '');
-    ui.setSpeed(sim.cycling ? sim.player.speed : sim.mode === 'walk' ? null : sim.ride.speed, (sim.mode === 'drive' || sim.cycling) && intent.handbrake);
+    ui.setSpeed(sim.cycling ? sim.player.speed : sim.mode === 'walk' ? null : sim.ride.speed, (sim.mode === 'drive' || sim.cycling) && intent.handbrake, sim.cycling);
     this.noticeTime -= dt;
     ui.setNotice(this.noticeTime > 0 ? this.notice : '');
     ui.setActions(this.actions());
@@ -687,7 +694,6 @@ export class Game {
         { key: 'Espaço', icon: 'jump', name: 'Pular', held: held('Space') },
         { key: 'E', icon: sim.perch ? 'jump' : near ? 'hand' : 'door', name: sim.perch ? 'Levantar' : (near?.name ?? 'Entrar'), held: held('KeyE'), off: !near && !sim.perch && !sim.canEnter && !offer },
         ...activities.extra,
-        { key: 'R', icon: 'back', name: 'Voltar à rua', held: held('KeyR') },
       ];
     }
     const moving = Math.abs(sim.ride.speed) > CAR.maxExitSpeed;
@@ -702,7 +708,6 @@ export class Game {
       { key: 'H', icon: 'horn', name: 'Buzina', held: held('KeyH') },
       { key: 'T', icon: 'coin', name: this.adventures.taxi.on ? 'Parar o táxi' : 'Táxi', held: held('KeyT') },
       leave,
-      { key: 'R', icon: 'back', name: 'Voltar à rua', held: held('KeyR') },
     ];
   }
 
