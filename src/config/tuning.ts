@@ -17,6 +17,23 @@ export const PLAYER = {
   reach: 1.35,
 };
 
+export const BIKE = {
+  speed: 8,
+  sprint: 12.5,
+  /** In m/s each second: with the legs, without them, and with the brakes. */
+  push: 5,
+  coast: 1.6,
+  brake: 13,
+  /** Turn in radians per second when slow, and the speed at which half of it is left. */
+  turn: 3.6,
+  turnSpeed: 7,
+  /** What is left of the turn and of the brakes on a wet street. */
+  wet: 0.72,
+  /** Above this speed it is not possible to get off. */
+  maxExitSpeed: 4,
+  enterRange: 2,
+};
+
 export const CAR = {
   halfWidth: 0.86,
   halfHeight: 0.32,
@@ -54,6 +71,8 @@ export const CAR = {
   suspensionCompression: 3.2,
   suspensionRelaxation: 4.2,
   grip: 2.6,
+  /** What is left of the grip on a wet street. */
+  wetGrip: 0.72,
   handbrakeGrip: 1.1,
   sideGrip: 1,
 
@@ -74,6 +93,8 @@ export const CAMERA = {
   sitting: 0.3,
   /** From the arm that holds the phone to the head. */
   selfie: 1.05,
+  /** Added to the walk, on a bicycle. */
+  bike: { distance: 1.5, height: 0.25 },
   car: { distance: 7.5, height: 1.5, pitch: -0.2, followResponse: 3.2, positionResponse: 14 },
   /** Time without moving the mouse before the camera returns to the back of the car. */
   recentreDelay: 1.2,

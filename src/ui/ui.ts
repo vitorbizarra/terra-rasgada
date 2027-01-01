@@ -411,14 +411,14 @@ export class Ui {
   }
 
   /** Hour of the city, from 0 to 24. */
-  setHour(hour: number): void {
+  setHour(hour: number, raining = false): void {
     this.hour = hour;
     const text = clockText(hour), period = periodOf(hour);
-    if (!this.isNew('clock', text)) return;
+    if (!this.isNew('clock', `${text}${raining}`)) return;
     this.clock.querySelector('time')!.textContent = text;
-    if (!this.isNew('period', period)) return;
-    this.clock.querySelector('i')!.innerHTML = icon(PERIODS[period].icon);
-    this.clock.querySelector('span')!.textContent = period;
+    if (!this.isNew('period', `${period}${raining}`)) return;
+    this.clock.querySelector('i')!.innerHTML = icon(raining ? 'rain' : PERIODS[period].icon);
+    this.clock.querySelector('span')!.textContent = raining ? 'Chuva' : period;
   }
 
   setStreet(name: string): void {

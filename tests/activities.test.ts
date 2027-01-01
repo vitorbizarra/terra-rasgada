@@ -296,7 +296,8 @@ describe('gestures', () => {
       g.computeBoundingBox();
       const size = g.boundingBox!.getSize(new Vector3());
       expect(size.length(), kind).toBeGreaterThan(0.08);
-      expect(size.length(), kind).toBeLessThan(['guitar', 'cavaco', 'timbal', 'atabaque'].includes(kind) ? 1.1 : kind === 'surdo' ? 0.8 : 0.6);
+      if (kind.toLowerCase().includes('umbrella')) expect(size.length(), kind).toBeLessThan(2);
+      else expect(size.length(), kind).toBeLessThan(['guitar', 'cavaco', 'timbal', 'atabaque'].includes(kind) ? 1.1 : kind === 'surdo' ? 0.8 : 0.6);
       expect(g.getAttribute('position').count, kind).toBeLessThan(1500);
     }
   });

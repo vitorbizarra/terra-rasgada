@@ -39,6 +39,8 @@ export class Car {
   impact = 0;
   /** The driver is stopping the car. */
   braking = false;
+  /** How wet the street is, from 0 to 1. */
+  wet = 0;
   readonly body: RAPIER.RigidBody;
   readonly shape = new RAPIER.Cuboid(T.halfWidth, T.halfHeight, T.halfLength);
   private readonly vehicle: RAPIER.DynamicRayCastVehicleController;
@@ -145,6 +147,7 @@ export class Car {
       brake = T.rollingBrake;
     }
 
+    const grip = 1 - this.wet * (1 - T.wetGrip);
     this.braking = intent.handbrake || brake === T.brake;
     for (let i = 0; i < WHEELS.length; i++) {
       const w = WHEELS[i]!;
@@ -153,7 +156,7 @@ export class Car {
       // The controller drives towards +Z and the car faces -Z.
       v.setWheelEngineForce(i, locked ? 0 : -engine / 4);
       v.setWheelBrake(i, locked ? T.handbrake : brake);
-      v.setWheelFrictionSlip(i, locked && Math.abs(this.speed) > 4 ? T.handbrakeGrip : T.grip);
+      v.setWheelFrictionSlip(i, locked && Math.abs(this.speed) > 4 ? T.handbrakeGrip : T.grip * grip);
       if (w.front) v.setWheelSteering(i, -this.steer);
     }
     this.vehicle.updateVehicle(dt, undefined, GROUPS.wheels);

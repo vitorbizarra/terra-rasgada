@@ -38,10 +38,13 @@ export interface Scene {
   leaves: number;
   /** From 0 to 1. */
   night: number;
+  /** From 0 to 1, and whether there is a roof over the player. */
+  rain: number;
+  covered: boolean;
   others: AudibleCar[];
 }
 
-export type Effect = 'door' | 'click' | 'message' | 'arrive' | 'jump' | 'refused' | 'sip' | 'bite' | 'sniff' | 'coin' | 'shutter' | 'drop';
+export type Effect = 'door' | 'click' | 'message' | 'arrive' | 'jump' | 'refused' | 'sip' | 'bite' | 'sniff' | 'coin' | 'shutter' | 'drop' | 'bell';
 
 const HEARD = 70;
 export const MUSIC_HEARD = 45;
@@ -71,6 +74,10 @@ export class Sound {
   private wind!: GainNode;
   private street!: GainNode;
   private rustle!: GainNode;
+  /** Drops close by, and the roar of all of them. */
+  private drops!: GainNode;
+  private shower!: GainNode;
+  private nextThunder = 20;
   private walked = 0;
   private wasGrounded = true;
   private nextBird = 2;
@@ -103,6 +110,8 @@ export class Sound {
     this.wind = this.loop('lowpass', 500, 0.4);
     this.street = this.loop('lowpass', 130, 0.5);
     this.rustle = this.loop('bandpass', 4200, 0.5);
+    this.drops = this.loop('highpass', 3800, 0.3);
+    this.shower = this.loop('lowpass', 900, 0.3);
   }
 
   setVolume(volume: number): void {
@@ -173,7 +182,21 @@ export class Sound {
       this.burst('highpass', 2200, 1, 0.3, 0.03);
       this.tone('square', 1400, 700, 0.05, 0.04, 0.07);
     } else if (effect === 'drop') this.burst('lowpass', 600, 1.2, 0.5, 0.12);
+    else if (effect === 'bell') this.bell(0.13, 0);
     else this.tone('square', 170, 140, 0.07, 0.16);
+  }
+
+  private bell(volume: number, pan: number): void {
+    for (const delay of [0, 0.13]) {
+      this.tone('sine', 2350, 2330, volume, 0.55, delay, pan);
+      this.tone('sine', 3950, 3920, volume * 0.5, 0.35, delay, pan);
+    }
+  }
+
+  /** The bell of somebody else. */
+  ring(at: { x: number; z: number }, scene: { x: number; z: number; yaw: number }): void {
+    const d = Math.hypot(at.x - scene.x, at.z - scene.z);
+    if (this.ctx && d < HEARD) this.bell(0.13 / (1 + (d / 8) ** 1.7), this.panTo(at, d, scene));
   }
 
   /** A chord or a beat of somebody, `at` some place, or of the player when there is none. `when` is in the clock of `time`. */
@@ -208,6 +231,9 @@ export class Sound {
     level(this.street, (0.5 - 0.25 * scene.leaves) * (1 - 0.45 * scene.night), 0.8);
     level(this.rustle, 0.018 * scene.leaves * (1 + 0.5 * Math.sin(t * 0.37)), 0.8);
     level(this.wind, car ? Math.min(0.3, (Math.abs(car.speed) / 25) ** 2 * 0.35) : 0.012);
+    const inside = scene.covered || car !== null;
+    level(this.drops, scene.rain * (inside ? 0.016 : 0.055), 0.4);
+    level(this.shower, scene.rain * (inside ? 0.3 : 0.2), 0.4);
     level(this.skid, car && scene.slip > 2.2 ? Math.min(0.3, (scene.slip - 2.2) * 0.07) : 0, 0.05);
     this.own.set(car?.running && !scene.paused ? car : null, 0.8, 0, t);
 
@@ -231,6 +257,14 @@ export class Sound {
     if (walk) this.steps(dt, walk);
     else this.wasGrounded = true;
 
+    if (scene.rain > 0.45 && (this.nextThunder -= dt) < 0) {
+      this.nextThunder = 25 + Math.random() * 50;
+      const pan = Math.random() * 1.2 - 0.6, loud = 0.35 + Math.random() * 0.4;
+      this.burst('lowpass', 150, 0.6, loud, 1.1, pan);
+      this.burst('lowpass', 80, 0.8, loud * 1.6, 1.9, pan);
+    }
+    // Nobody sings in the rain.
+    if (scene.rain > 0.2) return;
     this.nextBird -= dt;
     if (this.nextBird < 0) {
       if (scene.night > 0.6) {

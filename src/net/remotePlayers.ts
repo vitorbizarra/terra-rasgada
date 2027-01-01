@@ -11,6 +11,7 @@ import { readGesture } from '../../shared/things.ts';
 import type { Musician } from '../audio/band.ts';
 import type { AudibleCar } from '../audio/sound.ts';
 import { CAR, PLAYER } from '../config/tuning.ts';
+import { BikeModel } from '../render/bikeModel.ts';
 import { CarModel, createCarState } from '../render/carModel.ts';
 import type { CarState } from '../render/carModel.ts';
 import { createName, disposeLabel } from '../render/labels.ts';
@@ -24,7 +25,7 @@ const NAME_VISIBLE = 70;
 /** Height of the name above the feet on foot, and above the centre of the car. */
 const NAME_HEIGHT = { walk: 2.2, car: 1.35 };
 
-const SITTING_DROP = { stand: 0, sit: 0.36, floor: 0.8 } as const;
+const SITTING_DROP = { stand: 0, sit: 0.36, floor: 0.8, bike: 0 } as const;
 
 export interface OtherPlayer { id: number; nick: string; distance: number; x: number; z: number; heading: number; inCar: boolean }
 /** A car of somebody else with room for one more. */
@@ -197,6 +198,11 @@ export class RemotePlayers {
     return [...this.others.values()].map(({ id, nick, distance, x, z, heading, inCar }) => ({ id, nick, distance: this.hidden.has(id) ? Infinity : distance, x, z, heading, inCar })).sort((a, b) => a.distance - b.distance);
   }
 
+  /** Bells of bicycles that somebody rang since the last time. */
+  rings(): { x: number; z: number }[] {
+    return [...this.others.values()].filter((o) => o.rang()).map(({ x, z }) => ({ x, z }));
+  }
+
   sounds(except: number | null): AudibleCar[] {
     return [...this.others.values()].filter((o) => o.id !== except && !o.moves.empty).map((o) => o.audible);
   }
@@ -227,6 +233,9 @@ class Remote implements OwnCar {
   private readonly player: PlayerModel;
   private readonly car: CarModel;
   private name: Sprite;
+  /** The bicycle that was left somewhere. */
+  private bike: BikeModel | null = null;
+  private ringing = false;
   private readonly walker: WalkState = { x: 0, y: 0, z: 0, heading: 0, speed: 0, grounded: true };
   private readonly scene: Scene;
 
@@ -256,7 +265,14 @@ class Remote implements OwnCar {
   }
 
   get isSitting(): boolean {
-    return !this.inCar && this.moves.state[STATE.posture]! > 0;
+    return !this.inCar && (this.moves.state[STATE.posture] === 1 || this.moves.state[STATE.posture] === 2);
+  }
+
+  /** Once for each time that the bell rings. */
+  rang(): boolean {
+    const { moves: { empty, state: s } } = this, before = this.ringing;
+    this.ringing = !empty && s[STATE.driving] !== 1 && s[STATE.horn] === 1;
+    return this.ringing && !before;
   }
 
   get instrument(): Instrument | null {
@@ -321,6 +337,10 @@ class Remote implements OwnCar {
     this.distance = Math.hypot(this.x - x, this.z - z);
     this.show(this.distance < VISIBLE, Math.hypot(vehicle.position.x - x, vehicle.position.z - z) < VISIBLE, this.distance < NAME_VISIBLE && !hidden);
     if (this.car.root.visible) this.car.update(vehicle, dt);
+    const bikeX = s[STATE.bikeX]!, bikeZ = s[STATE.bikeZ]!, parked = s[STATE.bike] === 1 && Math.hypot(bikeX - x, bikeZ - z) < VISIBLE;
+    if (parked && !this.bike) this.scene.add((this.bike = new BikeModel()).root);
+    if (this.bike) this.bike.root.visible = parked;
+    if (parked) this.bike!.park(bikeX, s[STATE.bikeY]!, bikeZ, s[STATE.bikeHeading]!);
 
     const parent = host ? host.root : driving ? this.car.root : this.scene;
     if (this.player.root.parent !== parent) parent.add(this.player.root);
@@ -350,6 +370,7 @@ class Remote implements OwnCar {
   dispose(): void {
     this.player.root.removeFromParent();
     this.car.root.removeFromParent();
+    this.bike?.root.removeFromParent();
     this.player.dispose();
     this.car.dispose();
     this.speech.dispose();

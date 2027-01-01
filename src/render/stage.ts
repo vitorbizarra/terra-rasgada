@@ -1,4 +1,5 @@
 import {
+  Color,
   DirectionalLight,
   Fog,
   HemisphereLight,
@@ -21,6 +22,7 @@ import { buildMarkings } from './markings.ts';
 import { buildingMaterial, groundMaterial, markingMaterial } from './materials.ts';
 import { createHalos, lampsOf, paintLamps, updateNight } from './nightLight.ts';
 import { Props, createWires } from './props.ts';
+import { RainDrops, RoofMap, wetness } from './rain.ts';
 import { PHONE_MIN, ResolutionScaler } from './resolutionScaler.ts';
 import { SignPainter } from './signs.ts';
 import { createSky } from './sky.ts';
@@ -30,6 +32,9 @@ import { createBarrier, createHorizon, createSkyline } from './surroundings.ts';
 const HOUR_STEP = 1 / 60;
 const UP = new Vector3(0, 1, 0);
 const SUN_DISTANCE = 300;
+/** The light of a wet day, and of a wet night. */
+const GREY = { day: new Color(0x8d98a3), night: new Color(0x1d2433) };
+const DROPS = { usual: 5000, light: 2000 };
 
 /** Renderer, lights and everything in the scene that does not move by itself. */
 export class Stage {
@@ -46,6 +51,12 @@ export class Stage {
   private readonly halos: Mesh[] = [];
   private wires: LineBasicMaterial | null = null;
   private hour = -1;
+  /** In steps, as the hour. */
+  private rain = 0;
+  private readonly drops: RainDrops;
+  private roofs: RoofMap | null = null;
+  private roofsDrawn = false;
+  private readonly grey = new Color();
   private props: Props | null = null;
   private readonly scaler: ResolutionScaler;
   private oddFrame = false;
@@ -76,6 +87,9 @@ export class Stage {
 
     this.sky = createSky(this.light);
     this.scene.add(this.sky);
+    this.drops = new RainDrops(light ? DROPS.light : DROPS.usual);
+    this.scene.add(this.drops.mesh);
+    canvas.addEventListener('webglcontextrestored', () => (this.roofsDrawn = false));
     this.setHour(AFTERNOON_HOUR);
 
     this.resize();
@@ -86,7 +100,7 @@ export class Stage {
     const terrain = new Terrain(manifest.terrain);
     const junctions = tiles.flatMap((t) => t.junctions);
     const crosswalks = tiles.flatMap((t) => t.crosswalks);
-    const signs = new SignPainter(tiles);
+    const signs = new SignPainter(tiles), roofs: Mesh[] = [];
     for (const tile of tiles) {
       const ground = new Mesh(buildGround(tile, terrain), groundMaterial);
       ground.receiveShadow = true;
@@ -97,6 +111,7 @@ export class Stage {
         buildings.castShadow = true;
         buildings.receiveShadow = true;
         this.addStatic(buildings);
+        roofs.push(buildings);
       }
       const markings = buildMarkings(tile, junctions, crosswalks, terrain);
       if (markings) {
@@ -107,6 +122,7 @@ export class Stage {
       const signMesh = signs.build(tile, labels);
       if (signMesh) this.addStatic(signMesh);
     }
+    this.roofs = new RoofMap(manifest.bounds, roofs);
     this.props = new Props(tiles);
     this.addStatic(this.props.mesh);
     const wires = createWires(tiles);
@@ -131,13 +147,28 @@ export class Stage {
     return this.light.night;
   }
 
-  /** Hour of the city, from 0 to 24. */
-  setHour(exact: number): void {
-    const hour = Math.round(exact / HOUR_STEP) * HOUR_STEP;
-    if (hour === this.hour) return;
+  /** Hour of the city, from 0 to 24. `rain` and `wet` go from 0 to 1. */
+  setHour(exact: number, rain = 0, wet = 0): void {
+    const hour = Math.round(exact / HOUR_STEP) * HOUR_STEP, strength = Math.round(rain * 50) / 50;
+    wetness.wet.value = wet;
+    if (hour === this.hour && strength === this.rain) return;
     this.hour = hour;
+    this.rain = wetness.rain.value = strength;
     const { light, sun, ambient } = this;
     daylightAt(hour, light);
+    if (strength) {
+      // Clouds hide the sun, and the lamps of the streets come on earlier.
+      const k = Math.min(1, strength * 1.25), grey = this.grey.copy(GREY.day).lerp(GREY.night, light.night);
+      light.strength *= 1 - 0.78 * k;
+      light.ambient *= 1 - 0.12 * k;
+      for (const c of [light.top, light.horizon, light.cloud]) c.lerp(grey, 0.8 * k);
+      light.above.lerp(grey, 0.35 * k);
+      light.stars *= 1 - k;
+      light.night = Math.max(light.night, 0.3 * k);
+    }
+    wetness.rainSky.value.copy(light.horizon).lerp(light.top, 0.4);
+    this.fog.near = 150 - 110 * strength;
+    this.fog.far = 1150 - 750 * strength;
     sun.color.copy(light.light);
     sun.intensity = light.strength;
     ambient.color.copy(light.above);
@@ -170,6 +201,12 @@ export class Stage {
     this.oddFrame = !this.oddFrame;
     this.renderer.shadowMap.needsUpdate = this.oddFrame;
     this.sky.position.copy(this.camera.position);
+    wetness.rainTime.value = (wetness.rainTime.value + frameTime) % 1000;
+    this.drops.update(this.camera.position);
+    if (this.roofs && !this.roofsDrawn) {
+      this.roofs.draw(this.renderer);
+      this.roofsDrawn = true;
+    }
     updateNight(this.light.night, this.camera.position);
     this.props?.update(this.camera.position.x, this.camera.position.z);
     this.renderer.render(this.scene, this.camera);

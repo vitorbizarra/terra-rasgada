@@ -2,7 +2,7 @@ import { INSTRUMENTS, INSTRUMENT_KINDS, SONGS, hasChords, hasPart } from '../../
 import type { Instrument } from '../../shared/samba.ts';
 import { instrumentLock } from '../../shared/prices.ts';
 import { strumCode } from '../../shared/things.ts';
-import type { Act, Gesture, Item } from '../../shared/things.ts';
+import type { Act, Emote, Gesture, Item } from '../../shared/things.ts';
 import type { Effect } from '../audio/sound.ts';
 import { PLAYER } from '../config/tuning.ts';
 import type { Input } from '../controls/input.ts';
@@ -29,6 +29,8 @@ export interface World {
   play(effect: Effect): void;
   /** Sounds a chord or a beat here and for the others. */
   strum(kind: Instrument, code: number): void;
+  /** People around answer what the player does. */
+  greet?(emote: Emote): void;
   /** Shops that are not always there. */
   stalls?(): readonly Shop[];
 }
@@ -51,6 +53,9 @@ export interface Extras {
   offerings(): Offering[];
   step(input: Input, dt: number): boolean;
   toggleTaxi(): void;
+  /** The bicycle carries orders. */
+  readonly loaded: boolean;
+  toggleCourier(): void;
 }
 interface Job { shop: Shop; door: Door; pay: number; limit: number; left: number; picked: boolean }
 
@@ -62,7 +67,11 @@ const USES: Partial<Record<Item, Use>> = {
   flower: { verb: 'Cheirar', uses: Infinity, icon: 'flower', sound: 'sniff' },
 };
 const USE_TIME = 1.2;
-const WAVE_TIME = 2.6;
+/** Seconds of the gestures that end by themselves. */
+const EMOTE_TIMES: Partial<Record<Emote, number>> = { wave: 2.6, kiss: 2.6, cheer: 4, point: 4 };
+const EMOTES: readonly [Emote, string][] = [['wave', 'Acenar'], ['clap', 'Bater palmas'], ['dance', 'Dançar'], ['samba', 'Sambar'], ['cheer', 'Comemorar'], ['pose', 'Fazer pose'], ['point', 'Apontar'], ['kiss', 'Mandar beijo']];
+/** The free hand, in a selfie. */
+const SELFIES = ['selfie', 'peace', 'hug'] as const;
 const TIP = 5;
 const VISIT_PRIZE = 10;
 /** A shop closes its board when the customer is this far from it. */
@@ -83,7 +92,8 @@ export class Activities {
   private item: Item = 'none';
   private left = 0;
   private useTime = 0;
-  private emote: Extract<Act, 'wave' | 'clap' | 'dance'> | null = null;
+  private selfie = 0;
+  private emote: Emote | null = null;
   private emoteTime = 0;
   /** What the player plays, and the song that it plays by itself, from 1. */
   instrument: Instrument | null = null;
@@ -100,8 +110,9 @@ export class Activities {
   }
 
   get gesture(): Gesture {
-    const { perch } = this.world.sim;
-    const act: Act = this.instrument ? 'play' : this.photo === 'selfie' ? 'selfie' : this.photo || this.sheet?.kind === 'phone' ? 'phone' : this.useTime > 0 ? 'use' : (this.emote ?? 'none');
+    const { perch, cycling } = this.world.sim;
+    if (cycling) return { posture: 'bike', act: 'none', item: this.carrying || this.extras?.loaded ? 'parcel' : 'none' };
+    const act: Act = this.instrument ? 'play' : this.photo === 'selfie' ? SELFIES[this.selfie]! : this.photo || this.sheet?.kind === 'phone' ? 'phone' : this.useTime > 0 ? 'use' : (this.emote ?? 'none');
     return { posture: perch ? (perch.floor ? 'floor' : 'sit') : 'stand', act, item: this.carrying ? 'parcel' : (this.instrument ?? this.item) };
   }
 
@@ -111,6 +122,11 @@ export class Activities {
 
   get money(): number {
     return this.world.pocket.money;
+  }
+
+  /** With a delivery of the phone. */
+  get busy(): boolean {
+    return this.job !== null;
   }
 
   private get carrying(): boolean {
@@ -151,7 +167,13 @@ export class Activities {
       else this.world.notify('Desça do carro para usar o celular');
       return;
     }
+    if (sim.cycling) {
+      if (input.consume('KeyT')) this.extras?.toggleCourier();
+      for (const key of ['KeyB', 'KeyG', 'KeyQ', 'KeyX']) if (input.consume(key)) this.world.notify('Desça da bicicleta primeiro');
+      return;
+    }
     if (input.consume('KeyT')) this.togglePhone();
+    if (this.photo === 'selfie' && input.consume('KeyB')) this.selfie = (this.selfie + 1) % SELFIES.length;
     if (input.consume('KeyB')) this.toggleGestures();
     if (input.consume('KeyG')) this.toggleMusic();
     if (input.consume('KeyX')) this.putAway();
@@ -222,7 +244,7 @@ export class Activities {
       return;
     }
     if (this.useTime > 0 && (this.useTime -= dt) <= 0) this.finishUse();
-    if (this.emote === 'wave' && (this.emoteTime -= dt) <= 0) this.emote = null;
+    if (this.emote && (this.emoteTime -= dt) <= 0) this.emote = null;
     if (sim.player.speed > 0.5) this.emote = null;
     this.visit(place);
     this.target = this.findTarget();
@@ -247,6 +269,7 @@ export class Activities {
       else offer(job.shop, PLAYER.reach * 1.3, { title: 'Pegar a encomenda', detail: job.shop.name, name: 'Pegar', act: () => this.pickUp() });
       if (best) return best;
     }
+    if (sim.cycling) return null;
     for (const { at, reach, ...what } of this.extras?.offerings() ?? []) offer(at, reach, what);
     for (const shop of [...spots.shops, ...(this.world.stalls?.() ?? [])]) offer(shop, PLAYER.reach, { title: shop.name, detail: 'Ver o que tem', name: 'Comprar', act: () => (this.page = () => this.board(shop)) });
     if (this.item === 'empty') for (const bin of spots.bins) offer(bin, PLAYER.reach, { title: 'Jogar na lixeira', detail: '', name: 'Jogar fora', act: () => this.recycle() });
@@ -297,7 +320,7 @@ export class Activities {
     }
     this.earn(-good.price);
     this.item = good.item;
-    this.left = USES[good.item]!.uses;
+    this.left = USES[good.item]?.uses ?? Infinity;
     this.instrument = null;
     this.song = 0;
     this.useTime = 0;
@@ -398,18 +421,17 @@ export class Activities {
     }
     this.photo = this.instrument = null;
     this.song = 0;
-    const start = (emote: NonNullable<Activities['emote']>) => (): void => {
+    const start = (emote: Emote) => (): void => {
       this.page = null;
       this.useTime = 0;
       this.emote = emote;
-      this.emoteTime = WAVE_TIME;
+      this.emoteTime = EMOTE_TIMES[emote] ?? Infinity;
+      this.world.greet?.(emote);
     };
     this.page = () => ({
       kind: 'board', title: 'Gestos', close: 'B',
       options: [
-        { label: 'Acenar', act: start('wave') },
-        { label: 'Bater palmas', act: start('clap') },
-        { label: 'Dançar', act: start('dance') },
+        ...EMOTES.map(([emote, label]) => ({ label, act: start(emote) })),
         {
           label: sim.perch ? 'Levantar' : 'Sentar no chão',
           act: () => {
@@ -562,10 +584,12 @@ export class Activities {
       return [
         { key: 'Espaço', icon: 'camera', name: 'Fotografar', held: false },
         { key: 'F', icon: 'back', name: this.photo === 'front' ? 'Selfie' : 'Para a frente', held: false },
+        ...(this.photo === 'selfie' ? [{ key: 'B', icon: 'wave' as const, name: 'Mudar a pose', held: false }] : []),
         { key: 'T', icon: 'phone', name: 'Fechar', held: false },
       ];
     }
     const { instrument, song } = this;
+    if (this.world.sim.cycling) return null;
     if (!instrument) return null;
     return [
       ...INSTRUMENTS[instrument].hits.map((name, i): Action => ({ key: String(i + 1), icon: 'note', name, held: false })),

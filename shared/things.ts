@@ -2,14 +2,18 @@
  * What people do besides walking and driving. The lists are part of the messages of the
  * multiplayer: new entries go at the end, and PROTOCOL has to change.
  */
-export const POSTURES = ['stand', 'sit', 'floor'] as const;
+export const POSTURES = ['stand', 'sit', 'floor', 'bike'] as const;
 export type Posture = (typeof POSTURES)[number];
 
-export const ACTS = ['none', 'wave', 'clap', 'dance', 'phone', 'selfie', 'play', 'use'] as const;
+export const ACTS = ['none', 'wave', 'clap', 'dance', 'phone', 'selfie', 'play', 'use', 'samba', 'cheer', 'pose', 'point', 'kiss', 'peace', 'hug'] as const;
 export type Act = (typeof ACTS)[number];
 
-export const ITEMS = ['none', 'coffee', 'soda', 'water', 'cane', 'snack', 'icecream', 'flower', 'empty', 'parcel', 'guitar', 'cavaco', 'pandeiro', 'surdo', 'tamborim', 'cuica', 'agogo', 'beer', 'copao', 'caipirinha', 'cachaca', 'timbal', 'atabaque', 'pastel', 'apple'] as const;
+export const ITEMS = ['none', 'coffee', 'soda', 'water', 'cane', 'snack', 'icecream', 'flower', 'empty', 'parcel', 'guitar', 'cavaco', 'pandeiro', 'surdo', 'tamborim', 'cuica', 'agogo', 'beer', 'copao', 'caipirinha', 'cachaca', 'timbal', 'atabaque', 'pastel', 'apple', 'umbrella', 'redUmbrella', 'yellowUmbrella'] as const;
 export type Item = (typeof ITEMS)[number];
+
+/** What somebody can choose to do with the body. 'peace' and 'hug' are for the free hand in a selfie. */
+export type Emote = Extract<Act, 'wave' | 'clap' | 'dance' | 'samba' | 'cheer' | 'pose' | 'point' | 'kiss'>;
+export const UMBRELLAS: readonly Item[] = ['umbrella', 'redUmbrella', 'yellowUmbrella'];
 
 /** What somebody is doing, as the others see it. */
 export interface Gesture { posture: Posture; act: Act; item: Item }

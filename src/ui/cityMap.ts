@@ -1,6 +1,8 @@
 import type { AreaRing } from '../../shared/area.ts';
 import type { Bounds, Polygon, Road, Tile, Vec3 } from '../../shared/mapFormat.ts';
 
+import { RACKS } from '../world/bikes.ts';
+
 /** Pixels per metre of the picture that both maps share. */
 const SCALE = 2;
 const COLORS = {
@@ -29,6 +31,8 @@ export interface MapScene {
   yaw: number;
   /** Null while the player is in it. */
   car: MapPoint | null;
+  /** The bicycle that the player left. */
+  bike: { x: number; z: number } | null;
   /** Where a delivery goes. */
   goal: { x: number; z: number } | null;
   others: readonly { id: number; nick: string; x: number; z: number; heading: number }[];
@@ -129,6 +133,11 @@ export class CityMap {
       if (d <= limit) return [x, y];
       return keep ? [(x / d) * limit, (y / d) * limit] : null;
     };
+    for (const rack of RACKS) {
+      const at = place(rack, false);
+      if (at) drawBike(g, at[0], at[1], unit * 0.9, COLORS.water);
+    }
+    if (scene.bike) drawBike(g, ...place(scene.bike, true)!, unit, '#f0902c');
     if (scene.car) {
       const at = place(scene.car, true)!;
       drawCar(g, at[0], at[1], unit);
@@ -198,6 +207,8 @@ export class CityMap {
       write(name, COLORS.earth);
       g.restore();
     }
+    for (const rack of RACKS) drawBike(g, ...at(rack.x, rack.z), 1, COLORS.water);
+    if (scene.bike) drawBike(g, ...at(scene.bike.x, scene.bike.z), 1, '#f0902c');
     if (scene.car) drawCar(g, ...at(scene.car.x, scene.car.z), 1);
     g.font = 'bold 15px "Barlow Semi Condensed", sans-serif';
     for (const other of scene.others) {
@@ -268,6 +279,32 @@ function drawGoal(g: CanvasRenderingContext2D, x: number, y: number, unit: numbe
   g.arc(0, 0, 3, 0, 7);
   g.fillStyle = COLORS.paper;
   g.fill();
+  g.restore();
+}
+
+function drawBike(g: CanvasRenderingContext2D, x: number, y: number, unit: number, color: string): void {
+  g.save();
+  g.translate(x, y);
+  g.scale(unit, unit);
+  g.fillStyle = COLORS.ink;
+  g.beginPath();
+  g.arc(0, 0, 9.5, 0, 7);
+  g.fill();
+  g.strokeStyle = color;
+  g.lineWidth = 1.5;
+  g.beginPath();
+  for (const k of [-3.8, 3.8]) {
+    g.moveTo(k + 2.5, 1.8);
+    g.arc(k, 1.8, 2.5, 0, 7);
+  }
+  g.moveTo(-3.8, 1.8);
+  g.lineTo(-1.4, -2.6);
+  g.lineTo(2.4, -2.6);
+  g.lineTo(3.8, 1.8);
+  g.moveTo(-1.4, -2.6);
+  g.lineTo(0.6, 1.8);
+  g.lineTo(2.4, -2.6);
+  g.stroke();
   g.restore();
 }
 

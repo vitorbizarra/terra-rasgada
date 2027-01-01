@@ -8,7 +8,7 @@ import type { MatchAction, MatchKind, MatchMessage } from './matches.ts';
  */
 
 /** Change it with any change to the messages or to the lists of looks. */
-export const PROTOCOL = 8;
+export const PROTOCOL = 9;
 export const MULTIPLAYER_PATH = '/multiplayer';
 /** Updates per second, in both directions. */
 export const SEND_RATE = 15;
@@ -16,13 +16,14 @@ export const MAX_PLAYERS = 32;
 
 /**
  * [driving, x, y, z, heading, in the air, car x, y, z, qx, qy, qz, qw, steer, braking, horn,
- * posture, act, item, song]. Posture, act and item are positions in the lists of shared/things.ts,
+ * posture, act, item, song, bike, its x, y, z and heading]. Posture, act and item are positions in the lists of shared/things.ts,
  * and song is one of shared/samba.ts, from 1, when the instrument plays by itself.
+ * `bike` is 1 when one is parked somewhere. On one, the posture says so, and it goes with the person.
  * The first position is that of the feet. Heights are those that are drawn.
  */
 export type NetState = number[];
-export const STATE = { driving: 0, x: 1, y: 2, z: 3, heading: 4, air: 5, carX: 6, carY: 7, carZ: 8, qx: 9, qy: 10, qz: 11, qw: 12, steer: 13, braking: 14, horn: 15, posture: 16, act: 17, item: 18, song: 19 } as const;
-export const STATE_LENGTH = 20;
+export const STATE = { driving: 0, x: 1, y: 2, z: 3, heading: 4, air: 5, carX: 6, carY: 7, carZ: 8, qx: 9, qy: 10, qz: 11, qw: 12, steer: 13, braking: 14, horn: 15, posture: 16, act: 17, item: 18, song: 19, bike: 20, bikeX: 21, bikeY: 22, bikeZ: 23, bikeHeading: 24 } as const;
+export const STATE_LENGTH = 25;
 /** How far from the centre of a car somebody can be to get in, with room for the delay of the network. */
 export const RIDE_REACH = 9;
 /** Somebody whose connection broke keeps the place for this long, in milliseconds. */

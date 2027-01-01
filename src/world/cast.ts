@@ -1,6 +1,7 @@
 import { firstLook } from '../../shared/look.ts';
 import type { Look } from '../../shared/look.ts';
 import type { Instrument } from '../../shared/samba.ts';
+import { UMBRELLAS } from '../../shared/things.ts';
 import type { Gesture, Item } from '../../shared/things.ts';
 import type { Period } from '../core/dayCycle.ts';
 import { BUS_STOPS, busAt } from './busLine.ts';
@@ -25,7 +26,11 @@ export interface Role {
   music?: { instrument: Instrument; song: number };
   /** Goes on foot, and can stop to talk or to listen. */
   walks?: true;
+  /** What opens when it rains. Those who walk and have none run. */
+  umbrella?: Item;
 }
+/** How much faster they run, for each second of strong rain. */
+export const RUSH = 2;
 
 export const FIRST_ROLE = -100;
 const STAND: Gesture = { posture: 'stand', act: 'none', item: 'none' };
@@ -37,6 +42,7 @@ const DRINKS: readonly Item[] = ['beer', 'caipirinha', 'soda', 'copao', 'none'];
 const WALKERS = [
   'Bom dia para quem é de bom dia!', 'Já foi à feira? É de manhã, na Praça Frei Baraúna.', 'À tarde tem samba no Largo. Leve o seu instrumento.', 'Dizem que há azulejos com histórias escondidos pelo Centro.',
   'O pessoal joga sinuca na garagem ao lado do bar.', 'Toque um pouco na praça e veja quanto cai no chapéu.', 'O ônibus passa ali na Cesário Mota.', 'Sorocaba quer dizer terra rasgada, sabia?', 'Hoje tem pista do tesouro no celular. Já olhou?',
+  'Tem bicicleta de graça na praça. Dá até para trabalhar com ela.', 'Quando chove, as entregas pagam mais.',
   'Se você tem carro, dá para trabalhar de táxi.', 'Cuidado com os pombos.', 'Ouvi dizer que alguém fez a volta do Centro em menos de um minuto e meio.',
 ];
 /** How many go up and down the avenue of the fair. */
@@ -79,7 +85,7 @@ export function castOf(spots: Spots, ways: readonly Walkway[], ground: (x: numbe
   for (let i = 0; i < STROLLERS; i++) {
     const way = walks[i % walks.length]!, speed = 0.7 + random() * 0.4, start = random() * 200;
     roles.push({
-      look: firstLook(random), walks: true, gesture: STAND, lines: [CUSTOMERS[i % CUSTOMERS.length]!],
+      look: firstLook(random), walks: true, umbrella: UMBRELLAS[i % 3]!, gesture: STAND, lines: [CUSTOMERS[i % CUSTOMERS.length]!],
       at: (time, period, out) => {
         walkAt(way, speed, time + start, out);
         return period === 'Manhã';
@@ -102,7 +108,7 @@ export function castOf(spots: Spots, ways: readonly Walkway[], ground: (x: numbe
     const near = ways.flatMap((w) => w.points).sort((a, b) => Math.hypot(a.x - stop.x, a.z - stop.z) - Math.hypot(b.x - stop.x, b.z - stop.z));
     for (const p of [near[0]!, near[1]!]) {
       roles.push({
-        look: firstLook(random), lines: PASSENGERS, gesture: STAND,
+        look: firstLook(random), umbrella: UMBRELLAS[i % 3]!, lines: PASSENGERS, gesture: STAND,
         // They get in when the bus comes, and others arrive when the trip is over.
         at: still(p.x, p.z, Math.atan2(-(stop.x - p.x) || 1, -(stop.z - p.z)), (time) => {
           const bus = busAt(time);
@@ -121,7 +127,7 @@ export function castOf(spots: Spots, ways: readonly Walkway[], ground: (x: numbe
     }
     const speed = 1.05 + random() * 0.55, start = random() * 1000, owl = random() < 0.45;
     roles.push({
-      look: firstLook(random), walks: true, gesture: STAND, lines: [WALKERS[i % WALKERS.length]!, WALKERS[(i * 5 + 3) % WALKERS.length]!],
+      look: firstLook(random), walks: true, ...(i % 5 < 3 ? { umbrella: UMBRELLAS[i % 7 % 3]! } : {}), gesture: STAND, lines: [WALKERS[i % WALKERS.length]!, WALKERS[(i * 5 + 3) % WALKERS.length]!],
       at: (time, period, out) => {
         walkAt(way, speed, time + start, out);
         return period !== 'Noite' || owl;

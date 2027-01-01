@@ -41,6 +41,21 @@ function drum(g: GeometryBuilder, r: number, height: number, shell: Color, hoop:
   const disc = Array.from({ length: 16 }, (_, i): Point => [Math.cos((i / 16) * 6.2832) * r * 0.94, top + 0.002, Math.sin((i / 16) * 6.2832) * r * 0.94]);
   faceTo(g, disc, SKIN, 0, 1, 0);
 }
+/** Open, with the hand on the crook. The canopy is over the head, and not over the hand. */
+const umbrella = (cloth: number) => (g: GeometryBuilder): void => {
+  const x = -0.14, z = 0.14, n = 8, top = 0.86, rim = 0.62, r = 0.58;
+  tube(g, [[0, -0.07, 0], [0, 0, 0], [x, top + 0.05, z]], 0.008, STEEL);
+  tube(g, [[0, 0.03, 0], [0, -0.07, 0], [0.03, -0.1, 0]], 0.013, DARK_WOOD);
+  const at = (i: number, out: number, y: number): Point => [x + Math.cos((i / n) * 6.2832) * out, y, z + Math.sin((i / n) * 6.2832) * out];
+  for (let i = 0; i < n; i++) {
+    const color = new Color(cloth).multiplyScalar(i % 2 ? 0.86 : 1);
+    const inner: Point[] = [[x, top, z], at(i, r * 0.55, top - 0.07), at(i + 1, r * 0.55, top - 0.07)], outer: Point[] = [at(i, r * 0.55, top - 0.07), at(i, r, rim), at(i + 1, r, rim), at(i + 1, r * 0.55, top - 0.07)];
+    for (const face of [inner, outer]) {
+      faceTo(g, face, color, 0, 1, 0);
+      faceTo(g, face, color.clone().multiplyScalar(0.6), 0, -1, 0);
+    }
+  }
+};
 const drawGuitar = (g: GeometryBuilder): void => DRAWINGS.guitar(g);
 
 /** Each one is held at the origin, with its top up. */
@@ -157,6 +172,9 @@ const DRAWINGS: Record<Held, (g: GeometryBuilder) => void> = {
       tube(g, [[x * 0.145, -0.1, z * 0.145], [x * 0.17, -0.42, z * 0.17]], 0.008, BLACK);
     }
   },
+  umbrella: umbrella(0x2b4a8a),
+  redUmbrella: umbrella(0xc23a32),
+  yellowUmbrella: umbrella(0xf0b429),
   stick: (g) => addBox(g, [0, 0.09, 0], [0.011, 0.26, 0.011], WOOD),
   mallet(g) {
     addBox(g, [0, 0.09, 0], [0.016, 0.26, 0.016], WOOD);

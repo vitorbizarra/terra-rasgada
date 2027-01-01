@@ -11,6 +11,7 @@ import { Game } from './core/game.ts';
 import { keepWorn, loadPocket, savePocket } from './core/pocket.ts';
 import { MatchClient } from './play/matchClient.ts';
 import { LOOK_KEYS, choiceOf } from '../shared/look.ts';
+import { rainAt, rainedUntil, wetAt } from './core/weather.ts';
 import { AFTERNOON_HOUR, hourAt } from './core/dayCycle.ts';
 import { startLoop } from './core/loop.ts';
 import { PhysicsWorld } from './physics/physicsWorld.ts';
@@ -35,7 +36,7 @@ const CONTROLS: ControlList = [
     ['T', 'Celular: câmera, entregas, desafios, jogos, chamar o carro'],
     ['F', 'Sentado a uma mesa: jogar dominó'],
     ['G', 'Pegar um instrumento e tocar'],
-    ['B', 'Gestos: acenar, dançar, sentar no chão'],
+    ['B', 'Gestos: acenar, sambar, fazer pose. Na selfie, mudar a pose'],
     ['Q', 'Beber ou comer'],
     ['X', 'Largar o que está na mão'],
   ]],
@@ -50,6 +51,14 @@ const CONTROLS: ControlList = [
     ['Mouse', 'Mirar, ou A e D. Com Shift, bem devagar'],
     ['Espaço', 'Segure para a força e solte para tacar'],
     ['E', 'Sair da mesa'],
+  ]],
+  ['De bicicleta', [
+    ['W A S D', 'Pedalar para onde a câmera olha'],
+    ['Shift', 'Pedalar mais rápido'],
+    ['Espaço', 'Frear'],
+    ['H', 'Campainha'],
+    ['T', 'Começar ou parar o turno de entregas'],
+    ['E', 'Descer, devagar'],
   ]],
   ['No carro', [
     ['W A S D', 'Acelerar, frear e virar'],
@@ -183,8 +192,16 @@ async function main(): Promise<void> {
     // ?hora=21.5 stops the city at one hour, for inspecting.
     const asked = Number(query.get('hora') ?? NaN);
     const hourNow = (): number => (asked >= 0 && asked < 24 ? asked : hourAt(clock()));
+    // ?chuva=1 makes it rain all the time, and ?chuva=0 never.
+    const storm = query.has('chuva') ? Math.min(1, Math.max(0, Number(query.get('chuva')) || 0)) : null;
+    const sky = { rain: 0, wet: 0, rained: 0 };
+    const lookUp = (): void => {
+      const now = clock() / 1000;
+      Object.assign(sky, { rain: storm ?? rainAt(now), wet: storm ?? wetAt(now), rained: storm === null ? rainedUntil(now) : now % 1e6 * storm });
+    };
+    lookUp();
     const matches = new MatchClient((message) => connection?.tell(message), clock, () => profile.nick);
-    const game = new Game({ stage, input, ui, roads, physics, others, sound, clock, hour: hourNow, tiles, pocket, matches, surroundings: new SurroundingsIndex(tiles), spots: findSpots(tiles), sendStrum: (code) => connection?.strum(code), askRide: (to) => connection?.ride(to) }, manifest.spawn);
+    const game = new Game({ stage, input, ui, roads, physics, others, sound, clock, hour: hourNow, weather: () => sky, tiles, pocket, matches, surroundings: new SurroundingsIndex(tiles), spots: findSpots(tiles), sendStrum: (code) => connection?.strum(code), askRide: (to) => connection?.ride(to) }, manifest.spawn);
     const map = new CityMap(ui.smallMap, ui.largeMap, tiles, manifest.bounds, manifest.area);
     game.setLook(profile.look);
     onLook = () => game.setLook(profile.look);
@@ -249,7 +266,7 @@ async function main(): Promise<void> {
     if (debug) Object.assign(window, { terra: { stage, game, input, colliders, free, others, matches, pocket } });
 
     input.onLock = (playing) => ui.setPlaying(playing);
-    ui.setHour(hourNow());
+    ui.setHour(hourNow(), sky.rain > 0.1);
     ui.ready();
 
     startLoop({
@@ -263,8 +280,10 @@ async function main(): Promise<void> {
       },
       render: (frameTime, alpha) => {
         const now = performance.now(), hour = hourNow();
-        ui.setHour(hour);
-        stage.setHour(ui.customizing ? AFTERNOON_HOUR : hour);
+        lookUp();
+        ui.setHour(hour, sky.rain > 0.1);
+        if (ui.customizing) stage.setHour(AFTERNOON_HOUR);
+        else stage.setHour(hour, sky.rain, sky.wet);
         // Before the game, because the player may be in the car of somebody.
         others.update(now, frameTime, game.place.x, game.place.z, game.ownCar);
         game.render(frameTime, alpha, !input.locked, ui.portrait, ui.covered);
@@ -274,7 +293,7 @@ async function main(): Promise<void> {
         listed = list;
         oddFrame = !oddFrame;
         if (input.locked && oddFrame) {
-          const scene = { player: game.place, yaw: game.camera.yaw, car: game.parkedCar, goal: game.activities.goal, others: others.list().filter((o) => !others.hidden.has(o.id)) };
+          const scene = { player: game.place, yaw: game.camera.yaw, car: game.parkedCar, bike: game.sim.bike, goal: game.activities.goal, others: others.list().filter((o) => !others.hidden.has(o.id)) };
           if (ui.atlasOpen) map.drawLarge(scene);
           else map.drawSmall(scene, game.sim.mode === 'walk' ? MAP_RANGE.walk : MAP_RANGE.car);
         }

@@ -2,7 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import type { Manifest, SpawnPoint } from '../../shared/mapFormat.ts';
 import { Euler } from 'three';
 import type { Quaternion, Vector3 } from 'three';
-import { CAR, PLAYER } from '../config/tuning.ts';
+import { BIKE, CAR, PLAYER } from '../config/tuning.ts';
 import { Car, PARKED } from '../physics/car.ts';
 import type { DriveIntent } from '../physics/car.ts';
 import { GROUPS } from '../physics/physicsWorld.ts';
@@ -16,6 +16,8 @@ import type { RoadIndex } from '../world/roadIndex.ts';
 export type Mode = 'walk' | 'drive' | 'ride';
 /** Car of another player, as it is drawn. This game does not simulate it. */
 export interface Host { readonly position: Vector3; readonly rotation: Quaternion; readonly speed: number }
+/** Where a bicycle stands. */
+export interface Parked { x: number; y: number; z: number; heading: number }
 export type ExitResult = 'ok' | 'too-fast' | 'blocked';
 
 export interface Intent extends WalkIntent, DriveIntent {}
@@ -51,6 +53,12 @@ export class Simulation {
   private readonly before = { x: 0, y: 0, z: 0, heading: 0 };
   /** The keys that were down while sitting do not count as wanting to stand. */
   private settled = false;
+  /** On a bicycle, in the mode 'walk'. */
+  cycling = false;
+  /** The bicycle that this player left somewhere. */
+  bike: Parked | null = null;
+  /** How wet the ground is, from 0 to 1. */
+  wet = 0;
   private readonly euler = new Euler();
   readonly player: Player;
   readonly car: Car;
@@ -100,8 +108,10 @@ export class Simulation {
   }
 
   step(dt: number, intent: Intent): void {
+    this.car.wet = this.wet;
     if (this.mode === 'walk') {
-      if (this.perch) this.rest(intent);
+      if (this.cycling) this.player.cycle(dt, intent, this.wet);
+      else if (this.perch) this.rest(intent);
       else this.player.step(dt, intent);
       this.car.step(dt, PARKED);
     } else if (this.mode === 'ride') {
@@ -123,7 +133,7 @@ export class Simulation {
 
   /** On a chair, or on the ground. */
   sit(perch: Perch): boolean {
-    if (this.mode !== 'walk' || this.perch) return false;
+    if (this.mode !== 'walk' || this.perch || this.cycling) return false;
     const { player, before } = this;
     const p = player.body.translation();
     Object.assign(before, { x: p.x, y: p.y + Player.feet, z: p.z, heading: player.heading });
@@ -132,6 +142,41 @@ export class Simulation {
     player.setEnabled(false);
     player.place(perch.x, perch.floor ? perch.y : perch.y - SEAT_HEIGHT, perch.z, perch.heading);
     return true;
+  }
+
+  /** The bicycle that was left is close enough. */
+  get canMount(): boolean {
+    const { bike } = this;
+    if (!bike || this.mode !== 'walk' || this.perch || this.cycling) return false;
+    const p = this.player.body.translation(this.a);
+    return Math.hypot(p.x - bike.x, p.z - bike.z) < BIKE.enterRange && Math.abs(p.y - bike.y) < 2;
+  }
+
+  /** On the bicycle that was left, or on another one. That one goes back to the city. */
+  mount(heading = this.bike?.heading ?? this.player.heading): boolean {
+    if (this.mode !== 'walk' || this.perch || this.cycling) return false;
+    this.cycling = true;
+    this.bike = null;
+    this.player.heading = heading;
+    return true;
+  }
+
+  /** Leaves the bicycle standing. `force` is for when something else begins. */
+  dismount(force = false): ExitResult {
+    if (!this.cycling) return 'blocked';
+    const { player } = this;
+    if (!force && player.speed > BIKE.maxExitSpeed) return 'too-fast';
+    const { x, y, z } = player.body.translation(), { heading } = player;
+    this.cycling = false;
+    this.bike = { x, y: y + Player.feet, z, heading };
+    // To the left, as everybody does, or to the other side.
+    for (const side of [-0.75, 0.75]) {
+      const px = x + Math.cos(heading) * side, pz = z - Math.sin(heading) * side, ground = this.groundBelow(px, y + 0.3, pz);
+      if (ground === null || Math.abs(ground - this.bike.y) > 0.4 || !this.canStand(px, ground, pz, { x, y, z })) continue;
+      player.place(px, ground, pz, heading);
+      break;
+    }
+    return 'ok';
   }
 
   /** Back to where the player stood, which is free. */
@@ -170,7 +215,7 @@ export class Simulation {
   }
 
   get canEnter(): boolean {
-    if (this.mode !== 'walk' || this.perch) return false;
+    if (this.mode !== 'walk' || this.perch || this.cycling) return false;
     const p = this.player.body.translation(this.a);
     const c = this.car.body.translation(this.b);
     return Math.hypot(p.x - c.x, p.y - c.y, p.z - c.z) < PLAYER.enterRange;
@@ -186,6 +231,7 @@ export class Simulation {
   /** Takes a seat in the car of another player. */
   board(host: Host): void {
     if (this.mode === 'drive') return;
+    this.dismount(true);
     this.stand();
     this.player.setEnabled(false);
     this.host = host;

@@ -177,7 +177,7 @@ describe('adventures', () => {
     const common = { sim, spots, pocket, isCarBusy: () => false, notify: (t: string) => void told.push(t), play: () => {}, strum: () => {} };
     const act = new Activities({ ...common, places: [], songNear: () => 0, isTaken: () => false });
     const matches = new MatchClient(() => {}, () => state.now, () => 'Ana');
-    const more = new Adventures({ ...common, clues, stops: PLACE_STOPS(clues, roads), matches, clock: () => state.now, period: () => 'Tarde', neighbours: () => [], listeners: () => 2, partsNear: () => [], offers: () => [] }, act);
+    const more = new Adventures({ ...common, clues, stops: PLACE_STOPS(clues, roads), matches, clock: () => state.now, period: () => 'Tarde', rain: () => 0, openShops: () => spots.shops.filter((s) => s.delivers), neighbours: () => [], listeners: () => 2, partsNear: () => [], offers: () => [] }, act);
     act.extras = more;
     const wait = (seconds: number): void => {
       for (let t = 0; t < seconds; t += 0.05) {

@@ -1,5 +1,6 @@
 import { DataTexture, DataUtils, DoubleSide, HalfFloatType, LinearFilter, MeshLambertMaterial, RGFormat, RepeatWrapping } from 'three';
 import type { IUniform } from 'three';
+import { WET_GROUND, WET_PARS, wetness } from './rain.ts';
 import { BULB_GLOW, litAtNight } from './nightLight.ts';
 
 type Patch = (shader: { vertexShader: string; fragmentShader: string; uniforms: Record<string, IUniform> }) => void;
@@ -110,6 +111,7 @@ export const GROUND_PATTERN = { road: 1, sidewalk: 2, plaza: 3, water: 4, green:
 const paintGround = paintWith(
   'ground',
   `
+  ${WET_PARS}
   float lines(vec2 p, float width) {
     vec2 aa = fwidth(p);
     vec2 d = abs(fract(p - 0.5) - 0.5);
@@ -245,6 +247,7 @@ const paintGround = paintWith(
       relief = -joint * 0.006;
     }
     diffuseColor.rgb *= shade;
+    ${WET_GROUND}
   }`,
 );
 
@@ -401,7 +404,10 @@ export const markingMaterial = new MeshLambertMaterial({
 
 export const groundMaterial = new MeshLambertMaterial({ vertexColors: true });
 for (const material of [groundMaterial, markingMaterial]) {
-  material.onBeforeCompile = paintGround;
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, wetness);
+    paintGround(shader);
+  };
   litAtNight(material, 'ground');
 }
 

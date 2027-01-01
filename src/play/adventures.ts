@@ -14,7 +14,11 @@ import { savePocket } from '../core/pocket.ts';
 import type { Pocket } from '../core/pocket.ts';
 import type { Simulation } from '../core/simulation.ts';
 import type { Action } from '../ui/ui.ts';
-import type { Spots } from '../world/spots.ts';
+import { racksFrom } from '../world/bikes.ts';
+import type { Rack } from '../world/bikes.ts';
+import type { Shop, Spots } from '../world/spots.ts';
+import { Courier } from './courier.ts';
+import type { CourierEvent } from './courier.ts';
 import { COURSES, MEDALS, PASS, Run, lengthOf, medalOf, timeText, trialPrize } from './courses.ts';
 import type { Course } from './courses.ts';
 import type { MatchClient } from './matchClient.ts';
@@ -37,6 +41,10 @@ export interface AdventureWorld {
   /** Clock of the server, in milliseconds. */
   clock(): number;
   period(): Period;
+  /** How much it rains, from 0 to 1. */
+  rain(): number;
+  /** Shops that send things now. */
+  openShops(): readonly Shop[];
   neighbours(): readonly Neighbour[];
   /** People who listen, and the different instruments of the others in a song. */
   listeners(): number;
@@ -77,6 +85,9 @@ const reais = (n: number): string => `R$ ${n}`;
 /** What there is to do besides the errands: courses, matches, pictures, tiles, the treasure, the taxi, and playing for tips. */
 export class Adventures implements Extras {
   readonly taxi: Taxi;
+  readonly courier: Courier;
+  /** Where the phone sends whoever wants a bicycle. */
+  private rack: Rack | null = null;
   /** Direction of the cue, in the coordinates of the table. */
   aim = 0;
   rhythm: Rhythm | null = null;
@@ -99,6 +110,7 @@ export class Adventures implements Extras {
     this.world = world;
     this.act = act;
     this.taxi = new Taxi(world.stops);
+    this.courier = new Courier(() => world.openShops(), world.spots.doors);
   }
 
   private get now(): number {
@@ -171,6 +183,9 @@ export class Adventures implements Extras {
     const { sim } = this.world, y = sim.mode === 'walk' ? sim.player.body.translation().y - 0.9 : sim.ride.position.y - 0.5;
     const [gate] = this.gates;
     if (gate) return { x: gate.x, y, z: gate.z, text: this.run && this.now / 1000 >= this.run.start ? 'Próximo' : 'Largada' };
+    const round = this.courier.goal(this.at.x, this.at.z), { rack } = this;
+    if (round) return round;
+    if (rack) return { x: rack.x, y, z: rack.z, text: 'Bicicletas' };
     const { goal } = this.taxi;
     return goal && { ...goal, y: goal.y };
   }
@@ -193,7 +208,10 @@ export class Adventures implements Extras {
     else if (m?.kind === 'hide') out.banner = `${m.it === matches.me ? 'Procure os outros' : m.found!.includes(matches.me) ? 'Acharam você' : 'Fique escondido'} · faltam ${m.people.length - 1 - m.found!.length} · ${left(m.end)}`;
     else if (this.run) out.banner = this.running(this.run);
     else if (this.trial) out.banner = this.trial.at ? `${Math.ceil((this.trial.at - now) / 1000)}` : `${this.trial.course.name}: vá até a largada ${this.trial.course.onFoot ? 'a pé' : 'de carro'}`;
-    else if (this.taxi.fare?.aboard) out.banner = `Táxi: ${this.taxi.fare.left > 0 ? `gorjeta por mais ${timeText(this.taxi.fare.left).split(',')[0]}` : 'sem gorjeta, chegou tarde'}`;
+    else if (this.courier.round?.picked) {
+      const { orders, total, left: time } = this.courier.round;
+      out.banner = `Entregas: ${total - orders.length} de ${total} · ${time > 0 ? `gorjeta por mais ${timeText(time).split(',')[0]}` : 'sem gorjeta, esfriou'}`;
+    } else if (this.taxi.fare?.aboard) out.banner = `Táxi: ${this.taxi.fare.left > 0 ? `gorjeta por mais ${timeText(this.taxi.fare.left).split(',')[0]}` : 'sem gorjeta, chegou tarde'}`;
     return out;
   }
 
@@ -245,7 +263,7 @@ export class Adventures implements Extras {
       } else this.stepDomino(input);
       return true;
     }
-    if (this.world.sim.mode === 'walk' && !this.act.photo && input.consume('KeyF')) this.play();
+    if (this.world.sim.mode === 'walk' && !this.world.sim.cycling && !this.act.photo && input.consume('KeyF')) this.play();
     return false;
   }
 
@@ -341,6 +359,7 @@ export class Adventures implements Extras {
     const { x, z } = this.at;
     if (this.taxi.on && this.world.isCarBusy()) this.toggleTaxi();
     if (this.taxi.on && sim.mode === 'drive') this.tellTaxi(this.taxi.update(dt, x, z, sim.car.speed));
+    this.updateCourier(dt, x, z);
     const { instrument, song } = this.act, parts = instrument && song ? new Set([instrument, ...this.world.partsNear(song)]).size : 1;
     const tip = this.hat.update(dt, { playing: instrument !== null && song > 0 && sim.mode === 'walk', listeners: this.world.listeners(), parts, x, z, period: this.world.period() });
     if (tip) {
@@ -369,6 +388,67 @@ export class Adventures implements Extras {
     this.act.earn(event.amount);
     play('coin');
     notify(`Corrida paga: ${reais(event.amount)}${event.tip ? ', com gorjeta' : ''}. Há outro passageiro`);
+  }
+
+  private updateCourier(dt: number, x: number, z: number): void {
+    const { courier, rack } = this, { sim } = this.world;
+    if (rack && (sim.cycling || sim.mode !== 'walk' || Math.hypot(rack.x - x, rack.z - z) < 3)) this.rack = null;
+    if (!courier.on) return;
+    if (this.act.busy || sim.mode !== 'walk') {
+      courier.stop();
+      this.world.notify('Fim do turno de entregas');
+    } else if (sim.cycling) this.tellCourier(courier.update(dt, x, z, sim.player.speed, this.world.rain()));
+  }
+
+  private tellCourier(event: CourierEvent): void {
+    if (!event) return;
+    const { notify, play, pocket } = this.world;
+    if (event.kind === 'picked') {
+      play('drop');
+      notify(`${event.round.total} entregas na caixa. Siga a marca e pare em cada porta`);
+      return;
+    }
+    pocket.deliveries++;
+    this.act.earn(event.amount);
+    play('coin');
+    notify(`${event.name}: ${reais(event.amount)}${event.wet ? ', com adicional de chuva' : event.tip ? ', com gorjeta' : ''}. ${event.more ? `Faltam ${event.more}` : 'A próxima rodada paga mais'}`);
+  }
+
+  get loaded(): boolean {
+    return this.courier.round?.picked === true;
+  }
+
+  /** The key T on a bicycle. */
+  toggleCourier(): void {
+    const { notify, sim } = this.world, { mine } = this.world.matches;
+    if (this.courier.on) {
+      this.courier.stop();
+      notify('Fim do turno de entregas');
+    } else if (this.act.busy) notify('Termine antes a entrega do celular');
+    else if (mine && mine.phase !== 'over') notify('Você já está em um jogo');
+    else if (sim.cycling) {
+      this.quitTrial();
+      this.courier.start(this.at.x, this.at.z);
+      notify('Turno de entregas: siga a marca e pare perto da loja');
+    }
+  }
+
+  /** From the phone, which nobody uses on a bicycle. */
+  private findBike(): void {
+    const { sim, notify } = this.world, [near] = racksFrom(this.at.x, this.at.z);
+    if (this.courier.on) this.toggleCourier();
+    else if (sim.bike && Math.hypot(sim.bike.x - this.at.x, sim.bike.z - this.at.z) < near!.distance) notify('Sua bicicleta está perto. Suba nela e use Entregas (T)');
+    else {
+      this.rack = near!;
+      notify(`Pegue uma bicicleta (${near!.name}) e use Entregas (T)`);
+    }
+    this.act.close();
+  }
+
+  /** Games where a bicycle would be cheating. */
+  get onlyOnFoot(): boolean {
+    const { mine } = this.world.matches;
+    return mine?.phase === 'on' && (mine.kind === 'tag' || mine.kind === 'hide' || (mine.kind === 'race' && COURSES[mine.variant]!.onFoot));
   }
 
   /** The key T inside the own car. */
@@ -401,6 +481,8 @@ export class Adventures implements Extras {
       this.act.stop();
       this.quitTrial();
       this.taxi.stop();
+      this.courier.stop();
+      if (this.onlyOnFoot) sim.dismount(true);
       if (m.kind === 'pool' || m.kind === 'domino') this.act.earn(-STAKE);
     }
     if (m.kind === 'race' && m.phase === 'on') {
@@ -448,7 +530,7 @@ export class Adventures implements Extras {
   }
 
   private isRight(course: Course): boolean {
-    return this.world.sim.mode === (course.onFoot ? 'walk' : 'drive');
+    return this.world.sim.mode === (course.onFoot ? 'walk' : 'drive') && !this.world.sim.cycling;
   }
 
   private updateTrial(): void {
@@ -508,7 +590,7 @@ export class Adventures implements Extras {
 
   offerings(): Offering[] {
     const { sim, spots, matches, clues, pocket, notify, play, clock } = this.world, out: Offering[] = [];
-    if (sim.mode !== 'walk' || sim.perch) return out;
+    if (sim.mode !== 'walk' || sim.perch || sim.cycling) return out;
     const { mine, me } = matches;
     if (mine?.kind === 'hide' && mine.phase === 'on' && mine.it === me && this.now >= mine.start) {
       const y = sim.player.body.translation().y - 0.87;
@@ -582,7 +664,8 @@ export class Adventures implements Extras {
       { label: 'Desafios', note: `${Object.keys(pocket.photos).length + pocket.tiles.length} de ${PHOTO_QUESTS.length + AZULEJOS.length}`, act: () => open(() => this.challenges()) },
       { label: 'Jogar com a cidade', note: this.world.matches.mine ? 'em jogo' : '', act: () => open(() => this.games()) },
       { label: this.taxi.on ? 'Parar o táxi' : 'Trabalhar de táxi', note: 'no seu carro', act: () => (this.taxi.on ? this.toggleTaxi() : this.world.notify('Entre no seu carro e aperte T')) },
-      { label: 'Agora na cidade', note: hour, act: () => open(() => this.agenda()) },
+      { label: this.courier.on ? 'Parar as entregas de bicicleta' : 'Entregar de bicicleta', note: this.courier.on ? '' : 'rende mais', act: () => this.findBike() },
+      { label: 'Agora na cidade', note: this.world.rain() > 0.1 ? `${hour}, chuva` : hour, act: () => open(() => this.agenda()) },
     ];
   }
 
@@ -590,7 +673,7 @@ export class Adventures implements Extras {
     const mark = (p: Period): string => (this.world.period() === p ? '▶' : '○');
     return {
       kind: 'phone', title: 'Agora na cidade', close: 'T', options: [this.act.back()],
-      detail: `${mark('Manhã')} De manhã: feira na Praça Frei Baraúna, no caminho do Fórum\n${mark('Tarde')} À tarde: roda de samba no Largo de São Bento\n${mark('Noite')} À noite: bar da esquina cheio\n\nO ônibus passa na Rua Cesário Mota, no Largo e na Rua de São Bento, o dia todo.`,
+      detail: `${this.world.rain() > 0.1 ? 'Está chovendo: as entregas de bicicleta pagam mais, e a rua escorrega\n' : ''}${mark('Manhã')} De manhã: feira na Praça Frei Baraúna, no caminho do Fórum\n${mark('Tarde')} À tarde: roda de samba no Largo de São Bento\n${mark('Noite')} À noite: bar da esquina cheio\n\nO ônibus passa na Rua Cesário Mota, no Largo e na Rua de São Bento, o dia todo.`,
     };
   }
 
@@ -628,6 +711,7 @@ export class Adventures implements Extras {
                 return;
               }
               this.taxi.stop();
+              this.courier.stop();
               this.trial = { course: c, at: null, run: null };
               this.act.close();
               this.world.notify(`Vá até a largada. Ouro: ${timeText(c.medals[0])}`);

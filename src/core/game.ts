@@ -14,12 +14,14 @@ import type { Gesture } from '../../shared/things.ts';
 import { INSTRUMENT_KINDS, hasPart } from '../../shared/samba.ts';
 import { PoolView, FairView, Marks, Pigeons } from '../render/extrasView.ts';
 import { BUS_HEIGHT, BUS_SEAT, BusModel } from '../render/busModel.ts';
+import { BikeModel, rackGeometry, rackMesh } from '../render/bikeModel.ts';
 import { Crowd } from '../render/crowd.ts';
 import { Adventures } from '../play/adventures.ts';
 import type { MatchClient } from '../play/matchClient.ts';
 import { PLACE_STOPS } from '../play/taxi.ts';
 import { findClues } from '../play/quests.ts';
 import type { Shot } from '../play/quests.ts';
+import { RACK, RACKS } from '../world/bikes.ts';
 import { BUS, BUS_STOPS, busAt } from '../world/busLine.ts';
 import type { BusState } from '../world/busLine.ts';
 import { castOf } from '../world/cast.ts';
@@ -41,10 +43,12 @@ import { PlayerModel } from '../render/playerModel.ts';
 import type { WalkState } from '../render/playerModel.ts';
 import type { Stage } from '../render/stage.ts';
 import { KERB_HEIGHT } from '../render/groundGeometry.ts';
+import { GROUPS } from '../physics/physicsWorld.ts';
 import type { PhysicsWorld } from '../physics/physicsWorld.ts';
+import RAPIER from '@dimforge/rapier3d-compat';
 import { PLACE_NAMES, placeAt } from '../ui/cityMap.ts';
 import type { Action, Ui } from '../ui/ui.ts';
-import { CAMERA, CAR } from '../config/tuning.ts';
+import { BIKE, CAMERA, CAR } from '../config/tuning.ts';
 import type { Spots } from '../world/spots.ts';
 import { Activities } from './activities.ts';
 import type { Offering } from './activities.ts';
@@ -81,6 +85,8 @@ export interface GameParts {
   matches: MatchClient;
   /** Hour of the city, from 0 to 24. */
   hour(): number;
+  /** Rain and wet ground, from 0 to 1, and the seconds of rain so far. */
+  weather(): { rain: number; wet: number; rained: number };
   /** Tells the others about a chord. */
   sendStrum(code: number): void;
   /** Asks the server for a seat, or tells it that this player got out. */
@@ -145,6 +151,10 @@ export class Game {
   private readonly guest: TaxiGuest;
   private readonly stalls: ReturnType<PhysicsWorld['addStall']>[][];
   private readonly fairShops: Spots['shops'];
+  private readonly parked = new BikeModel();
+  private covered = false;
+  /** The player already knows what the bicycle is for. */
+  private rode = false;
   private readonly bus = new BusModel();
   private busState: BusState | null = null;
   private readonly busBody = { position: new Vector3(), rotation: new Quaternion(), speed: 0 };
@@ -183,6 +193,7 @@ export class Game {
       isTaken: ({ x, z }) => parts.others.isSeated(x, z) || this.crowd.isSeated(x, z),
       stalls: () => (this.period === 'Manhã' ? this.fairShops : []),
       isCarBusy: () => parts.others.passengers(parts.others.self) > 0,
+      greet: (emote) => this.crowd.react(emote),
       notify: (text) => this.notify(text),
       play: (effect) => parts.sound.play(effect),
       strum: (kind, code) => {
@@ -197,6 +208,8 @@ export class Game {
       sim: this.sim, spots: parts.spots, pocket: parts.pocket, clues, stops: PLACE_STOPS(clues, roads), matches: parts.matches,
       clock: () => parts.clock(),
       period: () => this.period,
+      rain: () => parts.weather().rain,
+      openShops: () => [...parts.spots.shops.filter((s) => s.delivers), ...(this.period === 'Manhã' ? this.fairShops.filter((s) => s.goods.some((g) => g.item !== 'flower')) : [])],
       neighbours: () => parts.others.list(),
       listeners: () => this.crowd.listeners() + parts.others.list().filter((o) => !o.inCar && o.distance < RODA_RANGE).length,
       partsNear: (song) => this.around.filter((m) => m.song === song).map((m) => m.instrument),
@@ -226,7 +239,15 @@ export class Game {
     });
     this.marks = new Marks(stage.scene, ground);
     this.guest = new TaxiGuest(stage.scene);
-    stage.scene.add(this.bus.root);
+    const racks = rackGeometry();
+    for (const { x, z, heading } of RACKS) {
+      const y = ground(x, z), rack = rackMesh(racks);
+      rack.position.set(x, y, z);
+      rack.rotation.y = heading;
+      physics.addStall(x, y, z, heading, RACK.half).setEnabled(true);
+      stage.scene.add(rack);
+    }
+    stage.scene.add(this.bus.root, this.parked.root);
   }
 
   private get period(): Period {
@@ -261,8 +282,35 @@ export class Game {
         },
       });
     }
+    const { sim } = this;
+    if (sim.canMount) out.push({ at: sim.bike!, reach: 2, title: 'Subir na bicicleta', detail: '', name: 'Subir', act: () => this.mount() });
+    for (const { x, z } of RACKS) {
+      out.push({ at: { x, y: parts.physics.terrain.heightAt(x, z), z }, reach: RACK.reach, title: 'Pegar uma bicicleta', detail: 'É de graça. Deixe onde quiser', name: 'Pegar', act: () => this.mount(sim.player.heading) });
+    }
     for (const { id, x, y, z } of this.crowd.near(2)) out.push({ at: { x, y, z }, reach: 2, title: 'Conversar', detail: '', name: 'Conversar', act: () => this.crowd.talkTo(id) });
     return out;
+  }
+
+  private mount(heading?: number): void {
+    const { sim, activities, adventures, parts } = this;
+    if (adventures.onlyOnFoot) this.notify('Este jogo é só a pé');
+    else if (sim.mount(heading)) {
+      activities.stop();
+      parts.sound.play('bell');
+      if (!this.rode) {
+        this.rode = true;
+        this.notify('Para trabalhar com ela, use Entregas (T)');
+      }
+    }
+  }
+
+  private dismount(): void {
+    const { sim } = this;
+    if (sim.dismount() === 'too-fast') this.notify('Freie para descer');
+    else if (sim.bike && RACKS.some((r) => Math.hypot(r.x - sim.bike!.x, r.z - sim.bike!.z) < RACK.reach + 1)) {
+      sim.bike = null;
+      this.notify('Bicicleta devolvida');
+    }
   }
 
   setLook(look: Look): void {
@@ -297,8 +345,10 @@ export class Game {
     if (input.consume('KeyE') && !frozen) this.toggleCar();
     if (input.consume('KeyF')) this.changeSeat();
     if (input.consume('KeyR') && !frozen && !sim.recover()) this.notify(sim.mode === 'ride' ? 'Só quem dirige pode voltar à rua' : 'Nenhuma rua livre por perto');
-    this.horn = sim.mode === 'drive' && input.isDown('KeyH');
-    if (intent.jump && sim.mode === 'walk' && !sim.perch && sim.player.grounded) this.parts.sound.play('jump');
+    const horn = (sim.mode === 'drive' || sim.cycling) && input.isDown('KeyH');
+    if (horn && !this.horn && sim.cycling) this.parts.sound.play('bell');
+    this.horn = horn;
+    if (intent.jump && sim.mode === 'walk' && !sim.cycling && !sim.perch && sim.player.grounded) this.parts.sound.play('jump');
     sim.step(dt, intent);
     if (sim.mode === 'drive') this.impact = Math.max(this.impact, sim.car.impact);
     input.endStep();
@@ -309,6 +359,10 @@ export class Game {
     if (sim.mode === 'walk') {
       const offer = this.offer();
       if (this.activities.interact(this.carDistance(offer))) return;
+      if (sim.cycling) {
+        this.dismount();
+        return;
+      }
       if (offer) {
         parts.askRide(offer.ride);
         this.asking = ASK_TIME;
@@ -345,7 +399,7 @@ export class Game {
   /** The seat of somebody else that E would take, unless the own car is closer. */
   private offer(): Offer | null {
     const { sim } = this;
-    if (sim.mode !== 'walk' || sim.perch) return null;
+    if (sim.mode !== 'walk' || sim.perch || sim.cycling) return null;
     const p = sim.player.body.translation(), c = sim.car.body.translation();
     const offer = this.parts.others.offerNear(p.x, p.y, p.z);
     return offer && sim.canEnter && Math.hypot(p.x - c.x, p.z - c.z) <= offer.distance ? null : offer;
@@ -426,8 +480,13 @@ export class Game {
   /** What the others need to know, as it is drawn. Reused. */
   readState(): NetState {
     const { sim, walker: w, vehicle: { position: p, rotation: r, steer, braking }, state } = this;
-    [sim.mode === 'drive' ? 1 : 0, w.x, w.y, w.z, w.heading, w.grounded ? 0 : 1, p.x, p.y, p.z, r.x, r.y, r.z, r.w, steer, braking ? 1 : 0, this.horn ? 1 : 0, ...writeGesture(this.onBus ? SEATED : sim.mode === 'walk' ? this.activities.gesture : STILL), sim.mode === 'walk' ? this.activities.song : 0].forEach((v, i) => (state[i] = v));
+    [sim.mode === 'drive' ? 1 : 0, w.x, w.y, w.z, w.heading, w.grounded ? 0 : 1, p.x, p.y, p.z, r.x, r.y, r.z, r.w, steer, braking ? 1 : 0, this.horn ? 1 : 0, ...writeGesture(this.onBus ? SEATED : sim.mode === 'walk' ? this.activities.gesture : STILL), sim.mode === 'walk' ? this.activities.song : 0, ...(sim.bike ? [1, sim.bike.x, sim.bike.y - this.playerDropAt(sim.bike), sim.bike.z, sim.bike.heading] : [0, 0, 0, 0, 0])].forEach((v, i) => (state[i] = v));
     return state;
+  }
+
+  /** A bicycle on the street stands on the road that is drawn. */
+  private playerDropAt(p: { x: number; z: number }): number {
+    return this.roads.nearest(p.x, p.z, this.hit, isVehicleRoad) && this.hit.distance < this.hit.road!.width / 2 ? KERB_HEIGHT : 0;
   }
 
   /** While paused, only the picture is refreshed. `preview` is what is being customized. */
@@ -436,6 +495,7 @@ export class Game {
     const time = paused ? 0 : dt;
     this.asking -= time;
     this.updateBus(dt);
+    sim.wet = parts.weather().wet;
     // The driver left, or the connection was lost.
     if (this.ride && !parts.others.carOf(this.ride.car)) this.leaveCar('O carro foi embora');
     sim.car.pose.interpolate(paused ? 1 : alpha);
@@ -461,6 +521,7 @@ export class Game {
     // Most of the shadows on screen are ahead of the camera.
     this.stage.setFocus(p.x - Math.sin(this.camera.yaw) * 70, p.y, p.z - Math.cos(this.camera.yaw) * 70);
     if (!paused) this.updateHud(p.x, p.z, time);
+    for (const at of parts.others.rings()) parts.sound.ring(at, this.ears);
     parts.sound.update(dt, this.listen(p.x, p.z, dt, paused));
     if (!paused) this.playSongs();
     this.impact = 0;
@@ -568,7 +629,7 @@ export class Game {
     ui.setPlace(placeAt(x, z));
     const near = this.roads.nearest(x, z, hit, isNamed) && hit.distance < hit.road!.width / 2 + STREET_NAME_RANGE;
     ui.setStreet(near ? hit.road!.name! : '');
-    ui.setSpeed(sim.mode === 'walk' ? null : sim.ride.speed, sim.mode === 'drive' && intent.handbrake);
+    ui.setSpeed(sim.cycling ? sim.player.speed : sim.mode === 'walk' ? null : sim.ride.speed, (sim.mode === 'drive' || sim.cycling) && intent.handbrake);
     this.noticeTime -= dt;
     ui.setNotice(this.noticeTime > 0 ? this.notice : '');
     ui.setActions(this.actions());
@@ -594,6 +655,17 @@ export class Game {
     const { activities } = this;
     if (sim.mode === 'walk') {
       if (activities.special) return activities.special;
+      if (sim.cycling) {
+        const { target } = activities;
+        return [
+          { key: 'W A S D', icon: 'move', name: 'Pedalar', held: move },
+          { key: 'Shift', icon: 'run', name: 'Mais rápido', held: held('ShiftLeft', 'ShiftRight') },
+          { key: 'Espaço', icon: 'brake', name: 'Frear', held: held('Space') },
+          { key: 'H', icon: 'horn', name: 'Campainha', held: held('KeyH') },
+          { key: 'T', icon: 'parcel', name: this.adventures.courier.on ? 'Parar as entregas' : 'Entregas', held: held('KeyT') },
+          { key: 'E', icon: target ? 'hand' : 'bike', name: target?.name ?? 'Descer', held: held('KeyE'), off: !target && sim.player.speed > BIKE.maxExitSpeed },
+        ];
+      }
       const offer = this.offer(), car = this.carDistance(offer), { target } = activities;
       const near = target && target.distance <= car ? target : null;
       return [
@@ -650,8 +722,9 @@ export class Game {
         this.notify('Ponto final');
       }
     }
-    this.camera.extra.distance = this.onBus ? 7 : 0;
-    this.camera.extra.height = this.onBus ? 1.6 : 0;
+    const away = this.onBus ? { distance: 7, height: 1.6 } : sim.cycling ? CAMERA.bike : { distance: 0, height: 0 };
+    this.camera.extra.distance = away.distance;
+    this.camera.extra.height = away.height;
     bus.root.visible = state !== null;
     if (!state) return;
     const { x, z, heading, speed } = state, sin = Math.sin(heading) * 3, cos = Math.cos(heading) * 3;
@@ -665,11 +738,13 @@ export class Game {
   }
 
   private updateCity(dt: number, paused: boolean): void {
-    const { parts, sim, adventures, activities, place: me, walker } = this, { period } = this, now = parts.clock();
+    const { parts, sim, adventures, activities, place: me, walker } = this, { period } = this, now = parts.clock(), { rain, rained } = parts.weather();
+    this.parked.root.visible = sim.bike !== null;
+    if (sim.bike) this.parked.park(sim.bike.x, sim.bike.y - this.playerDropAt(sim.bike), sim.bike.z, sim.bike.heading);
     const plays = activities.instrument !== null && (activities.song > 0 || adventures.rhythm !== null);
-    this.crowd.update(dt, now / 1000, period, me, plays, (at) => parts.others.isSeated(at.x, at.z) || (sim.perch !== null && Math.hypot(sim.perch.x - at.x, sim.perch.z - at.z) < 0.3));
+    this.crowd.update(dt, now / 1000, period, me, plays, (at) => parts.others.isSeated(at.x, at.z) || (sim.perch !== null && Math.hypot(sim.perch.x - at.x, sim.perch.z - at.z) < 0.3), rain, rained);
     const speed = sim.mode === 'walk' ? sim.player.speed : Math.abs(sim.ride.speed);
-    this.pigeons.update(dt, period !== 'Noite', me.x, me.z, sim.mode !== 'walk' ? 6 : speed > 3 ? 4.5 : 1.7);
+    this.pigeons.update(dt, period !== 'Noite' && rain < 0.3, me.x, me.z, sim.mode !== 'walk' || sim.cycling ? 6 : speed > 3 ? 4.5 : 1.7);
     const fair = period === 'Manhã';
     this.fair.root.visible = fair;
     this.stalls.forEach((parts, i) => {
@@ -746,12 +821,14 @@ export class Game {
       this.senseTime = 0.25;
       this.soft = parts.surroundings.isSoft(x, z);
       this.leaves = parts.surroundings.leafiness(x, z);
+      const top = sim.mode === 'walk' ? sim.player.pose.position.y + 0.9 : sim.ride.position.y + 1;
+      this.covered = parts.physics.world.castRay(new RAPIER.Ray({ x, y: top, z }, { x: 0, y: 1, z: 0 }), 25, true, undefined, GROUPS.camera, undefined, sim.mode === 'walk' ? sim.player.body : sim.car.body) !== null;
     }
     const own = sim.mode === 'drive' ? { x, z, speed: sim.car.speed, throttle: sim.car.braking ? 0 : intent.throttle, horn: this.horn, voice: choiceOf(this.look, 'carHorn'), running: true } : null;
     const host = this.ride ? parts.others.soundOf(this.ride.car) : null;
     return {
-      x, z, yaw: this.camera.yaw, paused, car: own ?? host, slip: own ? sim.car.slip : 0, impact: own ? this.impact : 0, leaves: this.leaves, night: this.stage.night,
-      walk: sim.mode === 'walk' ? { speed: sim.player.speed, grounded: sim.player.grounded, soft: this.soft } : null,
+      x, z, yaw: this.camera.yaw, paused, car: own ?? host, slip: own ? sim.car.slip : 0, impact: own ? this.impact : 0, leaves: this.leaves, night: this.stage.night, rain: parts.weather().rain, covered: this.covered,
+      walk: sim.mode === 'walk' && !sim.cycling ? { speed: sim.player.speed, grounded: sim.player.grounded, soft: this.soft } : null,
       others: [...parts.others.sounds(this.ride?.car ?? null), ...(this.busState ? [{ x: this.busState.x, z: this.busState.z, speed: this.busState.speed, throttle: 0.4, horn: false, voice: choiceOf(DEFAULT_LOOK, 'carHorn'), running: true }] : [])],
     };
   }

@@ -1,4 +1,5 @@
 import { BackSide, Mesh, ShaderMaterial, SphereGeometry } from 'three';
+import { wetness } from './rain.ts';
 import type { Daylight } from './daylight.ts';
 
 /** It follows the light, which changes with the hour. */
@@ -14,6 +15,7 @@ export function createSky(light: Daylight): Mesh {
       direction: { value: light.sun },
       moon: { value: light.moon },
       stars: { value: 0 },
+      rain: wetness.rain,
     },
     vertexShader: `
       varying vec3 vDirection;
@@ -31,6 +33,7 @@ export function createSky(light: Daylight): Mesh {
       uniform vec3 direction;
       uniform vec3 moon;
       uniform float stars;
+      uniform float rain;
       varying vec3 vDirection;
       float hash2(vec2 p) {
         vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -60,12 +63,12 @@ export function createSky(light: Daylight): Mesh {
           color += vec3(0.3, 0.36, 0.55) * pow(max(0.0, disc), 220.0) * 0.5 * stars;
         }
         float glow = max(0.0, dot(d, direction));
-        color += sun * (pow(glow, 8.0) * 0.16 + smoothstep(0.9985, 0.9992, glow));
+        color += sun * (pow(glow, 8.0) * 0.16 + smoothstep(0.9985, 0.9992, glow)) * (1.0 - min(1.0, rain * 1.6));
         if (d.y > 0.02) {
           vec2 p = d.xz / (d.y + 0.12) * vec2(1.3, 2.1);
           float n = noise(p) * 0.55 + noise(p * 2.3 + 4.0) * 0.28 + noise(p * 5.1 + 9.0) * 0.17;
-          float cover = smoothstep(0.52, 0.78, n) * smoothstep(0.02, 0.16, d.y);
-          color = mix(color, cloud * (0.86 + 0.2 * n) + sun * 0.12 * glow, cover * 0.8);
+          float cover = smoothstep(mix(0.52, 0.1, min(1.0, rain * 1.4)), mix(0.78, 0.5, min(1.0, rain * 1.4)), n) * smoothstep(0.02, 0.16, d.y);
+          color = mix(color, cloud * (0.86 + 0.2 * n) + sun * 0.12 * glow, cover * mix(0.8, 0.94, rain));
         }
         gl_FragColor = vec4(color, 1.0);
         #include <colorspace_fragment>

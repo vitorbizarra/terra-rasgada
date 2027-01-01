@@ -5,8 +5,9 @@ import type { Look } from '../../shared/look.ts';
 import type { Seat } from '../../shared/seats.ts';
 import { hasChords, isInstrument, isTall } from '../../shared/samba.ts';
 import type { Instrument } from '../../shared/samba.ts';
-import { STILL } from '../../shared/things.ts';
+import { STILL, UMBRELLAS } from '../../shared/things.ts';
 import type { Gesture } from '../../shared/things.ts';
+import { BARS, BikeModel, CRANK } from './bikeModel.ts';
 import { HEIGHT, JOINTS, buildCharacter } from './characterGeometry.ts';
 import type { Joint } from './characterGeometry.ts';
 import { PLACED, TALL, heldGeometry } from './heldItems.ts';
@@ -34,6 +35,10 @@ export const SEAT = { x: -0.34, y: -0.13, z: 0.3 };
 const mix = MathUtils.lerp;
 
 const DOWN = new Vector3(0, -1, 0);
+/** The two bones of a leg, as far as the ankle, and the ankle over the sole. */
+const THIGH = 0.41, CALF = 0.41, ANKLE = 0.085;
+/** On a bicycle: the hips, and how far the back leans. */
+const SADDLE = { y: 0.97, z: 0.24, lean: 0.5 };
 const UPPER = 0.27, LOWER = 0.27;
 /** Where the hand holds things, in the forearm. */
 const GRIP = [0.005, -0.275, -0.02] as const;
@@ -70,6 +75,11 @@ export class PlayerModel {
   private strummed = 1;
   /** How many there were, for the drums of both hands. */
   private strokes = 0;
+  private bike: BikeModel | null = null;
+  private lastHeading = 0;
+  /** Radians per second, smoothed. */
+  private turning = 0;
+  private stopped = 1;
 
   constructor(look: Look) {
     const bones = JOINTS.map(({ at, parent }) => {
@@ -176,11 +186,11 @@ export class PlayerModel {
   private act({ posture, act, item }: Gesture, dt: number): void {
     const b = this.bones, t = this.time;
     this.strummed += dt;
-    const phone = act === 'phone' || act === 'selfie';
+    const selfie = act === 'selfie' || act === 'peace' || act === 'hug', phone = act === 'phone' || selfie;
     const parcel = item === 'parcel' && act === 'none';
     const playing = act === 'play' && isInstrument(item) ? item : null;
     const tool = playing === 'surdo' ? 'mallet' : playing === 'tamborim' || playing === 'agogo' ? 'stick' : null;
-    this.hold(act === 'play' ? tool : act === 'clap' || isInstrument(item) ? null : phone ? 'phone' : item === 'none' ? null : item === 'parcel' && !parcel ? null : item, playing);
+    this.hold(act === 'play' ? tool : act === 'clap' || act === 'cheer' || isInstrument(item) ? null : phone ? 'phone' : item === 'none' ? null : item === 'parcel' && !parcel ? null : item, playing);
 
     const sitting = posture !== 'stand';
     // A chair is far enough for the change to be seen as a jump, so the body does not take long.
@@ -196,7 +206,7 @@ export class PlayerModel {
       }
     }
 
-    const both = playing !== null || act === 'clap' || act === 'dance' || parcel;
+    const both = playing !== null || act === 'clap' || act === 'dance' || act === 'samba' || act === 'cheer' || act === 'pose' || act === 'peace' || act === 'hug' || parcel;
     const rests = sitting && !both;
     this.left = MathUtils.damp(this.left, both || rests ? 1 : 0, 12, dt);
     this.right = MathUtils.damp(this.right, both || rests || act !== 'none' || this.holding !== null ? 1 : 0, 12, dt);
@@ -279,7 +289,58 @@ export class PlayerModel {
     } else if (act === 'wave') {
       r = [0.4 + 0.11 * Math.sin(t * 10), 0.82, -0.12];
       out = 1.6;
-    } else if (act === 'selfie') {
+    } else if (act === 'samba') {
+      // Small quick steps, one foot behind the other, and the hips go along.
+      const beat = t * 10.5, swing = Math.sin(beat), slow = Math.sin(beat / 2);
+      l = [-0.27 - 0.07 * swing, 0.17 + 0.07 * swing, -0.2 + 0.08 * swing];
+      r = [0.27 - 0.07 * swing, 0.17 - 0.07 * swing, -0.2 - 0.08 * swing];
+      out = 1.3;
+      if (!sitting) {
+        b.hips.position.y -= 0.045 + 0.025 * Math.abs(swing);
+        b.hips.position.x = 0.045 * swing;
+        b.hips.rotation.set(0, 0.42 * swing, 0.1 * swing);
+        for (const [side, leg, shin] of [[-1, b.legL, b.shinL], [1, b.legR, b.shinR]] as const) {
+          const back = side * swing;
+          leg.rotation.x += 0.24 - 0.34 * Math.max(0, back) + 0.1 * Math.max(0, -back);
+          shin.rotation.x -= 0.4 + 0.45 * Math.max(0, back);
+        }
+      }
+      b.spine.rotation.y = -0.34 * swing;
+      b.spine.rotation.z = -0.06 * slow;
+      b.head.rotation.y = 0.2 * slow;
+    } else if (act === 'cheer') {
+      const jump = Math.abs(Math.sin(t * 6.5));
+      l = [-0.27, 0.78 + 0.1 * jump, -0.06];
+      r = [0.27, 0.78 + 0.1 * jump, -0.06];
+      out = 1.5;
+      if (!sitting) this.root.position.y += 0.13 * jump;
+      b.head.rotation.x = 0.16;
+    } else if (act === 'pose') {
+      // One hand on the hip, the other behind the head, and the weight on one leg.
+      l = [-0.2, -0.02, -0.06];
+      r = [0.17, 0.6, 0.07];
+      out = 3;
+      if (!sitting) {
+        b.hips.position.x = 0.045;
+        b.hips.rotation.z = -0.09;
+        b.legL.rotation.set(0.16, 0, -0.13);
+        b.shinL.rotation.x = -0.2;
+        b.legR.rotation.set(0, 0, 0.1);
+      }
+      b.spine.rotation.z = 0.13;
+      b.head.rotation.set(0.05, 0.25, -0.12);
+    } else if (act === 'point') {
+      r = [0.2, 0.43, -0.53];
+      out = 0.8;
+      b.head.rotation.y = -0.08;
+    } else if (act === 'kiss') {
+      const k = MathUtils.smoothstep(Math.sin(t * 2.6), -0.2, 0.8);
+      r = [mix(0.03, 0.24, k), mix(0.54, 0.47, k), mix(-0.17, -0.48, k)];
+      out = 1;
+      b.head.rotation.x = mix(-0.05, 0.08, k);
+    } else if (selfie) {
+      if (act === 'peace') l = [-0.3, 0.68, -0.16];
+      else if (act === 'hug') l = [-0.62, 0.52, -0.1];
       r = [0.2, 0.6, -0.5];
       turn = Math.PI;
       tilt = 0.1;
@@ -293,15 +354,74 @@ export class PlayerModel {
       tilt = item === 'snack' || item === 'icecream' || item === 'pastel' || item === 'apple' ? 0.25 : item === 'flower' ? 0.1 : 0.95;
       out = 1.1;
       b.head.rotation.x = 0.1;
+    } else if (UMBRELLAS.includes(item)) {
+      r = [0.14, 0.2, -0.2];
+      out = 0.9;
     } else if (this.holding) r = [0.2, 0.16, -0.3];
     // The spine is where the hands are measured from.
     this.reach(-1, l, this.left, out);
     this.reach(1, r, this.right, out);
     if (this.holding && !parcel) this.level(tilt, turn);
-    this.held.visible = this.holding !== null && !(this.filming && act === 'selfie');
+    this.held.visible = this.holding !== null && !(this.filming && selfie);
+  }
+
+  /** On a bicycle, which is part of the model while somebody is on it. */
+  private cycle({ x, y, z, heading, speed }: WalkState, dt: number, loaded: boolean): void {
+    const b = this.bones;
+    if (!this.bike) {
+      this.bike = new BikeModel();
+      this.root.add(this.bike.root);
+      this.turning = 0;
+      this.lastHeading = heading;
+    }
+    const { bike } = this, change = Math.atan2(Math.sin(heading - this.lastHeading), Math.cos(heading - this.lastHeading));
+    this.lastHeading = heading;
+    if (dt > 0) this.turning = MathUtils.damp(this.turning, MathUtils.clamp(change / dt, -4, 4), 8, dt);
+    this.stopped = MathUtils.damp(this.stopped, speed < 0.6 ? 1 : 0, 9, dt);
+    this.time += dt;
+    this.hold(null, null);
+    this.root.position.set(x, y, z);
+    this.root.rotation.set(0, heading, MathUtils.clamp(this.turning * speed * 0.035, -0.42, 0.42) + this.stopped * 0.09);
+    // The bicycle has one size.
+    this.mesh.scale.setScalar(1);
+    const steer = MathUtils.clamp((this.turning * 1.1) / Math.max(1.5, speed), -0.6, 0.6);
+    bike.update(dt, speed, steer, true, loaded);
+    const hipsY = SADDLE.y - 0.05 * this.stopped, lean = SADDLE.lean + 0.1 * MathUtils.smoothstep(speed, 8, 12), { turn } = bike;
+    b.hips.position.set(-0.05 * this.stopped, hipsY, SADDLE.z - 0.1 * this.stopped);
+    b.hips.rotation.set(0, 0, 0);
+    b.spine.rotation.set(-lean, 0, 0);
+    b.head.rotation.set(lean * 0.8, steer * 0.6 + Math.sin(this.time * 0.43) * 0.15, 0);
+    for (const [side, leg, shin] of [[-1, b.legL, b.shinL], [1, b.legR, b.shinR]] as const) {
+      // At a stop, the left foot is on the ground.
+      const ground = side < 0 ? this.stopped : 0;
+      const down = hipsY - 0.02 - mix(CRANK.y + side * Math.cos(turn) * CRANK.length + ANKLE, ANKLE, ground);
+      const ahead = b.hips.position.z - mix(CRANK.z + side * Math.sin(turn) * CRANK.length, 0.02, ground);
+      const far = Math.min(THIGH + CALF - 0.004, Math.hypot(down, ahead));
+      const open = Math.acos(MathUtils.clamp((THIGH ** 2 + far ** 2 - CALF ** 2) / (2 * THIGH * far), -1, 1));
+      const knee = Math.acos(MathUtils.clamp((THIGH ** 2 + CALF ** 2 - far ** 2) / (2 * THIGH * CALF), -1, 1));
+      leg.rotation.set(Math.atan2(ahead, down) + open, 0, side * (0.03 + 0.16 * ground));
+      shin.rotation.set(knee - Math.PI, 0, 0);
+    }
+    // The bars, seen from the back, which leans.
+    const sin = Math.sin(lean), cos = Math.cos(lean);
+    for (const side of [-1, 1] as const) {
+      const up = BARS.y - hipsY - 0.08, away = BARS.z + side * steer * BARS.x - b.hips.position.z;
+      this.reach(side, [side * BARS.x - b.hips.position.x, up * cos - away * sin, away * cos + up * sin], 1, 0.9);
+    }
+    this.moving = this.running = this.flying = this.left = this.right = this.resting = 0;
+  }
+
+  private leaveBike(): void {
+    this.bike?.root.removeFromParent();
+    this.bike = null;
   }
 
   walk(state: WalkState, dt: number, gesture: Gesture = STILL): void {
+    if (gesture.posture === 'bike') {
+      this.cycle(state, dt, gesture.item === 'parcel');
+      return;
+    }
+    this.leaveBike();
     const b = this.bones;
     this.root.position.set(state.x, state.y, state.z);
     this.root.rotation.set(0, state.heading, 0);
@@ -343,6 +463,7 @@ export class PlayerModel {
 
   /** At the wheel. `root` has to be inside the group of the car. */
   sit(steer: number): void {
+    this.leaveBike();
     const b = this.bones;
     this.hold(null, null);
     this.root.position.set(SEAT.x, SEAT.y - HIPS[1], SEAT.z);
@@ -367,6 +488,7 @@ export class PlayerModel {
 
   /** In one of the other seats. `root` has to be inside the group of the car. */
   ride(seat: Seat, dt: number): void {
+    this.leaveBike();
     const b = this.bones;
     this.hold(null, null);
     this.time += dt;
